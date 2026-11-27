@@ -1,0 +1,1167 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_ui_page">
+    <sys_ui_page action="INSERT_OR_UPDATE">
+        <category>general</category>
+        <client_script><![CDATA[(function() {
+  if (typeof window.__SENTINELS_ALLOWED__ !== 'undefined' && !window.__SENTINELS_ALLOWED__) {
+    return;
+  }
+
+  var state = {
+    view: 'home', // 'home' | 'admit' | 'queue' | 'wards'
+    data: null,
+    lastSyncOk: true,
+    errorMsg: '',
+    selectedDeptFilter: '',
+    expandedWardIds: {},
+    wardRooms: {},
+    queueDeptFilter: '',
+    queuePrioFilter: '',
+
+    // 3-Stage Admission Draft
+    step: 1,
+    dirty: false,
+    patientMode: 'search', // 'search' | 'new'
+    searchQuery: '',
+    searchResults: [],
+    searchLoading: false,
+    searchMsg: '',
+    selectedPatient: null,
+    newPatient: {
+      display_name: '', birth_date: '', gender: '', mobile_phone: '',
+      primary_email: '', address: '', preferred_contact: 'phone', preferred_language: 'English'
+    },
+    contact: {
+      contact_name: '', relationship: 'spouse', phone: '', email: '',
+      preferred_channel: 'phone', same_guarantor: true, guarantor_name: '',
+      guarantor_phone: '', guarantor_reference: '', payer_type: 'self_pay'
+    },
+    visit: {
+      department_id: '', department_name: '', admission_type: 'walkin',
+      priority: 'routine', care_level: 'general', authorized_by: '',
+      preferred_ward: '', requested_tier: '', accept_alternative_tier: false,
+      oxygen_required: false, ventilator_required: false, isolation_required: false,
+      wait_location: 'at_reception', planned_arrival: '', earliest_hold_time: ''
+    },
+    wizWards: [],
+    wizRooms: {},
+    wizExpandedWardId: '',
+    wizSelectedBed: null,
+    wizQueueOnly: false,
+    wizConflict: '',
+    wizReceipt: null,
+    busy: false
+  };
+
+  function el(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function callAjax(method, params, cb) {
+    var ga = new GlideAjax('x_2307780_sentin_0.ReceptionAjax');
+    ga.addParam('sysparm_name', method);
+    if (params) {
+      for (var k in params) {
+        if (Object.prototype.hasOwnProperty.call(params, k)) {
+          ga.addParam(k, params[k]);
+        }
+      }
+    }
+    ga.getXMLAnswer(function(answer) {
+      if (!answer) {
+        cb({ success: false, message: 'No response from server. Check your connection and retry.' });
+        return;
+      }
+      try {
+        cb(JSON.parse(answer));
+      } catch (e) {
+        cb({ success: false, message: 'Invalid server response.' });
+      }
+    });
+  }
+
+  function showToast(title, msg, isErr) {
+    var t = el('srToast');
+    if (!t) return;
+    t.className = 'sr-toast show' + (isErr ? ' err' : '');
+    el('srToastTitle').textContent = title;
+    el('srToastBody').textContent = msg;
+    clearTimeout(window.__srToastTimer);
+    window.__srToastTimer = setTimeout(function() {
+      t.className = 'sr-toast';
+    }, 4500);
+  }
+
+  function fetchDashboard(silent) {
+    callAjax('getDashboardData', null, function(res) {
+      if (!res || !res.success) {
+        state.lastSyncOk = false;
+        state.errorMsg = (res && res.message) ? res.message : 'Unable to load reception data.';
+        renderConnectionBanner();
+        if (!state.data) renderHomeContent();
+        return;
+      }
+      state.lastSyncOk = true;
+      state.errorMsg = '';
+      state.data = res;
+      renderHeaderSync();
+      renderConnectionBanner();
+      renderCardBadges();
+      // Only re-render live worklists/availability; never clobber an active admission draft
+      if (state.view === 'home') renderHomeContent();
+      else if (state.view === 'queue') renderQueueView();
+      else if (state.view === 'wards') renderWardsView();
+      if (!silent) showToast('Synced', 'Live capacity and queue updated.');
+    });
+  }
+
+  function renderHeaderSync() {
+    if (!state.data) return;
+    var s = el('srFreshness');
+    if (s) s.textContent = 'Synced ' + state.data.freshness;
+    var u = el('srStaffName');
+    if (u) u.textContent = state.data.staffName;
+  }
+
+  function renderConnectionBanner() {
+    var b = el('srConnBanner');
+    if (!b) return;
+    if (state.lastSyncOk) {
+      b.style.display = 'none';
+    } else {
+      b.style.display = 'flex';
+      el('srConnMsg').textContent = state.errorMsg + (state.data ? ' Showing last synced data from ' + state.data.freshness + '.' : '');
+    }
+  }
+
+  function renderCardBadges() {
+    if (!state.data || !state.data.metrics) return;
+    var m = state.data.metrics;
+    if (el('card01Badge')) el('card01Badge').textContent = m.ready_beds + ' Available beds';
+    if (el('card02Badge')) el('card02Badge').textContent = m.waiting + ' Waiting · ' + m.held + ' Held';
+  }
+
+  function setView(v) {
+    state.view = v;
+    var cards = document.querySelectorAll('.folder-card');
+    for (var i = 0; i < cards.length; i++) {
+      var target = cards[i].getAttribute('data-view');
+      if ((v === 'admit' && target === 'admit') || (v === 'queue' && target === 'queue')) {
+        cards[i].classList.add('active');
+      } else {
+        cards[i].classList.remove('active');
+      }
+    }
+    el('viewHome').style.display = (v === 'home') ? 'block' : 'none';
+    el('viewAdmit').style.display = (v === 'admit') ? 'block' : 'none';
+    el('viewQueue').style.display = (v === 'queue') ? 'block' : 'none';
+    el('viewWards').style.display = (v === 'wards') ? 'block' : 'none';
+
+    if (v === 'home') renderHomeContent();
+    if (v === 'admit') renderWizard();
+    if (v === 'queue') renderQueueView();
+    if (v === 'wards') renderWardsView();
+  }
+
+  // ── HOME VIEW: Families to Contact + Active Holds + Dept/Ward Availability ─
+  function renderHomeContent() {
+    var host = el('homeWorklists');
+    if (!host) return;
+    if (!state.data) {
+      host.innerHTML = '<div class="sr-card" style="text-align:center;padding:28px;">Loading reception workspace... <button type="button" class="sr-btn-outline" onclick="window.srRetry()">Retry</button></div>';
+      return;
+    }
+
+    var holds = state.data.holds || [];
+    var html = '<div class="sr-surface">';
+    html += '<div class="sr-sec-head"><div><h3>Families to contact &amp; active holds</h3><p class="sr-sub">Prioritized by approaching expiry. Ward nursing confirms physical arrival.</p></div><span class="sr-badge sr-b-held">' + holds.length + ' Active holds</span></div>';
+    if (holds.length === 0) {
+      html += '<div class="sr-card sr-empty">No active bed holds requiring family contact right now.</div>';
+    } else {
+      html += '<div class="sr-stack">';
+      for (var i = 0; i < holds.length; i++) {
+        var h = holds[i];
+        html += '<div class="sr-card sr-row-card"><div>' +
+          '<div class="sr-pills-row">' +
+            '<span class="sr-badge sr-b-held">Held · ' + esc(h.bed_code) + '</span>' +
+            '<span class="sr-mono-id">' + esc(h.adm_number) + '</span>' +
+            '<span class="sr-badge ' + (h.is_expired ? 'sr-b-blocked' : 'sr-b-clean') + '">' + (h.is_expired ? 'Expired' : 'Expires: ' + esc(h.expires_at)) + '</span>' +
+          '</div>' +
+          '<div class="sr-pat-name">' + esc(h.patient_name) + '</div>' +
+          '<div class="sr-meta">' + esc(h.ward_name) + ' · Contact: <strong>' + esc(h.contact_name) + '</strong>' + (h.relationship ? ' (' + esc(h.relationship) + ')' : '') + (h.contact_phone ? ' · ' + esc(h.contact_phone) : '') + '</div>' +
+        '</div>' +
+        '<div class="sr-actions-row">' +
+          '<button type="button" class="sr-btn-whale" onclick="window.srOpenContactModal(\'' + esc(h.admission_id) + '\')">Log contact</button>' +
+          '<button type="button" class="sr-btn-danger" onclick="window.srOpenReleaseModal(\'' + esc(h.alloc_id) + '\')">Release hold</button>' +
+        '</div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+
+    // Department & Ward Availability Summary
+    html += renderWardAvailabilityHtml();
+    host.innerHTML = html;
+  }
+
+  function renderWardAvailabilityHtml() {
+    var depts = state.data.departments || [];
+    var wards = state.data.wards || [];
+    var html = '<div class="sr-surface">';
+    html += '<div class="sr-sec-head"><div><h3>Department &amp; ward availability</h3><p class="sr-sub">Filter by department or expand a ward to inspect rooms, rates, capabilities, and bed readiness.</p></div></div>';
+
+    if (depts.length === 0) {
+      html += '<div class="sr-card sr-empty">No active departments configured. Ask Hospital/Bed Admin to configure departments and wards.</div></div>';
+      return html;
+    }
+
+    html += '<div class="sr-dept-pills">';
+    html += '<button type="button" class="sr-btn-outline ' + (!state.selectedDeptFilter ? 'sr-btn-whale-active' : '') + '" onclick="window.srFilterDept(\'\')">All departments</button>';
+    for (var d = 0; d < depts.length; d++) {
+      var dp = depts[d];
+      html += '<button type="button" class="sr-btn-outline ' + (state.selectedDeptFilter === dp.sys_id ? 'sr-btn-whale-active' : '') + '" onclick="window.srFilterDept(\'' + esc(dp.sys_id) + '\')">' +
+        esc(dp.name) + ' <span class="sr-badge sr-b-ready">' + dp.ready_count + '</span></button>';
+    }
+    html += '</div>';
+
+    var visibleWards = wards.filter(function(w) { return !state.selectedDeptFilter || w.department_id === state.selectedDeptFilter; });
+    if (visibleWards.length === 0) {
+      html += '<div class="sr-card sr-empty">No operating wards configured for this department.</div></div>';
+      return html;
+    }
+
+    html += '<div class="sr-stack">';
+    for (var i = 0; i < visibleWards.length; i++) {
+      var w = visibleWards[i];
+      var exp = !!state.expandedWardIds[w.sys_id];
+      var cleanCnt = w.counts.awaiting_cleaning + w.counts.cleaning_in_progress;
+      html += '<div class="sr-card">' +
+        '<div class="sr-ward-row" role="button" tabindex="0" onclick="window.srToggleWard(\'' + esc(w.sys_id) + '\')">' +
+          '<div><div class="sr-pat-name">' + esc(w.name) + ' <span class="sr-sub">· ' + esc(w.department_name) + ' · ' + esc(w.floor_wing) + '</span></div>' +
+          '<div class="sr-meta">Care: ' + esc(w.care_level) + ' · Policy: <strong>' + esc(w.placement_label) + '</strong></div></div>' +
+          '<div class="sr-pills-row">' +
+            '<span class="sr-badge sr-b-ready">Available: ' + w.counts.ready + '</span>' +
+            '<span class="sr-badge sr-b-held">Held: ' + w.counts.held + '</span>' +
+            '<span class="sr-badge sr-b-occ">Occupied: ' + w.counts.occupied + '</span>' +
+            '<span class="sr-badge sr-b-clean">Cleaning: ' + cleanCnt + '</span>' +
+            '<span class="sr-badge sr-b-check">Check: ' + w.counts.awaiting_nurse_check + '</span>' +
+            (w.counts.blocked > 0 ? '<span class="sr-badge sr-b-blocked">Blocked: ' + w.counts.blocked + '</span>' : '') +
+          '</div>' +
+        '</div>';
+      if (exp) {
+        html += '<div class="sr-ward-expand">' + renderWardRoomsHtml(w.sys_id, false) + '</div>';
+      }
+      html += '</div>';
+    }
+    html += '</div></div>';
+    return html;
+  }
+
+  function renderWardRoomsHtml(wardId, selectable) {
+    var rooms = state.wardRooms[wardId] || state.wizRooms[wardId];
+    if (!rooms) return '<div class="sr-meta">Loading rooms and beds...</div>';
+    if (rooms.length === 0) return '<div class="sr-meta">No active rooms configured in this ward.</div>';
+    var html = '';
+    for (var r = 0; r < rooms.length; r++) {
+      var rm = rooms[r];
+      html += '<div class="sr-room-block"><div class="sr-room-head">' +
+        '<strong>' + esc(rm.label_name) + '</strong>' +
+        '<span class="sr-badge sr-b-oos">' + esc(rm.tier_display) + '</span>' +
+        (rm.daily_rate ? '<span class="sr-meta">' + esc(rm.daily_rate) + ' ' + esc(rm.rate_basis_display) + '</span>' : '') +
+        (rm.exclusive_use ? '<span class="sr-badge sr-b-clean">Exclusive room</span>' : '') +
+        (rm.isolation_capable ? '<span class="sr-badge sr-b-held">Isolation</span>' : '') +
+        (rm.oxygen_available ? '<span class="sr-badge sr-b-ready">O₂</span>' : '') +
+        (rm.ventilator_capable ? '<span class="sr-badge sr-b-check">Ventilator</span>' : '') +
+        '</div><div class="sr-bed-grid">';
+      for (var b = 0; b < rm.beds.length; b++) {
+        var bd = rm.beds[b];
+        var cls = 'sr-bed-tile';
+        var compat = selectable && isBedCompatible(bd, rm, findWardById(wardId));
+        var isSel = selectable && state.wizSelectedBed && state.wizSelectedBed.sys_id === bd.sys_id;
+        if (compat) cls += ' selectable';
+        if (isSel) cls += ' selected';
+        var tag = selectable
+          ? '<button type="button" class="' + cls + '" onclick="window.srSelectWizBed(\'' + esc(bd.sys_id) + '\',\'' + esc(rm.sys_id) + '\',\'' + esc(wardId) + '\')" ' + (compat ? '' : 'disabled') + '>'
+          : '<div class="' + cls + '">';
+        var endTag = selectable ? '</button>' : '</div>';
+        html += tag +
+          '<div class="sr-bed-top"><strong>' + esc(bd.bed_code) + '</strong><span class="sr-badge ' + badgeClassForState(bd.state_label) + '">' + esc(bd.state_label) + '</span></div>' +
+          '<div class="sr-meta">' + esc(bd.care_level) + ' · ' + esc(bd.bucket) + '</div>' +
+          (bd.bucket === 'Under preparation' ? '<div class="sr-meta" style="color:#92400E;">Est: ' + esc(bd.expected_ready_time) + '</div>' : '') +
+          (bd.block_reason ? '<div class="sr-meta" style="color:#991B1B;">' + esc(bd.block_reason) + '</div>' : '') +
+          endTag;
+      }
+      html += '</div></div>';
+    }
+    return html;
+  }
+
+  function badgeClassForState(lbl) {
+    if (lbl === 'Available') return 'sr-b-ready';
+    if (lbl === 'Held') return 'sr-b-held';
+    if (lbl === 'Occupied') return 'sr-b-occ';
+    if (lbl === 'Awaiting cleaning' || lbl === 'Cleaning in progress') return 'sr-b-clean';
+    if (lbl === 'Awaiting nurse check') return 'sr-b-check';
+    if (lbl === 'Blocked') return 'sr-b-blocked';
+    return 'sr-b-oos';
+  }
+
+  function findWardById(wid) {
+    var all = (state.wizWards && state.wizWards.length) ? state.wizWards : ((state.data && state.data.wards) || []);
+    for (var i = 0; i < all.length; i++) if (all[i].sys_id === wid) return all[i];
+    return { placement_status: 'open', name: '' };
+  }
+
+  function isBedCompatible(bed, room, ward) {
+    if (!bed.in_service || bed.occupancy !== 'vacant' || bed.readiness !== 'ready') return false;
+    if (ward.placement_status !== 'open') return false;
+    if (state.visit.oxygen_required && !bed.oxygen_available && !room.oxygen_available) return false;
+    if (state.visit.ventilator_required && !bed.ventilator_capable && !room.ventilator_capable) return false;
+    if (state.visit.isolation_required && !bed.isolation_capable && !room.isolation_capable) return false;
+    return true;
+  }
+
+  // ── QUEUE VIEW ─────────────────────────────────────────────────────────────
+  function renderQueueView() {
+    var host = el('viewQueue');
+    if (!host || !state.data) return;
+    var waiting = (state.data.waiting || []).filter(function(q) {
+      if (state.queueDeptFilter && q.department_id !== state.queueDeptFilter) return false;
+      if (state.queuePrioFilter && q.priority_val !== state.queuePrioFilter) return false;
+      return true;
+    });
+    var html = '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Waiting queue</h3><p class="sr-sub">Ordered by approved priority and queue entry time. Separate from active holds.</p></div>' +
+      '<div class="sr-actions-row">' +
+      '<select class="sr-input" style="width:auto;" onchange="window.srQueueDept(this.value)"><option value="">All departments</option>';
+    var depts = state.data.departments || [];
+    for (var d = 0; d < depts.length; d++) {
+      html += '<option value="' + esc(depts[d].sys_id) + '"' + (state.queueDeptFilter === depts[d].sys_id ? ' selected' : '') + '>' + esc(depts[d].name) + '</option>';
+    }
+    html += '</select><select class="sr-input" style="width:auto;" onchange="window.srQueuePrio(this.value)">' +
+      '<option value="">All priorities</option>' +
+      '<option value="emergency"' + (state.queuePrioFilter === 'emergency' ? ' selected' : '') + '>Emergency</option>' +
+      '<option value="urgent"' + (state.queuePrioFilter === 'urgent' ? ' selected' : '') + '>Urgent</option>' +
+      '<option value="routine"' + (state.queuePrioFilter === 'routine' ? ' selected' : '') + '>Routine</option>' +
+      '<option value="elective"' + (state.queuePrioFilter === 'elective' ? ' selected' : '') + '>Elective</option>' +
+      '</select><button type="button" class="sr-btn-outline" onclick="window.srSetView(\'home\')">Back to Home</button></div></div>';
+
+    if (waiting.length === 0) {
+      html += '<div class="sr-card sr-empty">No waiting admissions match the current filters.</div>';
+    } else {
+      html += '<div class="sr-stack">';
+      for (var i = 0; i < waiting.length; i++) {
+        var q = waiting[i];
+        html += '<div class="sr-card sr-row-card"><div>' +
+          '<div class="sr-pills-row">' +
+            '<span class="sr-badge sr-b-occ">' + esc(q.number) + '</span>' +
+            '<span class="sr-badge ' + (q.priority_val === 'emergency' ? 'sr-b-blocked' : (q.priority_val === 'urgent' ? 'sr-b-clean' : 'sr-b-held')) + '">' + esc(q.priority_label) + '</span>' +
+            '<span class="sr-meta">Queued: ' + esc(q.queue_entered_at) + '</span>' +
+          '</div>' +
+          '<div class="sr-pat-name">' + esc(q.patient_name) + '</div>' +
+          '<div class="sr-meta">' + esc(q.department_name) + ' · Preferred: ' + esc(q.preferred_ward_name) + ' · Care: ' + esc(q.care_level_label) + ' · Waiting at: ' + esc(q.wait_location_label) + '</div>' +
+        '</div>' +
+        '<div><button type="button" class="sr-btn-green" onclick="window.srOpenOfferModal(\'' + esc(q.sys_id) + '\')">Offer bed</button></div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+    host.innerHTML = html;
+  }
+
+  function renderWardsView() {
+    var host = el('viewWards');
+    if (!host || !state.data) return;
+    host.innerHTML = renderWardAvailabilityHtml();
+  }
+
+  // ── 3-STAGE ADMISSION WIZARD (Patient Identity -> Relative & Guarantor -> Ward, Bed & Confirm) ─
+  function renderWizard() {
+    var host = el('viewAdmit');
+    if (!host) return;
+
+    if (state.wizReceipt) {
+      var r = state.wizReceipt;
+      var isHeld = r.data && r.data.state === 'held';
+      host.innerHTML = '<div class="sr-surface" style="border:2px solid #032D42;">' +
+        '<div class="sr-badge sr-b-ready" style="margin-bottom:10px;">' + (isHeld ? 'BED HELD' : 'JOINED WAITING QUEUE') + '</div>' +
+        '<h2 style="margin:0 0 8px;">Admission ' + esc(r.data.number) + '</h2>' +
+        '<p class="sr-sub" style="margin-bottom:16px;">' + esc(r.message) + '</p>' +
+        '<div class="sr-card" style="margin-bottom:16px;">' +
+          (isHeld
+            ? '<div><strong>Held bed:</strong> ' + esc(r.data.bed_held) + '</div><div><strong>Hold expires:</strong> ' + esc(r.data.expires_at) + '</div><div><strong>Next owner:</strong> Ward Nursing confirms physical arrival.</div>'
+            : '<div><strong>Queue entered:</strong> ' + esc(r.data.queue_entered_at) + '</div><div><strong>Next owner:</strong> Reception &amp; Nursing queue match upon bed readiness.</div>') +
+        '</div>' +
+        '<div class="sr-actions-row">' +
+          '<button type="button" class="sr-btn-whale" onclick="window.srNewAdmission()">Start another admission</button>' +
+          '<button type="button" class="sr-btn-outline" onclick="window.srSetView(\'home\')">Return to Reception Home</button>' +
+        '</div></div>';
+      return;
+    }
+
+    var html = '<div class="sr-surface">';
+    html += '<div class="sr-sec-head"><div><h3>New admission</h3><p class="sr-sub">Complete all three stages to reserve an available bed or join the waiting queue.</p></div>' +
+      '<button type="button" class="sr-btn-outline" onclick="window.srCancelAdmission()">Cancel</button></div>';
+
+    // 3 Visible Stage Indicators
+    html += '<nav class="sr-steps-nav" aria-label="Admission stages">' +
+      stepPill(1, 'Patient Identity') + '<span class="sr-step-arrow">→</span>' +
+      stepPill(2, 'Relative & Guarantor') + '<span class="sr-step-arrow">→</span>' +
+      stepPill(3, 'Ward, Bed & Confirm') +
+      '</nav>';
+
+    if (state.wizConflict) {
+      html += '<div class="sr-card sr-err-box">' + esc(state.wizConflict) + '</div>';
+    }
+
+    if (state.step === 1) html += renderStep1Html();
+    else if (state.step === 2) html += renderStep2Html();
+    else if (state.step === 3) html += renderStep3Html();
+
+    html += '</div>';
+    host.innerHTML = html;
+  }
+
+  function stepPill(num, label) {
+    var cls = 'sr-step-pill';
+    if (state.step === num) cls += ' active';
+    else if (state.step > num) cls += ' done';
+    return '<span class="' + cls + '"><span class="sr-step-num">' + num + '</span> ' + esc(label) + '</span>';
+  }
+
+  function renderStep1Html() {
+    var html = '<div class="sr-stack">';
+    if (state.selectedPatient) {
+      var p = state.selectedPatient;
+      html += '<div class="sr-card" style="background:#EAFBE7;border-color:#62D84E;">' +
+        '<div class="sr-sec-head" style="margin-bottom:0;"><div>' +
+          '<div style="font-size:11px;font-weight:700;color:#166534;">PATIENT IDENTITY SELECTED &amp; LOCKED</div>' +
+          '<div class="sr-pat-name">' + esc(p.display_name) + ' <span class="sr-mono-id">(' + esc(p.patient_number) + ')</span></div>' +
+          '<div class="sr-meta">DOB: ' + esc(p.birth_date || 'Unknown') + ' · Mobile: ' + esc(p.mobile_phone || 'None') + ' · Email: ' + esc(p.primary_email || 'None') + '</div>' +
+        '</div><button type="button" class="sr-btn-outline" onclick="window.srClearPatient()">Change patient</button></div></div>';
+    } else {
+      html += '<div class="sr-actions-row">' +
+        '<button type="button" class="sr-btn-outline ' + (state.patientMode === 'search' ? 'sr-btn-whale-active' : '') + '" onclick="window.srPatientMode(\'search\')">Find existing patient</button>' +
+        '<button type="button" class="sr-btn-outline ' + (state.patientMode === 'new' ? 'sr-btn-whale-active' : '') + '" onclick="window.srPatientMode(\'new\')">Register new patient</button>' +
+      '</div>';
+
+      if (state.patientMode === 'search') {
+        html += '<div class="sr-card"><label class="sr-lbl" for="srPatSearch">Search by patient number, name, mobile, or email</label>' +
+          '<div class="sr-actions-row"><input id="srPatSearch" type="text" class="sr-input" style="flex:1;" value="' + esc(state.searchQuery) + '" placeholder="Type at least 2 characters..." oninput="window.srSearchInput(this.value)" />' +
+          '<button type="button" class="sr-btn-whale" onclick="window.srRunSearch()">Search</button></div>' +
+          '<div id="srSearchResultsHost" style="margin-top:10px;">' + renderSearchResultsHtml() + '</div></div>';
+      } else {
+        var np = state.newPatient;
+        html += '<div class="sr-card sr-stack">' +
+          '<div id="srPatErr" class="sr-err-txt"></div>' +
+          '<div><label class="sr-lbl" for="npDisplayName">Patient name (display_name) <span style="color:#DC2626;">*</span></label>' +
+            '<input id="npDisplayName" type="text" maxlength="200" class="sr-input" value="' + esc(np.display_name) + '" placeholder="Full legal name" oninput="window.srSetNP(\'display_name\', this.value)" /></div>' +
+          '<div class="sr-grid-2">' +
+            '<div><label class="sr-lbl" for="npDob">Date of birth (optional)</label><input id="npDob" type="date" class="sr-input" value="' + esc(np.birth_date) + '" onchange="window.srSetNP(\'birth_date\', this.value)" /></div>' +
+            '<div><label class="sr-lbl" for="npGender">Gender (optional)</label><select id="npGender" class="sr-input" onchange="window.srSetNP(\'gender\', this.value)">' +
+              '<option value="">Select</option><option value="male"' + (np.gender === 'male' ? ' selected' : '') + '>Male</option><option value="female"' + (np.gender === 'female' ? ' selected' : '') + '>Female</option><option value="other"' + (np.gender === 'other' ? ' selected' : '') + '>Other</option><option value="unknown"' + (np.gender === 'unknown' ? ' selected' : '') + '>Unknown</option></select></div>' +
+            '<div><label class="sr-lbl" for="npMobile">Mobile phone (optional)</label><input id="npMobile" type="tel" class="sr-input" value="' + esc(np.mobile_phone) + '" oninput="window.srSetNP(\'mobile_phone\', this.value)" /></div>' +
+            '<div><label class="sr-lbl" for="npEmail">Email (optional)</label><input id="npEmail" type="email" class="sr-input" value="' + esc(np.primary_email) + '" oninput="window.srSetNP(\'primary_email\', this.value)" /></div>' +
+          '</div>' +
+          '<div><label class="sr-lbl" for="npAddr">Residential address (optional)</label><input id="npAddr" type="text" class="sr-input" value="' + esc(np.address) + '" oninput="window.srSetNP(\'address\', this.value)" /></div>' +
+          '<div class="sr-grid-2">' +
+            '<div><label class="sr-lbl" for="npPref">Preferred contact channel</label><select id="npPref" class="sr-input" onchange="window.srSetNP(\'preferred_contact\', this.value)">' +
+              '<option value="phone"' + (np.preferred_contact === 'phone' ? ' selected' : '') + '>Phone</option><option value="sms"' + (np.preferred_contact === 'sms' ? ' selected' : '') + '>SMS</option><option value="whatsapp"' + (np.preferred_contact === 'whatsapp' ? ' selected' : '') + '>WhatsApp</option><option value="email"' + (np.preferred_contact === 'email' ? ' selected' : '') + '>Email</option></select></div>' +
+            '<div><label class="sr-lbl" for="npLang">Preferred language</label><input id="npLang" type="text" class="sr-input" value="' + esc(np.preferred_language) + '" oninput="window.srSetNP(\'preferred_language\', this.value)" /></div>' +
+          '</div>' +
+          '<div><button type="button" class="sr-btn-whale" onclick="window.srSaveNewPatient()">Save &amp; lock patient identity</button></div>' +
+        '</div>';
+      }
+    }
+
+    html += '<div class="sr-step-foot"><span class="sr-meta">Step 1 of 3 · Patient Identity</span>' +
+      '<button type="button" class="sr-btn-whale" ' + (state.selectedPatient ? '' : 'disabled') + ' onclick="window.srGoStep(2)">Continue to Relative &amp; Guarantor →</button></div></div>';
+    return html;
+  }
+
+  function renderSearchResultsHtml() {
+    if (state.searchLoading) return '<div class="sr-meta">Searching patients...</div>';
+    if (state.searchMsg) return '<div class="sr-meta">' + esc(state.searchMsg) + '</div>';
+    if (!state.searchResults || state.searchResults.length === 0) return '';
+    var html = '<div class="sr-stack">';
+    for (var i = 0; i < state.searchResults.length; i++) {
+      var p = state.searchResults[i];
+      html += '<button type="button" class="sr-card sr-result-btn" onclick="window.srPickPatient(\'' + esc(p.sys_id) + '\')">' +
+        '<strong>' + esc(p.display_name) + '</strong> <span class="sr-mono-id">(' + esc(p.patient_number) + ')</span>' +
+        '<div class="sr-meta">DOB: ' + esc(p.birth_date || '—') + ' · ' + esc(p.gender_display || '—') + ' · ' + esc(p.mobile_phone || '—') + '</div></button>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderStep2Html() {
+    var ct = state.contact;
+    var html = '<div class="sr-stack"><div class="sr-card sr-stack">' +
+      '<div class="sr-sec-head" style="margin-bottom:0;"><div><h4 style="margin:0;">Primary relative / visit contact (optional)</h4><p class="sr-sub">Stored against this admission. Recording a guarantor does not issue a family portal access grant.</p></div></div>' +
+      '<div class="sr-grid-2">' +
+        '<div><label class="sr-lbl" for="ctName">Contact name</label><input id="ctName" type="text" class="sr-input" value="' + esc(ct.contact_name) + '" oninput="window.srSetCT(\'contact_name\', this.value)" /></div>' +
+        '<div><label class="sr-lbl" for="ctRel">Relationship</label><select id="ctRel" class="sr-input" onchange="window.srSetCT(\'relationship\', this.value)">' +
+          '<option value="spouse"' + (ct.relationship === 'spouse' ? ' selected' : '') + '>Spouse</option><option value="parent"' + (ct.relationship === 'parent' ? ' selected' : '') + '>Parent</option><option value="child"' + (ct.relationship === 'child' ? ' selected' : '') + '>Child</option><option value="sibling"' + (ct.relationship === 'sibling' ? ' selected' : '') + '>Sibling</option><option value="guardian"' + (ct.relationship === 'guardian' ? ' selected' : '') + '>Guardian</option><option value="other"' + (ct.relationship === 'other' ? ' selected' : '') + '>Other</option></select></div>' +
+        '<div><label class="sr-lbl" for="ctPhone">Contact phone</label><input id="ctPhone" type="tel" class="sr-input" value="' + esc(ct.phone) + '" oninput="window.srSetCT(\'phone\', this.value)" /></div>' +
+        '<div><label class="sr-lbl" for="ctEmail">Contact email (optional)</label><input id="ctEmail" type="email" class="sr-input" value="' + esc(ct.email) + '" oninput="window.srSetCT(\'email\', this.value)" /></div>' +
+      '</div></div>' +
+      '<div class="sr-card sr-stack">' +
+      '<div class="sr-sec-head" style="margin-bottom:0;"><h4 style="margin:0;">Guarantor &amp; payer reference</h4>' +
+      '<label style="display:flex;align-items:center;gap:8px;font-weight:600;"><input type="checkbox" ' + (ct.same_guarantor ? 'checked' : '') + ' onchange="window.srToggleGuarantor(this.checked)" /> Same as primary contact</label></div>' +
+      (!ct.same_guarantor ? '<div class="sr-grid-2"><div><label class="sr-lbl">Guarantor name</label><input type="text" class="sr-input" value="' + esc(ct.guarantor_name) + '" oninput="window.srSetCT(\'guarantor_name\', this.value)" /></div><div><label class="sr-lbl">Guarantor phone</label><input type="tel" class="sr-input" value="' + esc(ct.guarantor_phone) + '" oninput="window.srSetCT(\'guarantor_phone\', this.value)" /></div></div>' : '') +
+      '<div class="sr-grid-2">' +
+        '<div><label class="sr-lbl" for="ctPayer">Payer type</label><select id="ctPayer" class="sr-input" onchange="window.srSetCT(\'payer_type\', this.value)">' +
+          '<option value="self_pay"' + (ct.payer_type === 'self_pay' ? ' selected' : '') + '>Self Pay</option><option value="insurance"' + (ct.payer_type === 'insurance' ? ' selected' : '') + '>Insurance</option><option value="corporate"' + (ct.payer_type === 'corporate' ? ' selected' : '') + '>Corporate</option><option value="government"' + (ct.payer_type === 'government' ? ' selected' : '') + '>Government</option></select></div>' +
+        '<div><label class="sr-lbl" for="ctGref">Guarantor reference (optional)</label><input id="ctGref" type="text" class="sr-input" value="' + esc(ct.guarantor_reference) + '" oninput="window.srSetCT(\'guarantor_reference\', this.value)" /></div>' +
+      '</div></div>' +
+      '<div class="sr-step-foot"><button type="button" class="sr-btn-outline" onclick="window.srGoStep(1)">← Back</button>' +
+      '<button type="button" class="sr-btn-whale" onclick="window.srGoStep(3)">Continue to Ward, Bed &amp; Confirm →</button></div></div>';
+    return html;
+  }
+
+  function renderStep3Html() {
+    var v = state.visit;
+    var depts = (state.data && state.data.departments) || [];
+    var html = '<div class="sr-stack">';
+
+    // Visit & Department Selection
+    html += '<div class="sr-card sr-stack"><h4 style="margin:0;">1. Department &amp; visit requirements</h4>' +
+      '<div class="sr-grid-2">' +
+        '<div><label class="sr-lbl" for="vzDept">Admitting department <span style="color:#DC2626;">*</span></label><select id="vzDept" class="sr-input" onchange="window.srWizDeptChange(this.value)"><option value="">-- Choose department --</option>';
+    for (var d = 0; d < depts.length; d++) {
+      html += '<option value="' + esc(depts[d].sys_id) + '"' + (v.department_id === depts[d].sys_id ? ' selected' : '') + '>' + esc(depts[d].name) + ' (' + depts[d].ready_count + ' ready)</option>';
+    }
+    html += '</select></div>' +
+        '<div><label class="sr-lbl" for="vzType">Admission type <span style="color:#DC2626;">*</span></label><select id="vzType" class="sr-input" onchange="window.srSetVZ(\'admission_type\', this.value)">' +
+          '<option value="walkin"' + (v.admission_type === 'walkin' ? ' selected' : '') + '>Walk-in</option><option value="emergency"' + (v.admission_type === 'emergency' ? ' selected' : '') + '>Emergency</option><option value="planned"' + (v.admission_type === 'planned' ? ' selected' : '') + '>Planned</option><option value="readmission"' + (v.admission_type === 'readmission' ? ' selected' : '') + '>Readmission</option></select></div>' +
+        '<div><label class="sr-lbl" for="vzPrio">Approved priority</label><select id="vzPrio" class="sr-input" onchange="window.srSetVZ(\'priority\', this.value)">' +
+          '<option value="routine"' + (v.priority === 'routine' ? ' selected' : '') + '>Routine</option><option value="urgent"' + (v.priority === 'urgent' ? ' selected' : '') + '>Urgent</option><option value="emergency"' + (v.priority === 'emergency' ? ' selected' : '') + '>Emergency</option><option value="elective"' + (v.priority === 'elective' ? ' selected' : '') + '>Elective</option></select></div>' +
+        '<div><label class="sr-lbl" for="vzCare">Required care level</label><select id="vzCare" class="sr-input" onchange="window.srSetVZ(\'care_level\', this.value)">' +
+          '<option value="general"' + (v.care_level === 'general' ? ' selected' : '') + '>General</option><option value="hdu"' + (v.care_level === 'hdu' ? ' selected' : '') + '>HDU</option><option value="icu"' + (v.care_level === 'icu' ? ' selected' : '') + '>ICU</option><option value="pediatric"' + (v.care_level === 'pediatric' ? ' selected' : '') + '>Pediatric</option><option value="maternity"' + (v.care_level === 'maternity' ? ' selected' : '') + '>Maternity</option><option value="surgical"' + (v.care_level === 'surgical' ? ' selected' : '') + '>Surgical</option><option value="emergency"' + (v.care_level === 'emergency' ? ' selected' : '') + '>Emergency</option><option value="isolation"' + (v.care_level === 'isolation' ? ' selected' : '') + '>Isolation</option></select></div>' +
+        '<div><label class="sr-lbl" for="vzAuth">Approving clinician</label><input id="vzAuth" type="text" class="sr-input" value="' + esc(v.authorized_by) + '" oninput="window.srSetVZ(\'authorized_by\', this.value)" /></div>' +
+        '<div><label class="sr-lbl" for="vzTier">Requested room tier</label><select id="vzTier" class="sr-input" onchange="window.srSetVZ(\'requested_tier\', this.value)">' +
+          '<option value="">Any tier</option><option value="shared"' + (v.requested_tier === 'shared' ? ' selected' : '') + '>Shared</option><option value="semi_private"' + (v.requested_tier === 'semi_private' ? ' selected' : '') + '>Semi-Private</option><option value="private"' + (v.requested_tier === 'private' ? ' selected' : '') + '>Private</option><option value="deluxe"' + (v.requested_tier === 'deluxe' ? ' selected' : '') + '>Deluxe</option><option value="isolation"' + (v.requested_tier === 'isolation' ? ' selected' : '') + '>Isolation</option></select></div>' +
+        '<div><label class="sr-lbl" for="vzWait">Waiting location</label><select id="vzWait" class="sr-input" onchange="window.srSetVZ(\'wait_location\', this.value)">' +
+          '<option value="at_reception"' + (v.wait_location === 'at_reception' ? ' selected' : '') + '>At Reception</option><option value="at_home"' + (v.wait_location === 'at_home' ? ' selected' : '') + '>At Home</option><option value="emergency_dept"' + (v.wait_location === 'emergency_dept' ? ' selected' : '') + '>Emergency Department</option><option value="en_route"' + (v.wait_location === 'en_route' ? ' selected' : '') + '>En Route</option></select></div>' +
+      '</div>' +
+      '<div class="sr-actions-row">' +
+        '<label><input type="checkbox" ' + (v.oxygen_required ? 'checked' : '') + ' onchange="window.srSetVZBool(\'oxygen_required\', this.checked)" /> Oxygen required</label>' +
+        '<label><input type="checkbox" ' + (v.ventilator_required ? 'checked' : '') + ' onchange="window.srSetVZBool(\'ventilator_required\', this.checked)" /> Ventilator required</label>' +
+        '<label><input type="checkbox" ' + (v.isolation_required ? 'checked' : '') + ' onchange="window.srSetVZBool(\'isolation_required\', this.checked)" /> Isolation required</label>' +
+        '<label><input type="checkbox" ' + (v.accept_alternative_tier ? 'checked' : '') + ' onchange="window.srSetVZBool(\'accept_alternative_tier\', this.checked)" /> Acceptable alternative tier</label>' +
+      '</div></div>';
+
+    // Ward & Bed Picker
+    html += '<div class="sr-card sr-stack"><div class="sr-sec-head" style="margin-bottom:0;"><div><h4 style="margin:0;">2. Choose ward &amp; bed (or join waiting queue)</h4><p class="sr-sub">Expand a ward to select a verified ready bed. Never silently substitutes another bed.</p></div>' +
+      '<button type="button" class="sr-btn-outline ' + (state.wizQueueOnly ? 'sr-btn-green' : '') + '" onclick="window.srChooseQueueOnly()">Join waiting queue instead</button></div>';
+
+    if (!v.department_id) {
+      html += '<div class="sr-meta">Select an admitting department above to load its wards and live bed counts.</div>';
+    } else if (state.wizWards.length === 0) {
+      html += '<div class="sr-card sr-empty">No operating wards are configured for this department. You may still submit to the department waiting queue.</div>';
+    } else {
+      for (var wi = 0; wi < state.wizWards.length; wi++) {
+        var w = state.wizWards[wi];
+        var cleanCnt = w.counts.awaiting_cleaning + w.counts.cleaning_in_progress;
+        html += '<div class="sr-card"><div class="sr-ward-row" role="button" tabindex="0" onclick="window.srToggleWizWard(\'' + esc(w.sys_id) + '\')">' +
+          '<div><strong>' + esc(w.name) + '</strong> <span class="sr-sub">(' + esc(w.placement_label) + ' · ' + esc(w.care_level) + ')</span></div>' +
+          '<div class="sr-pills-row">' +
+            '<span class="sr-badge sr-b-ready">Ready: ' + w.counts.ready + '</span>' +
+            '<span class="sr-badge sr-b-held">Held: ' + w.counts.held + '</span>' +
+            '<span class="sr-badge sr-b-occ">Occ: ' + w.counts.occupied + '</span>' +
+            '<span class="sr-badge sr-b-clean">Clean: ' + cleanCnt + '</span>' +
+            '<span class="sr-badge sr-b-check">Check: ' + w.counts.awaiting_nurse_check + '</span>' +
+            (w.counts.blocked > 0 ? '<span class="sr-badge sr-b-blocked">Blocked: ' + w.counts.blocked + '</span>' : '') +
+          '</div></div>';
+        if (state.wizExpandedWardId === w.sys_id) {
+          html += '<div class="sr-ward-expand">' + renderWardRoomsHtml(w.sys_id, true) + '</div>';
+        }
+        html += '</div>';
+      }
+    }
+    html += '</div>';
+
+    // Inline Atomic Summary
+    var isHold = !!(state.wizSelectedBed && !state.wizQueueOnly);
+    html += '<div class="sr-card" style="border:2px solid #032D42;">' +
+      '<div class="sr-sec-head" style="margin-bottom:8px;"><span style="font-size:12px;font-weight:800;">ATOMIC TRANSACTION SUMMARY</span>' +
+      '<span class="sr-badge ' + (isHold ? 'sr-b-ready' : 'sr-b-held') + '">' + (isHold ? 'Reserve Bed (Policy Window)' : 'Join Waiting Queue') + '</span></div>' +
+      '<div class="sr-grid-2">' +
+        '<div><strong>Patient:</strong> ' + esc(state.selectedPatient.display_name) + ' (' + esc(state.selectedPatient.patient_number) + ')</div>' +
+        '<div><strong>Contact / Payer:</strong> ' + esc(state.contact.contact_name || 'None') + ' · ' + esc(state.contact.payer_type) + '</div>' +
+        '<div><strong>Department:</strong> ' + esc(v.department_name || 'Not selected') + ' (' + esc(v.admission_type) + ' · ' + esc(v.priority) + ')</div>' +
+        '<div><strong>Allocation Target:</strong> ' + (isHold ? esc(state.wizSelectedBed.bed_code + ' (' + state.wizSelectedBed.ward_name + ' · ' + state.wizSelectedBed.tier_display + ')') : 'Waiting Queue (No bed reserved)') + '</div>' +
+      '</div></div>';
+
+    var canSubmit = !!v.department_id && (isHold || state.wizQueueOnly) && !state.busy;
+    html += '<div class="sr-step-foot"><button type="button" class="sr-btn-outline" onclick="window.srGoStep(2)">← Back</button>' +
+      '<button type="button" class="' + (isHold ? 'sr-btn-whale' : 'sr-btn-green') + '" ' + (canSubmit ? '' : 'disabled') + ' onclick="window.srSubmitAdmission()">' +
+      (state.busy ? 'Submitting...' : (isHold ? 'Reserve bed &amp; create admission' : 'Join waiting queue')) + '</button></div></div>';
+    return html;
+  }
+
+  // ── GLOBAL HANDLERS FOR INLINE EVENTS ──────────────────────────────────────
+  window.srSetView = setView;
+  window.srRetry = function() { fetchDashboard(false); };
+  window.srFilterDept = function(id) { state.selectedDeptFilter = id; if (state.view === 'home') renderHomeContent(); else renderWardsView(); };
+  window.srToggleWard = function(wid) {
+    state.expandedWardIds[wid] = !state.expandedWardIds[wid];
+    if (state.expandedWardIds[wid] && !state.wardRooms[wid]) {
+      callAjax('loadWardInventory', { sysparm_ward_id: wid }, function(res) {
+        state.wardRooms[wid] = (res && res.rooms) ? res.rooms : [];
+        if (state.view === 'home') renderHomeContent(); else renderWardsView();
+      });
+    }
+    if (state.view === 'home') renderHomeContent(); else renderWardsView();
+  };
+  window.srQueueDept = function(v) { state.queueDeptFilter = v; renderQueueView(); };
+  window.srQueuePrio = function(v) { state.queuePrioFilter = v; renderQueueView(); };
+
+  window.srStartAdmission = function() {
+    state.wizReceipt = null;
+    state.wizConflict = '';
+    setView('admit');
+  };
+  window.srNewAdmission = function() {
+    state.step = 1; state.dirty = false; state.selectedPatient = null; state.wizSelectedBed = null; state.wizQueueOnly = false;
+    state.wizReceipt = null; state.wizConflict = '';
+    setView('admit');
+  };
+  window.srCancelAdmission = function() {
+    if (state.dirty && !state.wizReceipt && !window.confirm('Discard unsaved admission draft? Saved patient registrations remain in the system.')) return;
+    setView('home');
+  };
+  window.srGoStep = function(n) { state.step = n; renderWizard(); };
+  window.srPatientMode = function(m) { state.patientMode = m; renderWizard(); };
+  window.srClearPatient = function() { state.selectedPatient = null; renderWizard(); };
+
+  var searchTimer = null;
+  window.srSearchInput = function(val) {
+    state.searchQuery = val;
+    clearTimeout(searchTimer);
+    if ((val || '').trim().length < 2) {
+      state.searchResults = [];
+      state.searchMsg = val.trim().length > 0 ? 'Enter at least 2 characters.' : '';
+      var h = el('srSearchResultsHost'); if (h) h.innerHTML = renderSearchResultsHtml();
+      return;
+    }
+    searchTimer = setTimeout(window.srRunSearch, 300);
+  };
+  window.srRunSearch = function() {
+    var q = (state.searchQuery || '').trim();
+    if (q.length < 2) return;
+    state.searchLoading = true; state.searchMsg = '';
+    var h = el('srSearchResultsHost'); if (h) h.innerHTML = renderSearchResultsHtml();
+    callAjax('searchPatients', { sysparm_query: q }, function(res) {
+      state.searchLoading = false;
+      state.searchResults = (res && res.success && res.data) ? res.data : [];
+      state.searchMsg = (state.searchResults.length === 0) ? 'No matching patient found. Use "Register new patient".' : '';
+      var h2 = el('srSearchResultsHost'); if (h2) h2.innerHTML = renderSearchResultsHtml();
+    });
+  };
+  window.srPickPatient = function(id) {
+    for (var i = 0; i < state.searchResults.length; i++) {
+      if (state.searchResults[i].sys_id === id) {
+        state.selectedPatient = state.searchResults[i];
+        state.dirty = true;
+        renderWizard();
+        return;
+      }
+    }
+  };
+  window.srSetNP = function(k, val) { state.newPatient[k] = val; state.dirty = true; };
+  window.srSaveNewPatient = function() {
+    var errEl = el('srPatErr');
+    var nm = (state.newPatient.display_name || '').trim();
+    if (!nm) { if (errEl) errEl.textContent = 'Patient name is required.'; return; }
+    callAjax('createPatient', { sysparm_payload: JSON.stringify(state.newPatient) }, function(res) {
+      if (res && res.success && res.data) {
+        state.selectedPatient = res.data;
+        state.dirty = true;
+        showToast('Patient Saved', res.data.display_name + ' (' + res.data.patient_number + ') locked.');
+        renderWizard();
+      } else {
+        if (errEl) errEl.textContent = (res && res.message) ? res.message : 'Failed to save patient.';
+      }
+    });
+  };
+
+  window.srSetCT = function(k, val) { state.contact[k] = val; state.dirty = true; };
+  window.srToggleGuarantor = function(chk) { state.contact.same_guarantor = chk; state.dirty = true; renderWizard(); };
+  window.srSetVZ = function(k, val) { state.visit[k] = val; state.dirty = true; };
+  window.srSetVZBool = function(k, val) { state.visit[k] = val; state.dirty = true; renderWizard(); };
+
+  window.srWizDeptChange = function(deptId) {
+    state.visit.department_id = deptId;
+    state.visit.preferred_ward = '';
+    state.wizSelectedBed = null;
+    state.wizQueueOnly = false;
+    state.wizWards = [];
+    state.wizRooms = {};
+    state.wizExpandedWardId = '';
+    state.dirty = true;
+    var depts = (state.data && state.data.departments) || [];
+    state.visit.department_name = '';
+    for (var i = 0; i < depts.length; i++) if (depts[i].sys_id === deptId) state.visit.department_name = depts[i].name;
+    if (!deptId) { renderWizard(); return; }
+    callAjax('loadDeptWards', { sysparm_department_id: deptId }, function(res) {
+      if (state.visit.department_id !== deptId) return;
+      state.wizWards = (res && res.wards) ? res.wards : [];
+      renderWizard();
+    });
+  };
+  window.srToggleWizWard = function(wid) {
+    state.wizExpandedWardId = (state.wizExpandedWardId === wid) ? '' : wid;
+    if (state.wizExpandedWardId && !state.wizRooms[wid]) {
+      callAjax('loadWardInventory', { sysparm_ward_id: wid }, function(res) {
+        state.wizRooms[wid] = (res && res.rooms) ? res.rooms : [];
+        renderWizard();
+      });
+    }
+    renderWizard();
+  };
+  window.srSelectWizBed = function(bedId, roomId, wardId) {
+    var rooms = state.wizRooms[wardId] || [];
+    var ward = findWardById(wardId);
+    for (var r = 0; r < rooms.length; r++) {
+      if (rooms[r].sys_id === roomId) {
+        for (var b = 0; b < rooms[r].beds.length; b++) {
+          if (rooms[r].beds[b].sys_id === bedId) {
+            var bd = rooms[r].beds[b];
+            var rm = rooms[r];
+            if (!isBedCompatible(bd, rm, ward)) return;
+            if (state.visit.requested_tier && rm.tier !== state.visit.requested_tier && !state.visit.accept_alternative_tier) {
+              if (!window.confirm('Selected room tier (' + rm.tier_display + ') differs from requested tier (' + state.visit.requested_tier + '). Confirm consent?')) return;
+              state.visit.accept_alternative_tier = true;
+            }
+            state.wizSelectedBed = { sys_id: bd.sys_id, bed_code: bd.bed_code, ward_name: ward.name, tier_display: rm.tier_display };
+            state.visit.preferred_ward = wardId;
+            state.wizQueueOnly = false;
+            state.dirty = true;
+            renderWizard();
+            return;
+          }
+        }
+      }
+    }
+  };
+  window.srChooseQueueOnly = function() { state.wizSelectedBed = null; state.wizQueueOnly = true; state.dirty = true; renderWizard(); };
+
+  window.srSubmitAdmission = function() {
+    if (state.busy || !state.selectedPatient) return;
+    state.busy = true;
+    state.wizConflict = '';
+    renderWizard();
+
+    var contactPayload = {
+      contact_name: state.contact.contact_name,
+      relationship: state.contact.relationship,
+      phone: state.contact.phone,
+      email: state.contact.email,
+      preferred_channel: state.contact.preferred_channel,
+      is_guarantor: state.contact.same_guarantor,
+      guarantor_reference: state.contact.guarantor_reference
+    };
+    var payload = {
+      patient: state.selectedPatient.sys_id,
+      department: state.visit.department_id,
+      admission_type: state.visit.admission_type,
+      priority: state.visit.priority,
+      care_level: state.visit.care_level,
+      authorized_by: state.visit.authorized_by,
+      preferred_ward: state.visit.preferred_ward,
+      requested_tier: state.visit.requested_tier,
+      accept_alternative_tier: state.visit.accept_alternative_tier,
+      oxygen_required: state.visit.oxygen_required,
+      ventilator_required: state.visit.ventilator_required,
+      isolation_required: state.visit.isolation_required,
+      wait_location: state.visit.wait_location,
+      payer_type: state.contact.payer_type,
+      bed_id: (state.wizSelectedBed && !state.wizQueueOnly) ? state.wizSelectedBed.sys_id : '',
+      contact: contactPayload
+    };
+    callAjax('submitAdmission', { sysparm_payload: JSON.stringify(payload) }, function(res) {
+      state.busy = false;
+      if (res && res.success) {
+        state.wizReceipt = res;
+        state.dirty = false;
+        showToast('Admission Confirmed', res.message);
+        fetchDashboard(true);
+        renderWizard();
+      } else if (res && res.conflict) {
+        state.wizConflict = res.message;
+        state.wizSelectedBed = null;
+        state.wizRooms = {};
+        if (state.wizExpandedWardId) {
+          var wid = state.wizExpandedWardId;
+          callAjax('loadWardInventory', { sysparm_ward_id: wid }, function(r2) {
+            state.wizRooms[wid] = (r2 && r2.rooms) ? r2.rooms : [];
+            renderWizard();
+          });
+        }
+        renderWizard();
+      } else {
+        state.wizConflict = (res && res.message) ? res.message : 'Submission failed.';
+        renderWizard();
+      }
+    });
+  };
+
+  // ── MODALS: OFFER BED, LOG CONTACT, RELEASE HOLD ───────────────────────────
+  window.srOpenOfferModal = function(admId) {
+    var q = null;
+    for (var i = 0; i < state.data.waiting.length; i++) if (state.data.waiting[i].sys_id === admId) q = state.data.waiting[i];
+    if (!q) return;
+    el('srModalHost').innerHTML = '<div class="sr-backdrop"><div class="sr-dialog" role="dialog" aria-modal="true">' +
+      '<div class="sr-dialog-head"><h3>Offer Bed — ' + esc(q.number) + '</h3><button type="button" class="sr-btn-outline" onclick="window.srCloseModal()">Close</button></div>' +
+      '<div class="sr-dialog-body" id="offerBody">Loading compatible ready beds...</div>' +
+      '<div class="sr-dialog-foot"><button type="button" class="sr-btn-outline" onclick="window.srCloseModal()">Cancel</button>' +
+      '<button type="button" class="sr-btn-green" id="offerConfirmBtn" disabled onclick="window.srConfirmOffer(\'' + esc(admId) + '\')">Reserve selected bed</button></div></div></div>';
+    callAjax('loadCompatibleBeds', {
+      sysparm_department_id: q.department_id,
+      sysparm_oxygen: String(q.oxygen_required),
+      sysparm_ventilator: String(q.ventilator_required),
+      sysparm_isolation: String(q.isolation_required)
+    }, function(res) {
+      var beds = (res && res.compatibleBeds) ? res.compatibleBeds : [];
+      var ob = el('offerBody');
+      if (!ob) return;
+      if (beds.length === 0) { ob.innerHTML = '<div class="sr-empty">No compatible ready beds available in ' + esc(q.department_name) + '.</div>'; return; }
+      var h = '<div id="offerErr" class="sr-err-txt"></div><div class="sr-stack">';
+      for (var j = 0; j < beds.length; j++) {
+        h += '<label class="sr-card" style="display:flex;align-items:center;gap:10px;cursor:pointer;"><input type="radio" name="offerBed" value="' + esc(beds[j].sys_id) + '" onchange="document.getElementById(\'offerConfirmBtn\').disabled=false;" />' +
+          '<div><strong>' + esc(beds[j].bed_code) + '</strong> — ' + esc(beds[j].ward_name) + ' · ' + esc(beds[j].room_label) + ' (' + esc(beds[j].tier_display) + ')</div></label>';
+      }
+      h += '</div>';
+      ob.innerHTML = h;
+    });
+  };
+  window.srConfirmOffer = function(admId) {
+    var sel = document.querySelector('input[name="offerBed"]:checked');
+    if (!sel) return;
+    callAjax('offerBed', { sysparm_admission_id: admId, sysparm_bed_id: sel.value }, function(res) {
+      if (res && res.success) {
+        window.srCloseModal();
+        showToast('Bed Held', res.message);
+        fetchDashboard(true);
+      } else {
+        var oe = el('offerErr'); if (oe) oe.textContent = (res && res.message) ? res.message : 'Unable to hold bed.';
+      }
+    });
+  };
+
+  window.srOpenContactModal = function(admId) {
+    var h = null;
+    for (var i = 0; i < state.data.holds.length; i++) if (state.data.holds[i].admission_id === admId) h = state.data.holds[i];
+    if (!h) return;
+    el('srModalHost').innerHTML = '<div class="sr-backdrop"><div class="sr-dialog" role="dialog" aria-modal="true">' +
+      '<div class="sr-dialog-head"><h3>Log Family Contact — ' + esc(h.adm_number) + '</h3><button type="button" class="sr-btn-outline" onclick="window.srCloseModal()">Close</button></div>' +
+      '<div class="sr-dialog-body sr-stack">' +
+        '<div><strong>' + esc(h.patient_name) + '</strong> · Bed ' + esc(h.bed_code) + '</div>' +
+        '<select id="ctOutcome" class="sr-input"><option value="reached">Reached (retain hold)</option><option value="will_arrive">Will arrive (retain hold)</option><option value="no_answer">No answer (retain hold)</option><option value="declined">Declined (release hold)</option></select>' +
+        '<label><input type="checkbox" id="ctRequeue" checked /> If declined, return admission to waiting queue</label>' +
+        '<textarea id="ctNote" class="sr-input" rows="3" placeholder="Optional contact note..."></textarea>' +
+      '</div><div class="sr-dialog-foot"><button type="button" class="sr-btn-outline" onclick="window.srCloseModal()">Cancel</button>' +
+      '<button type="button" class="sr-btn-whale" onclick="window.srSaveContact(\'' + esc(admId) + '\')">Save contact log</button></div></div></div>';
+  };
+  window.srSaveContact = function(admId) {
+    callAjax('logFamilyContact', {
+      sysparm_admission_id: admId,
+      sysparm_outcome: el('ctOutcome').value,
+      sysparm_note: el('ctNote').value,
+      sysparm_requeue: String(el('ctRequeue').checked)
+    }, function(res) {
+      if (res && res.success) { window.srCloseModal(); showToast('Logged', res.message); fetchDashboard(true); }
+      else showToast('Error', (res && res.message) || 'Failed', true);
+    });
+  };
+
+  window.srOpenReleaseModal = function(allocId) {
+    var h = null;
+    for (var i = 0; i < state.data.holds.length; i++) if (state.data.holds[i].alloc_id === allocId) h = state.data.holds[i];
+    if (!h) return;
+    el('srModalHost').innerHTML = '<div class="sr-backdrop"><div class="sr-dialog" role="dialog" aria-modal="true">' +
+      '<div class="sr-dialog-head"><h3>Release Hold — ' + esc(h.bed_code) + '</h3><button type="button" class="sr-btn-outline" onclick="window.srCloseModal()">Close</button></div>' +
+      '<div class="sr-dialog-body sr-stack">' +
+        '<div>Affected admission: <strong>' + esc(h.adm_number) + '</strong> (' + esc(h.patient_name) + ')</div>' +
+        '<label><input type="checkbox" id="relRequeue" checked /> Return admission to waiting queue (uncheck to cancel)</label>' +
+        '<input type="text" id="relReason" class="sr-input" placeholder="Reason for releasing hold..." />' +
+      '</div><div class="sr-dialog-foot"><button type="button" class="sr-btn-outline" onclick="window.srCloseModal()">Cancel</button>' +
+      '<button type="button" class="sr-btn-danger" onclick="window.srConfirmRelease(\'' + esc(allocId) + '\')">Confirm release</button></div></div></div>';
+  };
+  window.srConfirmRelease = function(allocId) {
+    callAjax('releaseHold', {
+      sysparm_allocation_id: allocId,
+      sysparm_reason: el('relReason').value || 'Released by reception',
+      sysparm_requeue: String(el('relRequeue').checked)
+    }, function(res) {
+      if (res && res.success) { window.srCloseModal(); showToast('Hold Released', res.message); fetchDashboard(true); }
+      else showToast('Error', (res && res.message) || 'Failed', true);
+    });
+  };
+
+  window.srCloseModal = function() { el('srModalHost').innerHTML = ''; };
+
+  // Boot
+  var cards = document.querySelectorAll('.folder-card');
+  for (var cIdx = 0; cIdx < cards.length; cIdx++) {
+    cards[cIdx].addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); }
+    });
+  }
+  fetchDashboard(true);
+  if (window.location.search.indexOf('action=admit') > -1) {
+    setTimeout(function() { window.srStartAdmission(); }, 100);
+  }
+  setInterval(function() {
+    fetchDashboard(true);
+  }, 15000);
+})();]]></client_script>
+        <description>Authenticated, role-protected Reception Workspace UI Page for Sentinels Bed Operations Pilot.</description>
+        <direct>false</direct>
+        <endpoint>x_2307780_sentin_0_reception_workspace.do</endpoint>
+        <html><![CDATA[<?xml version="1.0" encoding="utf-8" ?>
+<j:jelly trim="false" xmlns:j="jelly:core" xmlns:g="glide" xmlns:j2="null" xmlns:g2="null">
+<g:evaluate var="jvar_allowed" jelly="true">
+  var ok = gs.isLoggedIn() &amp;&amp; (
+    gs.hasRole('x_2307780_sentin_0.reception') ||
+    gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+    gs.hasRole('x_2307780_sentin_0.bed_admin') ||
+    gs.hasRole('admin')
+  );
+  ok;
+</g:evaluate>
+<g:evaluate var="jvar_staff_name" jelly="true">
+  gs.getUserDisplayName();
+</g:evaluate>
+<style><![CDATA[
+  :root {
+    --bg-canvas: #FFFFFF; --bg-surface: #F8FAFC; --border-hairline: #E2E8F0;
+    --border-card: #D8E2E8; --brand-whale: #032D42; --brand-green: #62D84E; --brand-green-soft: #EAFBE7;
+  }
+  body { margin: 0; background: #FFFFFF; color: #032D42; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; }
+  .sr-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 20px 48px; }
+  .sr-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #E2E8F0; margin-bottom: 22px; }
+  .sr-brand { display: flex; align-items: center; gap: 10px; }
+  .sr-brand-icon { width: 38px; height: 38px; border-radius: 13px; background: #032D42; display: flex; align-items: center; justify-content: center; }
+  .sr-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #EAFBE7; border: 1px solid #62D84E; color: #032D42; }
+  .sr-hero-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 24px; }
+
+  /* Exact Folder Card Construction from sentinels_bedops_receptionist_portal.html */
+  .folder-card { border-radius: 26px; border: 2px solid var(--border-card); background: #FFFFFF; overflow: hidden; cursor: pointer; position: relative; transition: transform 0.25s ease, border-color 0.2s ease, box-shadow 0.25s ease; display: flex; flex-direction: column; justify-content: space-between; }
+  .folder-card:hover, .folder-card:focus { transform: translateY(-3px); border-color: #032D42; outline: none; box-shadow: 0 16px 34px -14px rgba(3,45,66,0.18); }
+  .folder-card.active { border-color: #032D42; box-shadow: 0 18px 38px -12px rgba(3,45,66,0.22), 0 0 0 3px rgba(98,216,78,0.28); }
+  .folder-tab-shoulder { margin-top: -28px; position: relative; z-index: 10; display: flex; align-items: flex-end; }
+  .folder-tab-left { width: 46%; background: #FFFFFF; border-top-right-radius: 22px; padding: 14px 12px 2px 20px; position: relative; }
+  .folder-tab-fillet { position: absolute; left: 100%; bottom: 0; width: 20px; height: 20px; pointer-events: none; }
+  .folder-arrow-btn { width: 36px; height: 36px; border-radius: 9999px; border: 1.5px solid rgba(3,45,66,0.14); background: #FFFFFF; color: #032D42; display: inline-flex; align-items: center; justify-content: center; transition: all 0.22s ease; font-weight: 700; }
+  .folder-card:hover .folder-arrow-btn, .folder-card.active .folder-arrow-btn { background: #032D42; border-color: #032D42; color: #62D84E; }
+  .folder-num { font-weight: 800; font-size: 30px; line-height: 1; color: #032D42; }
+  .folder-body { padding: 10px 20px 18px; }
+  .folder-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; color: #032D42; }
+  .folder-desc { font-size: 13px; color: #475569; margin: 0 0 12px; line-height: 1.45; }
+
+  .sr-surface { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 24px; padding: 20px; margin-bottom: 20px; }
+  .sr-card { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
+  .sr-stack { display: flex; flex-direction: column; gap: 12px; }
+  .sr-sec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .sr-sec-head h3 { margin: 0; font-size: 17px; font-weight: 700; }
+  .sr-sub { margin: 2px 0 0; font-size: 12.5px; color: #64748B; }
+  .sr-row-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .sr-ward-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; }
+  .sr-ward-expand { margin-top: 14px; padding-top: 14px; border-top: 1px solid #E2E8F0; }
+  .sr-pills-row, .sr-actions-row, .sr-dept-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sr-dept-pills { margin-bottom: 14px; }
+  .sr-pat-name { font-weight: 700; font-size: 15px; margin-top: 4px; }
+  .sr-meta { font-size: 12.5px; color: #475569; }
+  .sr-mono-id { font-family: monospace; font-size: 12px; font-weight: 700; color: #475569; }
+  .sr-empty { text-align: center; color: #64748B; padding: 22px; }
+
+  .sr-btn-whale { background: #032D42; color: #FFFFFF; border: none; border-radius: 14px; padding: 10px 18px; font-weight: 600; font-size: 13.5px; min-height: 44px; cursor: pointer; }
+  .sr-btn-whale:disabled { opacity: 0.45; cursor: not-allowed; }
+  .sr-btn-green { background: #62D84E; color: #032D42; border: none; border-radius: 14px; padding: 10px 18px; font-weight: 700; font-size: 13.5px; min-height: 44px; cursor: pointer; }
+  .sr-btn-outline { background: #FFFFFF; color: #032D42; border: 1.5px solid #DCE5EC; border-radius: 14px; padding: 9px 15px; font-weight: 600; font-size: 13px; min-height: 44px; cursor: pointer; }
+  .sr-btn-whale-active { background: #032D42; color: #FFFFFF; border-color: #032D42; }
+  .sr-btn-danger { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; border-radius: 14px; padding: 9px 14px; font-weight: 600; font-size: 13px; min-height: 44px; cursor: pointer; }
+
+  .sr-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+  .sr-b-ready { background: #EAFBE7; color: #166534; border: 1px solid #62D84E; }
+  .sr-b-held { background: #E0F2FE; color: #075985; border: 1px solid #7DD3FC; }
+  .sr-b-occ { background: #E2E8F0; color: #032D42; border: 1px solid #CBD5E1; }
+  .sr-b-clean { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+  .sr-b-check { background: #F3E8FF; color: #6B21A8; border: 1px solid #D8B4FE; }
+  .sr-b-blocked { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+  .sr-b-oos { background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; }
+
+  /* 3-Stage Step Indicators from sentinels_bedops_receptionist_portal (1).html */
+  .sr-steps-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
+  .sr-step-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: #FFFFFF; border: 1px solid #E2E8F0; color: #475569; }
+  .sr-step-pill.active { background: #032D42; border-color: #032D42; color: #FFFFFF; }
+  .sr-step-pill.done { background: #EAFBE7; border-color: #62D84E; color: #166534; }
+  .sr-step-num { width: 20px; height: 20px; border-radius: 50%; background: #F1F5F9; color: #032D42; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .sr-step-pill.active .sr-step-num { background: #62D84E; }
+  .sr-step-arrow { color: #94A3B8; font-weight: 700; }
+  .sr-step-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 14px; border-top: 1px solid #E2E8F0; flex-wrap: wrap; gap: 10px; }
+
+  .sr-input { width: 100%; box-sizing: border-box; background: #FFFFFF; border: 1.5px solid #DCE5EC; border-radius: 13px; padding: 10px 13px; font-size: 14px; color: #032D42; min-height: 44px; }
+  .sr-lbl { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; color: #032D42; }
+  .sr-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .sr-room-block { margin-bottom: 14px; }
+  .sr-room-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .sr-bed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+  .sr-bed-tile { border-radius: 16px; padding: 12px; border: 1.5px solid #DCE5EC; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+  .sr-bed-tile.selectable { cursor: pointer; background: #EAFBE7; border-color: #62D84E; }
+  .sr-bed-tile.selected { background: #62D84E; border: 2px solid #032D42; }
+  .sr-bed-top { display: flex; justify-content: space-between; align-items: center; }
+  .sr-result-btn { text-align: left; cursor: pointer; width: 100%; }
+  .sr-err-box { background: #FEF2F2; border-color: #FCA5A5; color: #991B1B; font-weight: 600; }
+  .sr-err-txt { color: #991B1B; font-weight: 600; font-size: 13px; }
+
+  .sr-backdrop { position: fixed; inset: 0; z-index: 1050; background: rgba(3,45,66,0.48); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .sr-dialog { background: #FFFFFF; border-radius: 24px; width: 100%; max-width: 520px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(3,45,66,0.35); }
+  .sr-dialog-head { padding: 16px 20px; background: #032D42; color: #FFFFFF; display: flex; justify-content: space-between; align-items: center; }
+  .sr-dialog-head h3 { margin: 0; font-size: 17px; }
+  .sr-dialog-body { padding: 18px 20px; max-height: 65vh; overflow-y: auto; }
+  .sr-dialog-foot { padding: 14px 20px; background: #F8FAFC; border-top: 1px solid #E2E8F0; display: flex; justify-content: flex-end; gap: 8px; }
+
+  .sr-toast { position: fixed; bottom: 20px; right: 20px; z-index: 1100; max-width: 340px; background: #032D42; color: #FFFFFF; border-radius: 16px; padding: 14px 18px; display: none; box-shadow: 0 18px 36px rgba(3,45,66,0.28); }
+  .sr-toast.show { display: block; }
+  .sr-toast.err { background: #991B1B; }
+
+  @media (max-width: 680px) {
+    .sr-hero-grid { grid-template-columns: 1fr; }
+    .sr-wrap { padding: 14px 12px 36px; }
+  }
+]]></style>
+
+<j:choose>
+  <j:when test="${jvar_allowed}">
+    <script>window.__SENTINELS_ALLOWED__ = true;</script>
+    <div class="sr-wrap">
+      <header class="sr-topbar">
+        <div class="sr-brand">
+          <div class="sr-brand-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2L4 5.5V11.8C4 17.1 7.4 21.9 12 23C16.6 21.9 20 17.1 20 11.8V5.5L12 2Z" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M12 8V16M8 12H16" stroke="#62D84E" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1 style="margin:0;font-size:20px;font-weight:800;">Sentinels BedOps · Reception</h1>
+            <div class="sr-meta">Signed in: <strong id="srStaffName">${jvar_staff_name}</strong></div>
+          </div>
+        </div>
+        <div class="sr-actions-row">
+          <span class="sr-pill" id="srFreshness">Syncing...</span>
+          <button type="button" class="sr-btn-outline" onclick="window.srSetView('home')">Home</button>
+          <button type="button" class="sr-btn-outline" onclick="window.srSetView('wards')">Wards</button>
+          <button type="button" class="sr-btn-outline" onclick="window.srRetry()">Refresh</button>
+        </div>
+      </header>
+
+      <div id="srConnBanner" class="sr-card sr-err-box" style="display:none;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <span id="srConnMsg">Connection error</span>
+        <button type="button" class="sr-btn-outline" onclick="window.srRetry()">Retry</button>
+      </div>
+
+      <!-- TWO Hero Notched Folder-Tab Cards -->
+      <section class="sr-hero-grid" aria-label="Primary reception actions">
+        <div class="folder-card" data-view="admit" role="button" tabindex="0" onclick="window.srStartAdmission()">
+          <div>
+            <div style="height:108px;background:#032D42;padding:14px 20px;display:flex;justify-content:flex-end;">
+              <svg width="104" height="78" viewBox="0 0 108 82" fill="none">
+                <rect x="10" y="34" width="66" height="24" rx="7" fill="#0A435E" stroke="#FFFFFF" stroke-width="1.8"/>
+                <rect x="16" y="25" width="20" height="12" rx="4" fill="#62D84E"/>
+                <path d="M10 58V67M76 58V67" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M84 10L68 16V28C68 38.5 74.8 47.8 84 50C93.2 47.8 100 38.5 100 28V16L84 10Z" fill="#62D84E"/>
+                <path d="M84 22V36M77 29H91" stroke="#032D42" stroke-width="2.8" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="folder-tab-shoulder">
+              <div class="folder-tab-left">
+                <span class="folder-num">01</span>
+                <svg viewBox="0 0 20 20" class="folder-tab-fillet" style="fill:#FFFFFF;"><path d="M0 0 L0 20 L20 20 A20 20 0 0 1 0 0 Z"/></svg>
+              </div>
+              <div style="flex:1;display:flex;justify-content:flex-end;padding:0 20px 4px 0;">
+                <span class="folder-arrow-btn" aria-hidden="true">↗</span>
+              </div>
+            </div>
+            <div class="folder-body">
+              <h2 class="folder-title">New admission</h2>
+              <p class="folder-desc">Find or register patient, record relative &amp; guarantor, and place a bed hold or join queue.</p>
+              <span class="sr-badge sr-b-ready" id="card01Badge">Loading...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="folder-card" data-view="queue" role="button" tabindex="0" onclick="window.srSetView('queue')">
+          <div>
+            <div style="height:108px;background:#EAFBE7;padding:14px 20px;display:flex;justify-content:flex-end;">
+              <svg width="108" height="78" viewBox="0 0 112 82" fill="none">
+                <rect x="14" y="10" width="88" height="22" rx="11" fill="#032D42"/>
+                <circle cx="28" cy="21" r="5" fill="#62D84E"/>
+                <rect x="39" y="18" width="42" height="6" rx="3" fill="#FFFFFF"/>
+                <rect x="26" y="38" width="76" height="18" rx="9" fill="#FFFFFF" stroke="#032D42" stroke-width="1.6"/>
+                <circle cx="38" cy="47" r="3.5" fill="#F59E0B"/>
+                <rect x="47" y="44.5" width="38" height="5" rx="2.5" fill="#032D42" fill-opacity="0.35"/>
+                <rect x="38" y="61" width="64" height="14" rx="7" fill="#FFFFFF" stroke="#032D42" stroke-width="1.4" stroke-opacity="0.6"/>
+              </svg>
+            </div>
+            <div class="folder-tab-shoulder">
+              <div class="folder-tab-left">
+                <span class="folder-num">02</span>
+                <svg viewBox="0 0 20 20" class="folder-tab-fillet" style="fill:#FFFFFF;"><path d="M0 0 L0 20 L20 20 A20 20 0 0 1 0 0 Z"/></svg>
+              </div>
+              <div style="flex:1;display:flex;justify-content:flex-end;padding:0 20px 4px 0;">
+                <span class="folder-arrow-btn" aria-hidden="true">↗</span>
+              </div>
+            </div>
+            <div class="folder-body">
+              <h2 class="folder-title">Waiting queue</h2>
+              <p class="folder-desc">Review active waiting admissions by priority and offer verified ready beds.</p>
+              <span class="sr-badge sr-b-held" id="card02Badge">Loading...</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div id="viewHome"><div id="homeWorklists"></div></div>
+      <div id="viewAdmit" style="display:none;"></div>
+      <div id="viewQueue" style="display:none;"></div>
+      <div id="viewWards" style="display:none;"></div>
+      <div id="srModalHost"></div>
+
+      <div id="srToast" class="sr-toast" role="status" aria-live="polite">
+        <div id="srToastTitle" style="font-weight:700;"></div>
+        <div id="srToastBody" style="font-size:12.5px;opacity:0.9;"></div>
+      </div>
+    </div>
+  </j:when>
+  <j:otherwise>
+    <script>window.__SENTINELS_ALLOWED__ = false;</script>
+    <div class="sr-wrap">
+      <div class="sr-card sr-err-box" style="max-width:540px;margin:48px auto;padding:28px;">
+        <h2 style="margin:0 0 8px;">Access Denied</h2>
+        <p style="margin:0;">Your account does not have Reception authority (<code>x_2307780_sentin_0.reception</code>) to view patient or admission records.</p>
+      </div>
+    </div>
+  </j:otherwise>
+</j:choose>
+</j:jelly>]]></html>
+        <name>reception_workspace</name>
+        <processing_script/>
+        <sys_class_name>sys_ui_page</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-27 07:55:00</sys_created_on>
+        <sys_id>a10000201b30db50b87da8a5624bcb20</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>reception_workspace</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_ui_page_a10000201b30db50b87da8a5624bcb20</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-27 07:55:00</sys_updated_on>
+    </sys_ui_page>
+</record_update>

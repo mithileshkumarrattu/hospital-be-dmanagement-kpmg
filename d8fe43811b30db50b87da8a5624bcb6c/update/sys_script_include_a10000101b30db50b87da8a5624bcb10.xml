@@ -1,0 +1,389 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.ReceptionAjax</api_name>
+        <caller_access/>
+        <client_callable>true</client_callable>
+        <description>Authenticated GlideAjax adapter for Sentinels Reception workspace (.do UI Page).</description>
+        <mobile_callable>false</mobile_callable>
+        <name>ReceptionAjax</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var ReceptionAjax = Class.create();
+ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
+
+    _hasReceptionAccess: function() {
+        return gs.isLoggedIn() && (
+            gs.hasRole('x_2307780_sentin_0.reception') ||
+            gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+            gs.hasRole('x_2307780_sentin_0.bed_admin') ||
+            gs.hasRole('admin')
+        );
+    },
+
+    _json: function(obj) {
+        return JSON.stringify(obj);
+    },
+
+    _deny: function() {
+        return this._json({ success: false, access_denied: true, message: 'Access denied: Reception authority required.' });
+    },
+
+    getDashboardData: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+
+        var departments = [];
+        var deptGr = new GlideRecord('x_2307780_sentin_0_dept');
+        deptGr.addQuery('active', true);
+        deptGr.orderBy('display_order');
+        deptGr.orderBy('name');
+        deptGr.setLimit(50);
+        deptGr.query();
+        while (deptGr.next()) {
+            departments.push({
+                sys_id: deptGr.getUniqueValue(),
+                code: deptGr.getValue('code'),
+                name: deptGr.getValue('name'),
+                ready_count: 0
+            });
+        }
+
+        var wards = this._getWardsPayload('');
+        var deptReadyMap = {};
+        for (var wi = 0; wi < wards.length; wi++) {
+            var wd = wards[wi];
+            deptReadyMap[wd.department_id] = (deptReadyMap[wd.department_id] || 0) + wd.counts.ready;
+        }
+        for (var di = 0; di < departments.length; di++) {
+            departments[di].ready_count = deptReadyMap[departments[di].sys_id] || 0;
+        }
+
+        var waiting = [];
+        var nowDT = new GlideDateTime();
+        var admGr = new GlideRecord('x_2307780_sentin_0_adm');
+        admGr.addQuery('admission_state', 'waiting');
+        admGr.orderBy('authorized_priority');
+        admGr.orderBy('queue_entered_at');
+        admGr.setLimit(100);
+        admGr.query();
+        while (admGr.next()) {
+            waiting.push({
+                sys_id: admGr.getUniqueValue(),
+                number: admGr.getValue('number'),
+                patient_name: admGr.getDisplayValue('patient'),
+                department_id: admGr.getValue('department'),
+                department_name: admGr.getDisplayValue('department'),
+                preferred_ward_name: admGr.getDisplayValue('preferred_ward') || 'Any compatible ward',
+                priority_val: admGr.getValue('authorized_priority'),
+                priority_label: admGr.getDisplayValue('authorized_priority'),
+                care_level_label: admGr.getDisplayValue('required_care_level'),
+                admission_type_label: admGr.getDisplayValue('admission_type'),
+                wait_location_label: admGr.getDisplayValue('wait_location') || 'Not specified',
+                queue_entered_at: admGr.getDisplayValue('queue_entered_at') || admGr.getDisplayValue('sys_created_on'),
+                oxygen_required: admGr.getValue('oxygen_required') == '1',
+                ventilator_required: admGr.getValue('ventilator_required') == '1',
+                isolation_required: admGr.getValue('isolation_required') == '1'
+            });
+        }
+
+        var holds = [];
+        var allocGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+        allocGr.addQuery('status', 'held');
+        allocGr.orderBy('expires_at');
+        allocGr.setLimit(100);
+        allocGr.query();
+
+        var admContactMap = {};
+        var cntGr = new GlideRecord('x_2307780_sentin_0_adm_cntct');
+        cntGr.addQuery('active', true);
+        cntGr.addQuery('is_primary_contact', true);
+        cntGr.addQuery('admission.admission_state', 'held');
+        cntGr.setLimit(100);
+        cntGr.query();
+        while (cntGr.next()) {
+            admContactMap[cntGr.getValue('admission')] = {
+                contact_name: cntGr.getValue('contact_name'),
+                phone: cntGr.getValue('phone') || '',
+                relationship: cntGr.getDisplayValue('relationship') || ''
+            };
+        }
+
+        while (allocGr.next()) {
+            var expStr = allocGr.getValue('expires_at') || '';
+            var isExp = expStr ? (new GlideDateTime(expStr).getNumericValue() <= nowDT.getNumericValue()) : false;
+            var aId = allocGr.getValue('admission');
+            var cInfo = admContactMap[aId] || {};
+            holds.push({
+                alloc_id: allocGr.getUniqueValue(),
+                admission_id: aId,
+                adm_number: allocGr.getDisplayValue('admission'),
+                patient_name: allocGr.getDisplayValue('admission.patient'),
+                bed_code: allocGr.getDisplayValue('bed'),
+                ward_name: allocGr.getDisplayValue('bed.room.ward'),
+                expires_at: allocGr.getDisplayValue('expires_at') || 'No expiry set',
+                is_expired: isExp,
+                contact_name: cInfo.contact_name || 'No primary contact',
+                contact_phone: cInfo.phone || '',
+                relationship: cInfo.relationship || ''
+            });
+        }
+
+        var totalReady = 0;
+        for (var ti = 0; ti < wards.length; ti++) totalReady += wards[ti].counts.ready;
+
+        return this._json({
+            success: true,
+            staffName: gs.getUserDisplayName(),
+            freshness: nowDT.getDisplayValue(),
+            departments: departments,
+            wards: wards,
+            waiting: waiting,
+            holds: holds,
+            metrics: {
+                ready_beds: totalReady,
+                waiting: waiting.length,
+                held: holds.length,
+                families: holds.length
+            }
+        });
+    },
+
+    searchPatients: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var q = this.getParameter('sysparm_query') || '';
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        return this._json(handler.findPatients(q, 15));
+    },
+
+    createPatient: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var raw = this.getParameter('sysparm_payload') || '{}';
+        var payload = {};
+        try { payload = JSON.parse(raw); } catch (e) { return this._json({ success: false, message: 'Invalid patient payload.' }); }
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        return this._json(handler.createPatient(payload));
+    },
+
+    loadDeptWards: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var deptId = this.getParameter('sysparm_department_id') || '';
+        return this._json({ success: true, wards: this._getWardsPayload(deptId) });
+    },
+
+    loadWardInventory: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var wardId = this.getParameter('sysparm_ward_id') || '';
+        return this._json({ success: true, rooms: this._getWardRoomsAndBeds(wardId) });
+    },
+
+    loadCompatibleBeds: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var deptId = this.getParameter('sysparm_department_id') || '';
+        var oxy = this.getParameter('sysparm_oxygen') === 'true';
+        var vent = this.getParameter('sysparm_ventilator') === 'true';
+        var iso = this.getParameter('sysparm_isolation') === 'true';
+
+        var list = [];
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        bGr.addQuery('in_service', true);
+        bGr.addQuery('occupancy', 'vacant');
+        bGr.addQuery('readiness', 'ready');
+        bGr.addQuery('room.active', true);
+        bGr.addQuery('room.ward.active', true);
+        bGr.addQuery('room.ward.placement_status', 'open');
+        if (deptId) bGr.addQuery('room.ward.department', deptId);
+        bGr.orderBy('room.ward.name');
+        bGr.orderBy('display_order');
+        bGr.setLimit(50);
+        bGr.query();
+        while (bGr.next()) {
+            if (oxy && bGr.getValue('oxygen_available') != '1' && bGr.getValue('room.oxygen_available') != '1') continue;
+            if (vent && bGr.getValue('ventilator_capable') != '1' && bGr.getValue('room.ventilator_capable') != '1') continue;
+            if (iso && bGr.getValue('isolation_capable') != '1' && bGr.getValue('room.isolation_capable') != '1') continue;
+            list.push({
+                sys_id: bGr.getUniqueValue(),
+                bed_code: bGr.getValue('bed_code'),
+                ward_name: bGr.getDisplayValue('room.ward'),
+                room_label: bGr.getDisplayValue('room'),
+                tier_display: bGr.getDisplayValue('room.tier'),
+                care_level: bGr.getDisplayValue('care_level')
+            });
+        }
+        return this._json({ success: true, compatibleBeds: list });
+    },
+
+    submitAdmission: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var raw = this.getParameter('sysparm_payload') || '{}';
+        var payload = {};
+        try { payload = JSON.parse(raw); } catch (e) { return this._json({ success: false, message: 'Invalid admission payload.' }); }
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        return this._json(handler.createAdmission(payload));
+    },
+
+    offerBed: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var admId = this.getParameter('sysparm_admission_id') || '';
+        var bedId = this.getParameter('sysparm_bed_id') || '';
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        return this._json(handler.offerBedToWaitingAdmission(admId, bedId));
+    },
+
+    logFamilyContact: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var admId = this.getParameter('sysparm_admission_id') || '';
+        var outcome = this.getParameter('sysparm_outcome') || '';
+        var note = this.getParameter('sysparm_note') || '';
+        var requeue = this.getParameter('sysparm_requeue') !== 'false';
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        return this._json(handler.logFamilyContact(admId, outcome, note, requeue));
+    },
+
+    releaseHold: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var allocId = this.getParameter('sysparm_allocation_id') || '';
+        var reason = this.getParameter('sysparm_reason') || '';
+        var requeue = this.getParameter('sysparm_requeue') !== 'false';
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        return this._json(handler.cancelHold(allocId, reason, requeue));
+    },
+
+    _getWardsPayload: function(deptFilter) {
+        var wards = [];
+        var wardMap = {};
+        var wGr = new GlideRecord('x_2307780_sentin_0_ward');
+        wGr.addQuery('active', true);
+        if (deptFilter) wGr.addQuery('department', deptFilter);
+        wGr.orderBy('name');
+        wGr.setLimit(100);
+        wGr.query();
+        while (wGr.next()) {
+            var wid = wGr.getUniqueValue();
+            var obj = {
+                sys_id: wid,
+                code: wGr.getValue('code'),
+                name: wGr.getValue('name'),
+                department_id: wGr.getValue('department'),
+                department_name: wGr.getDisplayValue('department'),
+                floor_wing: wGr.getValue('floor_wing') || 'Main Building',
+                care_level: wGr.getDisplayValue('care_level'),
+                placement_status: wGr.getValue('placement_status'),
+                placement_label: wGr.getDisplayValue('placement_status'),
+                counts: { ready: 0, held: 0, occupied: 0, awaiting_cleaning: 0, cleaning_in_progress: 0, awaiting_nurse_check: 0, blocked: 0, out_of_service: 0 }
+            };
+            wards.push(obj);
+            wardMap[wid] = obj;
+        }
+
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        if (deptFilter) bGr.addQuery('room.ward.department', deptFilter);
+        bGr.setLimit(500);
+        bGr.query();
+        while (bGr.next()) {
+            var bwId = bGr.getValue('room.ward');
+            var target = wardMap[bwId];
+            if (!target) continue;
+            if (bGr.getValue('in_service') != '1') { target.counts.out_of_service++; continue; }
+            var occ = bGr.getValue('occupancy');
+            var rdy = bGr.getValue('readiness');
+            if (occ === 'occupied') target.counts.occupied++;
+            else if (occ === 'held') target.counts.held++;
+            else if (rdy === 'ready') target.counts.ready++;
+            else if (rdy === 'awaiting_cleaning') target.counts.awaiting_cleaning++;
+            else if (rdy === 'cleaning_in_progress') target.counts.cleaning_in_progress++;
+            else if (rdy === 'awaiting_nurse_check') target.counts.awaiting_nurse_check++;
+            else if (rdy === 'blocked') target.counts.blocked++;
+        }
+        return wards;
+    },
+
+    _getWardRoomsAndBeds: function(wardId) {
+        if (!wardId) return [];
+        var rooms = [];
+        var roomMap = {};
+        var rGr = new GlideRecord('x_2307780_sentin_0_room');
+        rGr.addQuery('ward', wardId);
+        rGr.addQuery('active', true);
+        rGr.orderBy('code');
+        rGr.setLimit(100);
+        rGr.query();
+        while (rGr.next()) {
+            var rid = rGr.getUniqueValue();
+            var rObj = {
+                sys_id: rid,
+                code: rGr.getValue('code'),
+                label_name: rGr.getValue('label_name'),
+                tier: rGr.getValue('tier'),
+                tier_display: rGr.getDisplayValue('tier'),
+                daily_rate: rGr.getDisplayValue('daily_rate') || '',
+                rate_basis_display: rGr.getDisplayValue('rate_basis') || '',
+                oxygen_available: rGr.getValue('oxygen_available') == '1',
+                ventilator_capable: rGr.getValue('ventilator_capable') == '1',
+                isolation_capable: rGr.getValue('isolation_capable') == '1',
+                telemetry_capable: rGr.getValue('telemetry_capable') == '1',
+                exclusive_use: rGr.getValue('exclusive_use') == '1',
+                beds: []
+            };
+            rooms.push(rObj);
+            roomMap[rid] = rObj;
+        }
+
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        bGr.addQuery('room.ward', wardId);
+        bGr.orderBy('display_order');
+        bGr.orderBy('bed_code');
+        bGr.setLimit(300);
+        bGr.query();
+        while (bGr.next()) {
+            var parentRoom = roomMap[bGr.getValue('room')];
+            if (!parentRoom) continue;
+            var occ = bGr.getValue('occupancy');
+            var rdy = bGr.getValue('readiness');
+            var inSvc = bGr.getValue('in_service') == '1';
+            var bucket = 'Unavailable';
+            var stateLabel = 'Not Assessed';
+            if (!inSvc) stateLabel = 'Out of service';
+            else if (occ === 'occupied') stateLabel = 'Occupied';
+            else if (occ === 'held') stateLabel = 'Held';
+            else if (rdy === 'ready') { bucket = 'Ready now'; stateLabel = 'Available'; }
+            else if (rdy === 'awaiting_cleaning') { bucket = 'Under preparation'; stateLabel = 'Awaiting cleaning'; }
+            else if (rdy === 'cleaning_in_progress') { bucket = 'Under preparation'; stateLabel = 'Cleaning in progress'; }
+            else if (rdy === 'awaiting_nurse_check') { bucket = 'Under preparation'; stateLabel = 'Awaiting nurse check'; }
+            else if (rdy === 'blocked') stateLabel = 'Blocked';
+
+            parentRoom.beds.push({
+                sys_id: bGr.getUniqueValue(),
+                bed_code: bGr.getValue('bed_code'),
+                label_name: bGr.getValue('label_name') || bGr.getValue('bed_code'),
+                care_level: bGr.getDisplayValue('care_level'),
+                occupancy: occ,
+                readiness: rdy,
+                in_service: inSvc,
+                bucket: bucket,
+                state_label: stateLabel,
+                block_reason: bGr.getValue('block_reason') || '',
+                expected_ready_time: bGr.getDisplayValue('expected_ready_time') || 'Time not yet known',
+                oxygen_available: bGr.getValue('oxygen_available') == '1',
+                ventilator_capable: bGr.getValue('ventilator_capable') == '1',
+                isolation_capable: bGr.getValue('isolation_capable') == '1'
+            });
+        }
+        return rooms;
+    },
+
+    type: 'ReceptionAjax'
+});]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-27 07:50:00</sys_created_on>
+        <sys_id>a10000101b30db50b87da8a5624bcb10</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>ReceptionAjax</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_a10000101b30db50b87da8a5624bcb10</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-27 07:50:00</sys_updated_on>
+    </sys_script_include>
+</record_update>
