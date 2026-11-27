@@ -935,7 +935,7 @@
 <g:evaluate var="jvar_staff_name" jelly="true">
   gs.getUserDisplayName();
 </g:evaluate>
-<style><![CDATA[
+<style>
   :root {
     --bg-canvas: #FFFFFF; --bg-surface: #F8FAFC; --border-hairline: #E2E8F0;
     --border-card: #D8E2E8; --brand-whale: #032D42; --brand-green: #62D84E; --brand-green-soft: #EAFBE7;
@@ -1033,7 +1033,7 @@
     .sr-hero-grid { grid-template-columns: 1fr; }
     .sr-wrap { padding: 14px 12px 36px; }
   }
-]]></style>
+</style>
 
 <j:choose>
   <j:when test="${jvar_allowed}">

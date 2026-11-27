@@ -50,7 +50,7 @@
         <sys_domain_path>/</sys_domain_path>
         <sys_id>a10000121b30db50b87da8a5624bcb12</sys_id>
         <sys_mod_count>0</sys_mod_count>
-        <sys_name>Enforce Exclusive Active Bed Allocation</name>
+        <sys_name>Enforce Exclusive Active Bed Allocation</sys_name>
         <sys_overrides/>
         <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
         <sys_policy/>
