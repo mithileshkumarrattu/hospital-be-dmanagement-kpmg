@@ -275,12 +275,21 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             wardMap[wid] = obj;
         }
 
+        var roomWardMap = {};
+        var rmGr = new GlideRecord('x_2307780_sentin_0_room');
+        rmGr.addQuery('active', true);
+        rmGr.setLimit(500);
+        rmGr.query();
+        while (rmGr.next()) {
+            roomWardMap[rmGr.getUniqueValue()] = rmGr.getValue('ward');
+        }
+
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
         if (deptFilter) bGr.addQuery('room.ward.department', deptFilter);
         bGr.setLimit(500);
         bGr.query();
         while (bGr.next()) {
-            var bwId = bGr.getValue('room.ward');
+            var bwId = roomWardMap[bGr.getValue('room')];
             var target = wardMap[bwId];
             if (!target) continue;
             if (bGr.getValue('in_service') != '1') { target.counts.out_of_service++; continue; }

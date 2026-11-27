@@ -168,7 +168,7 @@ BedOpsCommandHandler.prototype = {
         if (selectedBedGr && selectedRoomGr) {
             if (selectedRoomGr.getValue("daily_rate")) gr.setValue("confirmed_rate", selectedRoomGr.getValue("daily_rate"));
             if (selectedRoomGr.getValue("rate_basis")) gr.setValue("confirmed_rate_basis", selectedRoomGr.getValue("rate_basis"));
-            gr.setValue("admission_state", "held");
+            gr.setValue("admission_state", "pending");
         } else {
             gr.setValue("admission_state", "waiting");
             gr.setValue("queue_entered_at", nowStr);
@@ -209,43 +209,37 @@ BedOpsCommandHandler.prototype = {
             summary: "Admission " + admNum + " created for " + patGr.getValue("display_name")
         });
 
-        // If bed was selected, place timed hold atomically under mutex + BR exclusivity guard
+        // If bed was selected, place timed hold atomically (BR Enforce Exclusive Active Bed Allocation prevents concurrent holds)
         if (selectedBedGr && selectedWardGr) {
             var holdMin = this._getHoldWindowMinutes(selectedWardGr.getValue("policy"), data.admission_type || "walkin");
             var expDT = new GlideDateTime();
             expDT.addSeconds(holdMin * 60);
 
             var allocId = null;
-            var mutex = (typeof GlideMutex !== "undefined") ? new GlideMutex("sentinels_bed_" + selectedBedGr.getUniqueValue()) : null;
-            if (mutex) mutex.get();
-            try {
-                // Re-verify bed state inside mutex
-                var recheck = this._validateBedForPlacement(selectedBedGr.getUniqueValue(), data);
-                if (recheck.eligible) {
-                    var alloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
-                    alloc.initialize();
-                    alloc.setValue("admission", admId);
-                    alloc.setValue("bed", selectedBedGr.getUniqueValue());
-                    alloc.setValue("purpose", "initial");
-                    alloc.setValue("status", "held");
-                    alloc.setValue("held_at", nowStr);
-                    alloc.setValue("held_by", gs.getUserID());
-                    alloc.setValue("expires_at", expDT.getDisplayValue());
-                    alloc.setValue("claim_key", selectedBedGr.getUniqueValue() + ":active");
-                    allocId = alloc.insert();
-                    if (allocId) {
-                        recheck.bedGr.setValue("occupancy", "held");
-                        recheck.bedGr.update();
-                    }
-                }
-            } finally {
-                if (mutex) mutex.release();
+            var recheck = this._validateBedForPlacement(selectedBedGr.getUniqueValue(), data);
+            if (recheck.eligible) {
+                var alloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
+                alloc.initialize();
+                alloc.setValue("admission", admId);
+                alloc.setValue("bed", selectedBedGr.getUniqueValue());
+                alloc.setValue("purpose", "initial");
+                alloc.setValue("status", "held");
+                alloc.setValue("held_at", nowStr);
+                alloc.setValue("held_by", gs.getUserID());
+                alloc.setValue("expires_at", expDT.getDisplayValue());
+                alloc.setValue("claim_key", selectedBedGr.getUniqueValue() + ":active");
+                allocId = alloc.insert();
             }
 
             if (!allocId) {
                 savedAdm.deleteRecord();
                 return { success: false, conflict: true, message: "Bed " + selectedBedGr.getValue("bed_code") + " was just reserved by another staff member. Choose another bed or join the waiting queue." };
             }
+
+            recheck.bedGr.setValue("occupancy", "held");
+            recheck.bedGr.update();
+            savedAdm.setValue("admission_state", "held");
+            savedAdm.update();
 
             this._logEvent({
                 event_type: "bed_held",
