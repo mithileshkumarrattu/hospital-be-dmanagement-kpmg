@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.DataCleanup</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description>Safe dry-run + deletion of synthetic demo records (PAT0100001-PAT0100008, ADM0100001-ADM0100009 and related records). Run as Background Script: new x_2307780_sentin_0.DataCleanup().run(false); // dryRun=false to actually delete</description>
+        <mobile_callable>false</mobile_callable>
+        <name>DataCleanup</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var DataCleanup = Class.create();
+DataCleanup.prototype = {
+    initialize: function() {},
+
+    run: function(dryRun) {
+        if (typeof dryRun === 'undefined') dryRun = true;
+        gs.info('[DataCleanup] dryRun=' + dryRun);
+
+        // ── Identify synthetic patients by number pattern ─────────────────────
+        var syntheticPatNums = ['PAT0100001','PAT0100002','PAT0100003','PAT0100004',
+                                'PAT0100005','PAT0100006','PAT0100007','PAT0100008'];
+        var syntheticAdmNums = ['ADM0100001','ADM0100002','ADM0100003','ADM0100004',
+                                'ADM0100005','ADM0100006','ADM0100007','ADM0100008','ADM0100009'];
+
+        // 1. Collect patient sys_ids
+        var patIds = [];
+        var pGr = new GlideRecord('x_2307780_sentin_0_patient');
+        pGr.addQuery('patient_number', 'IN', syntheticPatNums.join(','));
+        pGr.query();
+        while (pGr.next()) patIds.push(pGr.getUniqueValue());
+        gs.info('[DataCleanup] Synthetic patients found: ' + patIds.length);
+
+        // 2. Collect admission sys_ids (by number OR by patient)
+        var admIds = [];
+        var aGr = new GlideRecord('x_2307780_sentin_0_adm');
+        var admQ = aGr.addQuery('number', 'IN', syntheticAdmNums.join(','));
+        if (patIds.length > 0) admQ.addOrCondition('patient', 'IN', patIds.join(','));
+        aGr.query();
+        while (aGr.next()) admIds.push(aGr.getUniqueValue());
+        gs.info('[DataCleanup] Synthetic admissions found: ' + admIds.length);
+
+        if (admIds.length > 0) {
+            // 3. Delete bed_alloc records
+            var cnt1 = this._deleteWhere('x_2307780_sentin_0_bed_alloc', 'admission', admIds, dryRun);
+            gs.info('[DataCleanup] bed_alloc ' + (dryRun ? 'would delete' : 'deleted') + ': ' + cnt1);
+
+            // 4. Delete adm_cntct records
+            var cnt2 = this._deleteWhere('x_2307780_sentin_0_adm_cntct', 'admission', admIds, dryRun);
+            gs.info('[DataCleanup] adm_cntct ' + (dryRun ? 'would delete' : 'deleted') + ': ' + cnt2);
+
+            // 5. Delete op_event records
+            var cnt3 = this._deleteWhere('x_2307780_sentin_0_op_event', 'admission', admIds, dryRun);
+            gs.info('[DataCleanup] op_event ' + (dryRun ? 'would delete' : 'deleted') + ': ' + cnt3);
+
+            // 6. Delete bed_work records
+            var cnt4 = this._deleteWhere('x_2307780_sentin_0_bed_work', 'admission', admIds, dryRun);
+            gs.info('[DataCleanup] bed_work ' + (dryRun ? 'would delete' : 'deleted') + ': ' + cnt4);
+
+            // 7. Delete admissions
+            var cnt5 = this._deleteWhere('x_2307780_sentin_0_adm', 'sys_id', admIds, dryRun);
+            gs.info('[DataCleanup] adm ' + (dryRun ? 'would delete' : 'deleted') + ': ' + cnt5);
+        }
+
+        if (patIds.length > 0) {
+            // 8. Delete patients
+            var cnt6 = this._deleteWhere('x_2307780_sentin_0_patient', 'sys_id', patIds, dryRun);
+            gs.info('[DataCleanup] patient ' + (dryRun ? 'would delete' : 'deleted') + ': ' + cnt6);
+        }
+
+        // 9. Reset any existing beds to vacant/not_assessed (do NOT delete beds — seed will upsert)
+        gs.info('[DataCleanup] Resetting existing active bed_alloc status=held to cancelled...');
+        var baGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+        baGr.addQuery('status', 'held');
+        baGr.query();
+        var heldCnt = 0;
+        while (baGr.next()) {
+            heldCnt++;
+            if (!dryRun) {
+                baGr.setValue('status', 'cancelled');
+                baGr.setValue('released_at', new GlideDateTime().getValue());
+                baGr.setValue('release_reason', 'DataCleanup: synthetic data removal');
+                baGr.update();
+            }
+        }
+        gs.info('[DataCleanup] Held allocs ' + (dryRun ? 'would cancel' : 'cancelled') + ': ' + heldCnt);
+
+        // 10. Remove legacy demo inventory not in canonical seed codes
+        var keepDepts = { 'GEN-MED':1, 'GEN-SURG':1, 'CRIT':1, 'PED':1, 'OBS':1, 'ORTHO':1 };
+        var keepWards = { 'MED-M':1, 'MED-W':1, 'SURG-M':1, 'SURG-W':1, 'HDU':1, 'ICU':1, 'PED-C':1, 'OBS-PN':1, 'ORTHO-IP':1 };
+
+        var legacyWardIds = [];
+        var lwGr = new GlideRecord('x_2307780_sentin_0_ward');
+        lwGr.query();
+        while (lwGr.next()) {
+            if (!keepWards[lwGr.getValue('code')]) legacyWardIds.push(lwGr.getUniqueValue());
+        }
+        if (legacyWardIds.length > 0) {
+            var legacyRoomIds = [];
+            var lrGr = new GlideRecord('x_2307780_sentin_0_room');
+            lrGr.addQuery('ward', 'IN', legacyWardIds.join(','));
+            lrGr.query();
+            while (lrGr.next()) legacyRoomIds.push(lrGr.getUniqueValue());
+            if (legacyRoomIds.length > 0) {
+                var delBeds = this._deleteWhere('x_2307780_sentin_0_bed', 'room', legacyRoomIds, dryRun);
+                gs.info('[DataCleanup] Legacy beds ' + (dryRun ? 'would delete' : 'deleted') + ': ' + delBeds);
+                var delRooms = this._deleteWhere('x_2307780_sentin_0_room', 'sys_id', legacyRoomIds, dryRun);
+                gs.info('[DataCleanup] Legacy rooms ' + (dryRun ? 'would delete' : 'deleted') + ': ' + delRooms);
+            }
+            var delWards = this._deleteWhere('x_2307780_sentin_0_ward', 'sys_id', legacyWardIds, dryRun);
+            gs.info('[DataCleanup] Legacy wards ' + (dryRun ? 'would delete' : 'deleted') + ': ' + delWards);
+        }
+
+        var legacyDeptIds = [];
+        var ldGr = new GlideRecord('x_2307780_sentin_0_dept');
+        ldGr.query();
+        while (ldGr.next()) {
+            if (!keepDepts[ldGr.getValue('code')]) legacyDeptIds.push(ldGr.getUniqueValue());
+        }
+        if (legacyDeptIds.length > 0) {
+            var delDepts = this._deleteWhere('x_2307780_sentin_0_dept', 'sys_id', legacyDeptIds, dryRun);
+            gs.info('[DataCleanup] Legacy depts ' + (dryRun ? 'would delete' : 'deleted') + ': ' + delDepts);
+        }
+
+        gs.info('[DataCleanup] Complete. dryRun=' + dryRun);
+        return 'DataCleanup complete (dryRun=' + dryRun + ')';
+    },
+
+    _deleteWhere: function(table, field, ids, dryRun) {
+        var gr = new GlideRecord(table);
+        gr.addQuery(field, 'IN', ids.join(','));
+        gr.query();
+        var cnt = 0;
+        while (gr.next()) {
+            cnt++;
+            if (!dryRun) gr.deleteRecord();
+        }
+        return cnt;
+    },
+
+    type: 'DataCleanup'
+};
+]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 05:00:00</sys_created_on>
+        <sys_id>b20000081b30db50b87da8a5624bcb08</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>DataCleanup</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_b20000081b30db50b87da8a5624bcb08</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 05:00:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

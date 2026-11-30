@@ -3,7 +3,7 @@
         <category>custom</category>
         <client_script><![CDATA[api.controller = function($window) {
     var c = this;
-    c.targetUrl = '/x_2307780_sentin_0_reception_workspace.do';
+    c.targetUrl = '/x_2307780_sentin_0_hsp_reception.do';
     if (c.data.hasAccess && $window.location.search.indexOf('stay=1') === -1) {
         $window.location.replace(c.targetUrl);
     }
@@ -47,9 +47,9 @@
         <sys_updated_on>2026-11-27 07:55:00</sys_updated_on>
         <template><![CDATA[<div class="sr-launch">
   <div ng-if="c.data.hasAccess">
-    <h2 style="margin:0 0 8px;font-weight:800;">Opening Sentinels Reception Workspace...</h2>
+    <h2 style="margin:0 0 8px;font-weight:800;">Opening Hospital Reception...</h2>
     <p style="color:#475569;">Redirecting to the authenticated Reception workspace while preserving your session.</p>
-    <a class="sr-launch-btn" ng-href="{{c.targetUrl}}">Open Reception Workspace</a>
+    <a class="sr-launch-btn" ng-href="{{c.targetUrl}}">Open Hospital Reception</a>
   </div>
   <div ng-if="!c.data.hasAccess">
     <h2 style="margin:0 0 8px;color:#991B1B;">Access Denied</h2>

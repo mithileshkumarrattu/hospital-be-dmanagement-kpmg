@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_instance">
+    <sp_instance action="INSERT_OR_UPDATE">
+        <active>true</active>
+        <class_name/>
+        <color>default</color>
+        <css/>
+        <glyph/>
+        <id/>
+        <order>1</order>
+        <roles/>
+        <short_description>Places Reception Dashboard redirect widget on hsp_reception_home page</short_description>
+        <size>md</size>
+        <sp_column display_value="1">b20000061b30db50b87da8a5624bcb06</sp_column>
+        <sp_widget display_value="Hospital Reception Host">b20000091b30db50b87da8a5624bcb09</sp_widget>
+        <sys_class_name>sp_instance</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 05:00:00</sys_created_on>
+        <sys_id>b20000031b30db50b87da8a5624bcb03</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>Hospital Reception Widget Instance</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sp_instance_b20000031b30db50b87da8a5624bcb03</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 05:00:00</sys_updated_on>
+        <title/>
+        <url/>
+        <widget_parameters/>
+    </sp_instance>
+</record_update>

@@ -35,7 +35,7 @@
         <sys_updated_on>2026-11-27 08:48:00</sys_updated_on>
         <table/>
         <type>url</type>
-        <url>/x_2307780_sentin_0_reception_workspace.do?action=admit</url>
+        <url>/x_2307780_sentin_0_hsp_reception.do?action=admit</url>
         <url_target/>
     </sp_rectangle_menu_item>
     <sys_translated_text action="delete_multiple" query="documentkey=25579034605a4f31a47b0a3c91c1b8cf"/>

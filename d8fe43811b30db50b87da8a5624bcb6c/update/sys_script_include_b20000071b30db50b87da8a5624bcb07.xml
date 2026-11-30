@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.SeedInventory</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description>Idempotent inventory seed: 6 departments, 9 wards, 25 rooms, 59 beds. Run as Background Script: new x_2307780_sentin_0.SeedInventory().run();</description>
+        <mobile_callable>false</mobile_callable>
+        <name>SeedInventory</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var SeedInventory = Class.create();
+SeedInventory.prototype = {
+    initialize: function() {},
+
+    run: function() {
+        gs.info('[SeedInventory] Starting idempotent inventory seed...');
+
+        // ── 1. DEPARTMENTS ────────────────────────────────────────────────────
+        var depts = [
+            { code: 'GEN-MED',  name: 'General Medicine',  display_order: 1 },
+            { code: 'GEN-SURG', name: 'General Surgery',   display_order: 2 },
+            { code: 'CRIT',     name: 'Critical Care',     display_order: 3 },
+            { code: 'PED',      name: 'Pediatrics',        display_order: 4 },
+            { code: 'OBS',      name: 'Obstetrics',        display_order: 5 },
+            { code: 'ORTHO',    name: 'Orthopedics',       display_order: 6 }
+        ];
+        var deptMap = {};
+        for (var di = 0; di < depts.length; di++) {
+            deptMap[depts[di].code] = this._upsertDept(depts[di]);
+        }
+        gs.info('[SeedInventory] Departments seeded: ' + Object.keys(deptMap).length);
+
+        // ── 2. WARDS ──────────────────────────────────────────────────────────
+        // care_level: general | hdu | icu
+        // placement_status: open | closed | restricted
+        var wards = [
+            { code: 'MED-M',    name: "Men's Medical Ward",         dept: 'GEN-MED',  care_level: 'general', floor_wing: 'Block A, Floor 2', display_order: 1 },
+            { code: 'MED-W',    name: "Women's Medical Ward",       dept: 'GEN-MED',  care_level: 'general', floor_wing: 'Block A, Floor 2', display_order: 2 },
+            { code: 'SURG-M',   name: "Men's Surgical Ward",        dept: 'GEN-SURG', care_level: 'general', floor_wing: 'Block B, Floor 3', display_order: 3 },
+            { code: 'SURG-W',   name: "Women's Surgical Ward",      dept: 'GEN-SURG', care_level: 'general', floor_wing: 'Block B, Floor 3', display_order: 4 },
+            { code: 'HDU',      name: 'High Dependency Unit',       dept: 'CRIT',     care_level: 'hdu',     floor_wing: 'Block C, Floor 1', display_order: 5 },
+            { code: 'ICU',      name: 'Intensive Care Unit',        dept: 'CRIT',     care_level: 'icu',     floor_wing: 'Block C, Floor 1', display_order: 6 },
+            { code: 'PED-C',    name: "Children's Ward",            dept: 'PED',      care_level: 'general', floor_wing: 'Block D, Floor 2', display_order: 7 },
+            { code: 'OBS-PN',   name: 'Postnatal Ward',             dept: 'OBS',      care_level: 'general', floor_wing: 'Block E, Floor 2', display_order: 8 },
+            { code: 'ORTHO-IP', name: 'Orthopedic Inpatient Ward',  dept: 'ORTHO',    care_level: 'general', floor_wing: 'Block F, Floor 2', display_order: 9 }
+        ];
+        var wardMap = {};
+        for (var wi = 0; wi < wards.length; wi++) {
+            var wd = wards[wi];
+            wd.department_id = deptMap[wd.dept];
+            wardMap[wd.code] = this._upsertWard(wd);
+        }
+        gs.info('[SeedInventory] Wards seeded: ' + Object.keys(wardMap).length);
+
+        // ── 3. ROOMS + BEDS ───────────────────────────────────────────────────
+        // Non-critical wards: 2 shared (3-bed) + 1 private (1-bed) = 7 beds each
+        // Critical wards (HDU/ICU): 1 bay (4-position) + 1 single = 5 beds each
+        // Totals: 7 non-critical wards × 7 = 49 beds, 2 critical × 5 = 10 beds → 59 total
+
+        var nonCritical = ['MED-M', 'MED-W', 'SURG-M', 'SURG-W', 'PED-C', 'OBS-PN', 'ORTHO-IP'];
+        var critical    = ['HDU', 'ICU'];
+
+        for (var ni = 0; ni < nonCritical.length; ni++) {
+            var wCode = nonCritical[ni];
+            var wId   = wardMap[wCode];
+            var prefix = wCode;
+
+            // Room 1: shared 3-bed, isolation-capable
+            var r1 = this._upsertRoom({
+                code: prefix + '-101', label_name: prefix + ' Room 101',
+                bed_capacity: 3, tier: 'shared',
+                ward_id: wId, isolation_capable: true,
+                oxygen_available: true, ventilator_capable: false, exclusive_use: false
+            });
+            this._upsertBed(prefix + '-101-01', prefix + ' Bed 101-01', r1, 1, 'general');
+            this._upsertBed(prefix + '-101-02', prefix + ' Bed 101-02', r1, 2, 'general');
+            this._upsertBed(prefix + '-101-03', prefix + ' Bed 101-03', r1, 3, 'general');
+
+            // Room 2: shared 3-bed
+            var r2 = this._upsertRoom({
+                code: prefix + '-102', label_name: prefix + ' Room 102',
+                bed_capacity: 3, tier: 'shared',
+                ward_id: wId, isolation_capable: false,
+                oxygen_available: true, ventilator_capable: false, exclusive_use: false
+            });
+            this._upsertBed(prefix + '-102-01', prefix + ' Bed 102-01', r2, 1, 'general');
+            this._upsertBed(prefix + '-102-02', prefix + ' Bed 102-02', r2, 2, 'general');
+            this._upsertBed(prefix + '-102-03', prefix + ' Bed 102-03', r2, 3, 'general');
+
+            // Room 3: private 1-bed
+            var r3 = this._upsertRoom({
+                code: prefix + '-103', label_name: prefix + ' Room 103',
+                bed_capacity: 1, tier: 'private',
+                ward_id: wId, isolation_capable: false,
+                oxygen_available: true, ventilator_capable: false, exclusive_use: true
+            });
+            this._upsertBed(prefix + '-103-01', prefix + ' Bed 103-01', r3, 1, 'general');
+        }
+
+        for (var ci = 0; ci < critical.length; ci++) {
+            var cCode = critical[ci];
+            var cId   = wardMap[cCode];
+            var cPfx  = cCode;
+            var cCare = (cCode === 'ICU') ? 'icu' : 'hdu';
+
+            // Room 1: 4-position bay, isolation-capable, full life-support
+            var cr1 = this._upsertRoom({
+                code: cPfx + '-201', label_name: cPfx + ' Bay 201',
+                bed_capacity: 4, tier: 'shared',
+                ward_id: cId, isolation_capable: true,
+                oxygen_available: true, ventilator_capable: true, exclusive_use: false
+            });
+            this._upsertBed(cPfx + '-201-01', cPfx + ' Bay 201 Pos 1', cr1, 1, cCare);
+            this._upsertBed(cPfx + '-201-02', cPfx + ' Bay 201 Pos 2', cr1, 2, cCare);
+            this._upsertBed(cPfx + '-201-03', cPfx + ' Bay 201 Pos 3', cr1, 3, cCare);
+            this._upsertBed(cPfx + '-201-04', cPfx + ' Bay 201 Pos 4', cr1, 4, cCare);
+
+            // Room 2: single isolation room
+            var cr2 = this._upsertRoom({
+                code: cPfx + '-202', label_name: cPfx + ' Room 202',
+                bed_capacity: 1, tier: 'isolation',
+                ward_id: cId, isolation_capable: true,
+                oxygen_available: true, ventilator_capable: true, exclusive_use: true
+            });
+            this._upsertBed(cPfx + '-202-01', cPfx + ' Room 202 Bed', cr2, 1, cCare);
+        }
+
+        gs.info('[SeedInventory] Seed complete. Verify counts: 6 dept, 9 wards, 25 rooms, 59 beds.');
+        return 'SeedInventory complete.';
+    },
+
+    _upsertDept: function(d) {
+        var gr = new GlideRecord('x_2307780_sentin_0_dept');
+        gr.addQuery('code', d.code);
+        gr.query();
+        if (gr.next()) {
+            gr.setValue('name', d.name);
+            gr.setValue('display_order', d.display_order);
+            gr.setValue('active', true);
+            gr.update();
+            gs.info('[SeedInventory] Updated dept: ' + d.code);
+        } else {
+            gr.initialize();
+            gr.setValue('code', d.code);
+            gr.setValue('name', d.name);
+            gr.setValue('display_order', d.display_order);
+            gr.setValue('active', true);
+            gr.insert();
+            gs.info('[SeedInventory] Inserted dept: ' + d.code);
+        }
+        return gr.getUniqueValue();
+    },
+
+    _upsertWard: function(w) {
+        var gr = new GlideRecord('x_2307780_sentin_0_ward');
+        gr.addQuery('code', w.code);
+        gr.query();
+        if (gr.next()) {
+            gr.setValue('name', w.name);
+            gr.setValue('department', w.department_id);
+            gr.setValue('care_level', w.care_level);
+            gr.setValue('floor_wing', w.floor_wing);
+            gr.setValue('display_order', w.display_order);
+            gr.setValue('active', true);
+            gr.setValue('placement_status', 'open');
+            gr.update();
+        } else {
+            gr.initialize();
+            gr.setValue('code', w.code);
+            gr.setValue('name', w.name);
+            gr.setValue('department', w.department_id);
+            gr.setValue('care_level', w.care_level);
+            gr.setValue('floor_wing', w.floor_wing);
+            gr.setValue('display_order', w.display_order);
+            gr.setValue('active', true);
+            gr.setValue('placement_status', 'open');
+            gr.insert();
+        }
+        return gr.getUniqueValue();
+    },
+
+    _upsertRoom: function(r) {
+        var gr = new GlideRecord('x_2307780_sentin_0_room');
+        gr.addQuery('code', r.code);
+        gr.query();
+        if (gr.next()) {
+            gr.setValue('label_name', r.label_name);
+            gr.setValue('ward', r.ward_id);
+            gr.setValue('bed_capacity', r.bed_capacity);
+            gr.setValue('tier', r.tier);
+            gr.setValue('isolation_capable', r.isolation_capable);
+            gr.setValue('oxygen_available', r.oxygen_available);
+            gr.setValue('ventilator_capable', r.ventilator_capable);
+            gr.setValue('exclusive_use', r.exclusive_use);
+            gr.setValue('active', true);
+            gr.update();
+        } else {
+            gr.initialize();
+            gr.setValue('code', r.code);
+            gr.setValue('label_name', r.label_name);
+            gr.setValue('ward', r.ward_id);
+            gr.setValue('bed_capacity', r.bed_capacity);
+            gr.setValue('tier', r.tier);
+            gr.setValue('isolation_capable', r.isolation_capable);
+            gr.setValue('oxygen_available', r.oxygen_available);
+            gr.setValue('ventilator_capable', r.ventilator_capable);
+            gr.setValue('exclusive_use', r.exclusive_use);
+            gr.setValue('active', true);
+            gr.insert();
+        }
+        return gr.getUniqueValue();
+    },
+
+    _upsertBed: function(bedCode, label, roomId, order, careLevel) {
+        var gr = new GlideRecord('x_2307780_sentin_0_bed');
+        gr.addQuery('bed_code', bedCode);
+        gr.query();
+        if (gr.next()) {
+            gr.setValue('label_name', label);
+            gr.setValue('room', roomId);
+            gr.setValue('display_order', order);
+            gr.setValue('care_level', careLevel || 'general');
+            gr.setValue('in_service', true);
+            if (!gr.getValue('occupancy')) gr.setValue('occupancy', 'vacant');
+            if (!gr.getValue('readiness')) gr.setValue('readiness', 'not_assessed');
+            gr.update();
+        } else {
+            gr.initialize();
+            gr.setValue('bed_code', bedCode);
+            gr.setValue('label_name', label);
+            gr.setValue('room', roomId);
+            gr.setValue('display_order', order);
+            gr.setValue('care_level', careLevel || 'general');
+            gr.setValue('in_service', true);
+            gr.setValue('occupancy', 'vacant');
+            gr.setValue('readiness', 'not_assessed');
+            gr.insert();
+        }
+    },
+
+    type: 'SeedInventory'
+};
+]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 05:00:00</sys_created_on>
+        <sys_id>b20000071b30db50b87da8a5624bcb07</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>SeedInventory</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_b20000071b30db50b87da8a5624bcb07</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 05:00:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_ui_page">
+    <sys_ui_page action="INSERT_OR_UPDATE">
+        <category>general</category>
+        <client_script><![CDATA[(function() {
+  var params = new URLSearchParams(window.location.search || '');
+  var action = params.get('action');
+  var target = '/x_2307780_sentin_0_hsp_reception.do' + (action === 'admit' ? '?action=admit' : '');
+  window.location.replace(target);
+})();]]></client_script>
+        <description>Compatibility redirect from legacy reception_workspace.do to canonical hsp_reception.do.</description>
+        <direct>false</direct>
+        <endpoint>x_2307780_sentin_0_reception_workspace.do</endpoint>
+        <html><![CDATA[<?xml version="1.0" encoding="utf-8" ?>
+<j:jelly trim="false" xmlns:j="jelly:core" xmlns:g="glide" xmlns:j2="null" xmlns:g2="null">
+<div style="font-family:Inter,-apple-system,sans-serif;max-width:520px;margin:48px auto;padding:24px;background:#fff;border:1px solid #DCE5EC;border-radius:20px;color:#032D42;">
+  <h2 style="margin:0 0 8px;">Opening Hospital Reception...</h2>
+  <p style="margin:0 0 14px;color:#42474C;">This page has moved to <code>/x_2307780_sentin_0_hsp_reception.do</code>.</p>
+  <a href="/x_2307780_sentin_0_hsp_reception.do" style="display:inline-block;background:#032D42;color:#fff;padding:10px 18px;border-radius:9999px;text-decoration:none;font-weight:600;">Continue to Hospital Reception</a>
+</div>
+</j:jelly>]]></html>
+        <name>reception_workspace</name>
+        <processing_script/>
+        <sys_class_name>sys_ui_page</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 05:45:00</sys_created_on>
+        <sys_id>b20000101b30db50b87da8a5624bcb10</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>reception_workspace</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_ui_page_b20000101b30db50b87da8a5624bcb10</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 05:45:00</sys_updated_on>
+    </sys_ui_page>
+</record_update>
