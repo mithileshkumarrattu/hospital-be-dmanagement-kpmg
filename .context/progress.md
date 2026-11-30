@@ -36,3 +36,9 @@
 - Fixed `ReceptionAjax`: unified `_computeBedEffectiveState` + `_getActiveHeldBedMap` for consistent counts/tiles, priority rank sort (`emergency`→`urgent`→`routine`→`elective`), `getBedDetails` on-demand endpoint, translated labels (`At reception`, `Accepting patients`, `Waiting for cleaning` vs `Cleaning in progress`).
 - Validated 955 XML files (0 errors), built and deployed to `dev475475` (`rollback sys_id=c508ccf21bbc9790b87da8a5624bcb58`).
 - Cleanup & SeedInventory NOT executed yet; awaiting user approval of cleanup preview manifest.
+
+## [2026-11-30 11:38] Jelly XML White-Screen Fix
+- Root cause: unescaped `&` in CSS comments (`/* Hardened Button & Link Controls ... */` and `/* Hardened Form Inputs & Selects */`) inside `<j:jelly>` XML of `sys_ui_page_a10000201b30db50b87da8a5624bcb20.xml` caused Jelly XML `EntityName` parse failure, rendering a blank white page.
+- Fix: replaced `&` with `and` in both CSS comments; verified outer XML, inner Jelly XML (`XmlDocument.LoadXml`), and `client_script` (`node --check`) for both `hsp_reception` and `reception_workspace`.
+- Built and deployed to `dev475475` (`rollback sys_id=f11c04fe1bbc9790b87da8a5624bcbca`).
+- Status: Deployed, browser verification pending (user requested manual testing).

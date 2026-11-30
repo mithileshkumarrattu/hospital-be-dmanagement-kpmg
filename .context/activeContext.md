@@ -23,3 +23,7 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 - `sys_ui_page` (legacy redirect): `reception_workspace` (`sys_id=b20000101b30db50b87da8a5624bcb10`)
 - `/hsp_reception` (`sp_widget_b20000091b30db50b87da8a5624bcb09`) full-tab redirect to `x_2307780_sentin_0_hsp_reception.do`
 - Next: Awaiting user manual verification & DataCleanup/SeedInventory approval.
+
+## [2026-11-30 11:38] Jelly XML Fix Deployed
+- Fixed unescaped `&` in CSS comments in `sys_ui_page_a10000201b30db50b87da8a5624bcb20.xml`.
+- Deployed (`f11c04fe1bbc9790b87da8a5624bcbca`). Awaiting manual browser verification from user.
