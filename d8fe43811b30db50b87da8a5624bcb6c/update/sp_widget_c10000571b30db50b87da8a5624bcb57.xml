@@ -1,12 +1,12 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
     <sp_widget action="INSERT_OR_UPDATE">
         <category>custom</category>
-        <client_script><![CDATA[api.controller = function(, ) {
+        <client_script><![CDATA[api.controller = function($window, $document) {
     var c = this;
-    if ( && [0]) [0].title = 'Hospital Nursing';
+    if ($document && $document[0]) $document[0].title = 'Hospital Nursing';
     c.targetUrl = '/x_2307780_sentin_0_hsp_nurse.do';
-    if (c.data.hasAccess && .location.search.indexOf('stay=1') === -1) {
-        .location.replace(c.targetUrl);
+    if (c.data.hasAccess && $window.location.search.indexOf('stay=1') === -1) {
+        $window.location.replace(c.targetUrl);
     }
 };]]></client_script>
         <controller_as>c</controller_as>

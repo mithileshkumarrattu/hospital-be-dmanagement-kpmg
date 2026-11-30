@@ -48,8 +48,9 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             });
         }
 
-        var heldBedMap = this._getActiveHeldBedMap();
-        var wards = this._getWardsPayload('', true, heldBedMap);
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.reconcileAndGetLiveState();
+        var wards = this._getWardsPayload('', true, liveState, resolver);
         var deptReadyMap = {};
         for (var wi = 0; wi < wards.length; wi++) {
             var wd = wards[wi];
@@ -312,10 +313,12 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
         if (!bGr.get(bedId)) return this._json({ success: false, message: 'Bed not found.' });
 
-        var heldBedMap = this._getActiveHeldBedMap();
-        var effective = this._computeBedEffectiveState(bGr, heldBedMap);
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.reconcileAndGetLiveState();
         var rmGr = bGr.room.getRefRecord();
         var wdGr = rmGr.isValidRecord() ? rmGr.ward.getRefRecord() : null;
+        var pStat = (wdGr && wdGr.isValidRecord()) ? (wdGr.getValue('placement_status') || 'open') : 'open';
+        var effective = resolver.computeBedState(bGr, liveState, pStat);
 
         var info = {
             sys_id: bedId,
@@ -387,8 +390,9 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         return { state_key: 'needs_check', state_label: 'Needs a check', bucket: 'Unavailable' };
     },
 
-    _getWardsPayload: function(deptFilter, includeRooms, heldBedMap) {
-        if (!heldBedMap) heldBedMap = this._getActiveHeldBedMap();
+    _getWardsPayload: function(deptFilter, includeRooms, liveState, resolver) {
+        if (!resolver) resolver = new x_2307780_sentin_0.BedStateResolver();
+        if (!liveState) liveState = resolver.reconcileAndGetLiveState();
         var policyLabels = { open: 'Accepting patients', restricted: 'Restricted', closed: 'Closed' };
         var wards = [];
         var wardMap = {};
@@ -412,7 +416,7 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 care_level: wGr.getDisplayValue('care_level'),
                 placement_status: pStat,
                 placement_label: policyLabels[pStat] || wGr.getDisplayValue('placement_status'),
-                counts: { total: 0, ready: 0, held: 0, occupied: 0, awaiting_cleaning: 0, cleaning_in_progress: 0, awaiting_nurse_check: 0, blocked: 0, out_of_service: 0, needs_check: 0 },
+                counts: { total: 0, ready: 0, held: 0, occupied: 0, awaiting_cleaning: 0, cleaning_in_progress: 0, awaiting_nurse_check: 0, blocked: 0, out_of_service: 0, needs_check: 0, needs_review: 0 },
                 rooms: []
             };
             wards.push(obj);
@@ -459,12 +463,15 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             var bwId = roomWardMap[rId];
             var target = wardMap[bwId];
             if (!target) continue;
-            var eff = this._computeBedEffectiveState(bGr, heldBedMap);
+            var eff = resolver.computeBedState(bGr, liveState, target.placement_status);
             target.counts.total++;
-            if (eff.state_key === 'out_of_service') target.counts.out_of_service++;
+            if (eff.state_key === 'needs_review') target.counts.needs_review++;
+            else if (eff.state_key === 'out_of_service') target.counts.out_of_service++;
             else if (eff.state_key === 'occupied') target.counts.occupied++;
             else if (eff.state_key === 'reserved') target.counts.held++;
-            else if (eff.state_key === 'available') target.counts.ready++;
+            else if (eff.state_key === 'available') {
+                if (!eff.placement_closed) target.counts.ready++;
+            }
             else if (eff.state_key === 'awaiting_cleaning') target.counts.awaiting_cleaning++;
             else if (eff.state_key === 'cleaning_in_progress') target.counts.cleaning_in_progress++;
             else if (eff.state_key === 'awaiting_nurse_check') target.counts.awaiting_nurse_check++;
@@ -483,6 +490,9 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                     state_key: eff.state_key,
                     state_label: eff.state_label,
                     bucket: eff.bucket,
+                    has_fault: !!eff.has_fault,
+                    needs_review: !!eff.needs_review,
+                    placement_closed: !!eff.placement_closed,
                     oxygen_available: bGr.getValue('oxygen_available') == '1',
                     ventilator_capable: bGr.getValue('ventilator_capable') == '1',
                     isolation_capable: bGr.getValue('isolation_capable') == '1'
@@ -523,7 +533,11 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             roomMap[rid] = rObj;
         }
 
-        var heldBedMap = this._getActiveHeldBedMap();
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.reconcileAndGetLiveState();
+        var wdRec = new GlideRecord('x_2307780_sentin_0_ward');
+        var pStat = wdRec.get(wardId) ? (wdRec.getValue('placement_status') || 'open') : 'open';
+
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
         bGr.addQuery('room.ward', wardId);
         bGr.orderBy('display_order');
@@ -533,7 +547,7 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         while (bGr.next()) {
             var parentRoom = roomMap[bGr.getValue('room')];
             if (!parentRoom) continue;
-            var eff = this._computeBedEffectiveState(bGr, heldBedMap);
+            var eff = resolver.computeBedState(bGr, liveState, pStat);
             var occ = bGr.getValue('occupancy');
             var rdy = bGr.getValue('readiness');
             var inSvc = bGr.getValue('in_service') == '1';

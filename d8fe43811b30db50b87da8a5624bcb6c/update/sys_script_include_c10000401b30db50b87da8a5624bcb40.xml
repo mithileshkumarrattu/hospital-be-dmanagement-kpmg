@@ -105,37 +105,10 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         return !!ctx.ward_map[wardId];
     },
 
-    _getActiveHeldBedMap: function() {
-        var map = {};
-        var aGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
-        aGr.addQuery('status', 'held');
-        aGr.setLimit(200);
-        aGr.query();
-        while (aGr.next()) {
-            var bId = aGr.getValue('bed');
-            if (bId) map[bId] = true;
-        }
-        return map;
-    },
-
-    _computeBedEffectiveState: function(bGr, heldBedMap) {
-        var bId = bGr.getUniqueValue();
-        var inSvc = bGr.getValue('in_service') == '1';
-        var occ = bGr.getValue('occupancy');
-        var rdy = bGr.getValue('readiness');
-        if (!inSvc) return { state_key: 'out_of_service', state_label: 'Out of use', bucket: 'Unavailable' };
-        if (occ === 'occupied') return { state_key: 'occupied', state_label: 'Occupied', bucket: 'Unavailable' };
-        if (occ === 'held' || (heldBedMap && heldBedMap[bId])) return { state_key: 'reserved', state_label: 'Reserved', bucket: 'Unavailable' };
-        if (rdy === 'ready') return { state_key: 'available', state_label: 'Available', bucket: 'Ready now' };
-        if (rdy === 'awaiting_cleaning') return { state_key: 'awaiting_cleaning', state_label: 'Waiting for cleaning', bucket: 'Under preparation' };
-        if (rdy === 'cleaning_in_progress') return { state_key: 'cleaning_in_progress', state_label: 'Cleaning in progress', bucket: 'Under preparation' };
-        if (rdy === 'awaiting_nurse_check') return { state_key: 'awaiting_nurse_check', state_label: 'Awaiting nurse check', bucket: 'Under preparation' };
-        if (rdy === 'blocked') return { state_key: 'out_of_use', state_label: 'Out of use', bucket: 'Unavailable' };
-        return { state_key: 'needs_check', state_label: 'Needs a check', bucket: 'Unavailable' };
-    },
-
-    _buildWardMapPayload: function(wardIds, heldBedMap) {
+    _buildWardMapPayload: function(wardIds, liveState, resolver) {
         if (!wardIds || wardIds.length === 0) return [];
+        if (!resolver) resolver = new x_2307780_sentin_0.BedStateResolver();
+        if (!liveState) liveState = resolver.reconcileAndGetLiveState();
         var policyLabels = { open: 'Accepting patients', restricted: 'Restricted', closed: 'Closed' };
         var wards = [];
         var wardMap = {};
@@ -159,7 +132,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 placement_status: pStat,
                 placement_label: policyLabels[pStat] || wGr.getDisplayValue('placement_status'),
                 station_phone: wGr.getValue('station_phone') || '',
-                counts: { total: 0, ready: 0, held: 0, occupied: 0, awaiting_cleaning: 0, cleaning_in_progress: 0, awaiting_nurse_check: 0, blocked: 0, out_of_service: 0, needs_check: 0 },
+                counts: { total: 0, ready: 0, held: 0, occupied: 0, awaiting_cleaning: 0, cleaning_in_progress: 0, awaiting_nurse_check: 0, blocked: 0, out_of_service: 0, needs_check: 0, needs_review: 0 },
                 rooms: []
             };
             wards.push(obj);
@@ -205,12 +178,15 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             var bwId = roomWardMap[rId];
             var target = wardMap[bwId];
             if (!target) continue;
-            var eff = this._computeBedEffectiveState(bGr, heldBedMap);
+            var eff = resolver.computeBedState(bGr, liveState, target.placement_status);
             target.counts.total++;
-            if (eff.state_key === 'out_of_service') target.counts.out_of_service++;
+            if (eff.state_key === 'needs_review') target.counts.needs_review++;
+            else if (eff.state_key === 'out_of_service') target.counts.out_of_service++;
             else if (eff.state_key === 'occupied') target.counts.occupied++;
             else if (eff.state_key === 'reserved') target.counts.held++;
-            else if (eff.state_key === 'available') target.counts.ready++;
+            else if (eff.state_key === 'available') {
+                if (!eff.placement_closed) target.counts.ready++;
+            }
             else if (eff.state_key === 'awaiting_cleaning') target.counts.awaiting_cleaning++;
             else if (eff.state_key === 'cleaning_in_progress') target.counts.cleaning_in_progress++;
             else if (eff.state_key === 'awaiting_nurse_check') target.counts.awaiting_nurse_check++;
@@ -229,6 +205,9 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                     state_key: eff.state_key,
                     state_label: eff.state_label,
                     bucket: eff.bucket,
+                    has_fault: !!eff.has_fault,
+                    needs_review: !!eff.needs_review,
+                    placement_closed: !!eff.placement_closed,
                     mod_count: parseInt(bGr.getValue('sys_mod_count') || '0', 10),
                     oxygen_available: bGr.getValue('oxygen_available') == '1',
                     ventilator_capable: bGr.getValue('ventilator_capable') == '1',
@@ -361,13 +340,16 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         }
 
         var scopeWardIds = selectedWardId ? [selectedWardId] : ctx.authorized_ward_ids;
-        var heldBedMap = this._getActiveHeldBedMap();
-        var wardMap = this._buildWardMapPayload(scopeWardIds, heldBedMap);
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.reconcileAndGetLiveState();
+        var wardMap = this._buildWardMapPayload(scopeWardIds, liveState, resolver);
 
         // 1. My Patients (active stays assigned to this nurse, or all in ward for manager coverage inspection)
         var myPatients = [];
         var needsAssignment = [];
+        var unassignedOccupied = [];
         var patientActiveStayCount = {};
+        var assignedAdmMap = {};
         if (scopeWardIds.length > 0) {
             var allOcc = new GlideRecord('x_2307780_sentin_0_bed_alloc');
             allOcc.addQuery('status', 'occupied');
@@ -376,16 +358,20 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             var occByAdm = {};
             while (allOcc.next()) {
                 var aId0 = allOcc.getValue('admission');
+                var occBedRec = allOcc.bed.getRefRecord();
+                var occWardId = resolver.getBedWardId(occBedRec);
+                var occAdmRec = allOcc.admission.getRefRecord();
+                var pId0 = occAdmRec.isValidRecord() ? occAdmRec.getValue('patient') : '';
                 occByAdm[aId0] = {
                     alloc_id: allOcc.getUniqueValue(),
                     alloc_mod: parseInt(allOcc.getValue('sys_mod_count') || '0', 10),
                     bed_id: allOcc.getValue('bed'),
                     bed_code: allOcc.getDisplayValue('bed'),
-                    ward_id: allOcc.getValue('bed.room.ward'),
+                    ward_id: occWardId,
                     ward_name: allOcc.getDisplayValue('bed.room.ward'),
-                    room_name: allOcc.getDisplayValue('bed.room')
+                    room_name: allOcc.getDisplayValue('bed.room'),
+                    adm_rec: occAdmRec
                 };
-                var pId0 = allOcc.getValue('admission.patient');
                 if (pId0) patientActiveStayCount[pId0] = (patientActiveStayCount[pId0] || 0) + 1;
             }
 
@@ -402,6 +388,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 var admState = admRec.getValue('admission_state');
                 if (admState === 'departed' || admState === 'discharged' || admState === 'cancelled') continue;
 
+                assignedAdmMap[admId] = true;
                 var occInfo = occByAdm[admId] || null;
                 var pId = admRec.getValue('patient');
                 var item = {
@@ -438,9 +425,28 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                     myPatients.push(item);
                 }
             }
+
+            // Reconcile any legacy occupied stay in scopeWardIds that has no nurse_assign record
+            if (ctx.is_manager) {
+                for (var occAdmId in occByAdm) {
+                    if (!Object.prototype.hasOwnProperty.call(occByAdm, occAdmId) || assignedAdmMap[occAdmId]) continue;
+                    var oi = occByAdm[occAdmId];
+                    if (scopeWardIds.indexOf(oi.ward_id) === -1) continue;
+                    var oAdm = oi.adm_rec;
+                    if (!oAdm || !oAdm.isValidRecord()) continue;
+                    unassignedOccupied.push({
+                        admission_id: occAdmId,
+                        adm_number: oAdm.getValue('number'),
+                        patient_name: oAdm.getDisplayValue('patient'),
+                        ward_id: oi.ward_id,
+                        ward_name: oi.ward_name,
+                        bed_code: oi.bed_code
+                    });
+                }
+            }
         }
 
-        // 2. Expected Arrivals (held allocations in nurse's active ward(s))
+        // 2. Expected Arrivals (unexpired held allocations in nurse's active ward(s))
         var expectedArrivals = [];
         if (scopeWardIds.length > 0) {
             var arrGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
@@ -450,22 +456,58 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             arrGr.setLimit(100);
             arrGr.query();
             while (arrGr.next()) {
-                var expVal = arrGr.getValue('expires_at') || '';
-                var isExp = expVal ? (nowDT.getNumericValue() > new GlideDateTime(expVal).getNumericValue()) : false;
+                var arrBedRec = arrGr.bed.getRefRecord();
+                var arrWardId = resolver.getBedWardId(arrBedRec);
+                var arrAdmId = arrGr.getValue('admission');
+                if (arrAdmId && arrWardId) {
+                    this._autoAssignInbound(arrAdmId, arrWardId);
+                }
                 expectedArrivals.push({
                     alloc_id: arrGr.getUniqueValue(),
                     alloc_mod: parseInt(arrGr.getValue('sys_mod_count') || '0', 10),
-                    admission_id: arrGr.getValue('admission'),
+                    admission_id: arrAdmId,
                     adm_number: arrGr.getDisplayValue('admission'),
                     patient_name: arrGr.getDisplayValue('admission.patient'),
                     bed_id: arrGr.getValue('bed'),
                     bed_code: arrGr.getDisplayValue('bed'),
-                    ward_id: arrGr.getValue('bed.room.ward'),
+                    ward_id: arrWardId,
                     ward_name: arrGr.getDisplayValue('bed.room.ward'),
                     room_name: arrGr.getDisplayValue('bed.room'),
                     expires_at: arrGr.getDisplayValue('expires_at') || 'No expiry set',
-                    is_expired: isExp
+                    is_expired: false
                 });
+            }
+        }
+
+        // 2b. Waiting for this ward (read-only)
+        var waitingForWard = [];
+        if (wardMap.length > 0) {
+            var deptIdSet = {};
+            var wardIdSet = {};
+            for (var wmi = 0; wmi < wardMap.length; wmi++) {
+                wardIdSet[wardMap[wmi].sys_id] = true;
+                if (wardMap[wmi].department_id) deptIdSet[wardMap[wmi].department_id] = true;
+            }
+            var deptIdArr = [];
+            for (var dk in deptIdSet) if (Object.prototype.hasOwnProperty.call(deptIdSet, dk)) deptIdArr.push(dk);
+            if (deptIdArr.length > 0) {
+                var wqGr = new GlideRecord('x_2307780_sentin_0_adm');
+                wqGr.addQuery('admission_state', 'waiting');
+                wqGr.addQuery('department', 'IN', deptIdArr.join(','));
+                wqGr.orderBy('queue_entered_at');
+                wqGr.setLimit(50);
+                wqGr.query();
+                while (wqGr.next()) {
+                    var prefW = wqGr.getValue('preferred_ward') || '';
+                    if (prefW && !wardIdSet[prefW]) continue;
+                    waitingForWard.push({
+                        adm_number: wqGr.getValue('number'),
+                        patient_name: wqGr.getDisplayValue('patient'),
+                        priority_label: wqGr.getDisplayValue('authorized_priority'),
+                        scope_label: prefW ? 'Preferred this ward' : 'Department-wide request',
+                        queue_entered_at: wqGr.getDisplayValue('queue_entered_at') || wqGr.getDisplayValue('sys_created_on')
+                    });
+                }
             }
         }
 
@@ -500,8 +542,10 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             tGr.setLimit(100);
             tGr.query();
             while (tGr.next()) {
-                var srcWard = tGr.getValue('source_allocation.bed.room.ward');
-                var dstWard = tGr.getValue('dest_ward');
+                var tSrcAlloc = tGr.source_allocation.getRefRecord();
+                var tSrcBed = tSrcAlloc.isValidRecord() ? tSrcAlloc.bed.getRefRecord() : null;
+                var srcWard = resolver.getBedWardId(tSrcBed);
+                var dstWard = tGr.getValue('dest_ward') || '';
                 if (!ctx.ward_map[srcWard] && !ctx.ward_map[dstWard] && !ctx.is_manager) continue;
                 if (selectedWardId && srcWard !== selectedWardId && dstWard !== selectedWardId) continue;
                 transfers.push({
@@ -537,9 +581,10 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             departments.push({ sys_id: dGr.getUniqueValue(), name: dGr.getValue('name') });
         }
 
-        // 6. Ward nurses (for handover & manager coverage)
+        // 6. Ward nurses (for handover & manager coverage - check shift_end vs server clock!)
         var wardNurses = [];
         if (selectedWardId) {
+            var nowMs = nowDT.getNumericValue();
             var nsGr = new GlideRecord('x_2307780_sentin_0_nurse_shift');
             nsGr.addQuery('ward', selectedWardId);
             nsGr.addQuery('coverage_status', 'IN', 'on_duty,covering,absent');
@@ -547,11 +592,16 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             nsGr.setLimit(50);
             nsGr.query();
             while (nsGr.next()) {
+                var sEnd = nsGr.getValue('shift_end') || '';
+                var cStat = nsGr.getValue('coverage_status');
+                if (sEnd && nowMs > new GlideDateTime(sEnd).getNumericValue()) {
+                    cStat = 'ended';
+                }
                 wardNurses.push({
                     shift_id: nsGr.getUniqueValue(),
                     nurse_id: nsGr.getValue('nurse'),
                     nurse_name: nsGr.getDisplayValue('nurse'),
-                    coverage_status: nsGr.getValue('coverage_status'),
+                    coverage_status: cStat,
                     shift_start: nsGr.getDisplayValue('shift_start'),
                     shift_end: nsGr.getDisplayValue('shift_end')
                 });
@@ -574,9 +624,11 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             active_ward: activeWardObj,
             my_patients: myPatients,
             expected_arrivals: expectedArrivals,
+            waiting_for_ward: waitingForWard,
             inspection_beds: inspectionBeds,
             transfers: transfers,
             needs_assignment: needsAssignment,
+            unassigned_occupied: unassignedOccupied,
             ward_map: wardMap,
             departments: departments,
             ward_nurses: wardNurses
@@ -614,7 +666,8 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
 
         var alloc = new GlideRecord('x_2307780_sentin_0_bed_alloc');
         if (!alloc.get(allocId)) return this._json({ success: false, message: 'Reservation not found.' });
-        var wardId = alloc.getValue('bed.room.ward');
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var wardId = resolver.getBedWardId(alloc.bed.getRefRecord());
         if (!this._hasWardAuthority(ctx, wardId)) return this._deny('You do not have an active shift in the destination ward.');
         if (expMod !== '' && expMod !== null && parseInt(alloc.getValue('sys_mod_count') || '0', 10) !== parseInt(expMod, 10)) {
             return this._json({ success: false, conflict: true, message: 'Reservation changed since your screen loaded. Refreshing.' });
@@ -706,14 +759,16 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         bGr.orderBy('bed_code');
         bGr.setLimit(100);
         bGr.query();
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
         while (bGr.next()) {
+            var bLoc = resolver.getBedLocationInfo(bGr);
             beds.push({
                 sys_id: bGr.getUniqueValue(),
                 bed_code: bGr.getValue('bed_code'),
-                ward_id: bGr.getValue('room.ward'),
-                ward_name: bGr.getDisplayValue('room.ward'),
-                room_name: bGr.getDisplayValue('room'),
-                tier_display: bGr.getDisplayValue('room.tier')
+                ward_id: bLoc.ward_id,
+                ward_name: bLoc.ward_name,
+                room_name: bLoc.room_name,
+                tier_display: bLoc.room_tier
             });
         }
         return this._json({ success: true, beds: beds });
@@ -804,7 +859,8 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         if (!srcAlloc.isValidRecord() || srcAlloc.getValue('status') !== 'occupied') {
             return this._json({ success: false, conflict: true, message: 'Source allocation is no longer occupied.' });
         }
-        var srcWardId = srcAlloc.getValue('bed.room.ward');
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var srcWardId = resolver.getBedWardId(srcAlloc.bed.getRefRecord());
         if (!this._hasWardAuthority(ctx, srcWardId)) return this._deny('Only an authorized nurse on the source ward can confirm departure.');
 
         var nowStr = new GlideDateTime().getDisplayValue();
@@ -933,7 +989,8 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
 
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
         if (!bGr.get(bedId)) return this._json({ success: false, message: 'Bed not found.' });
-        if (!this._hasWardAuthority(ctx, bGr.getValue('room.ward'))) return this._deny('No active shift in this ward.');
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        if (!this._hasWardAuthority(ctx, resolver.getBedWardId(bGr))) return this._deny('No active shift in this ward.');
         if (expMod !== '' && expMod !== null && parseInt(bGr.getValue('sys_mod_count') || '0', 10) !== parseInt(expMod, 10)) {
             return this._json({ success: false, conflict: true, message: 'Bed state changed since loaded. Refreshing.' });
         }
@@ -951,7 +1008,8 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
 
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
         if (!bGr.get(bedId)) return this._json({ success: false, message: 'Bed not found.' });
-        if (!this._hasWardAuthority(ctx, bGr.getValue('room.ward'))) return this._deny('No active shift in this ward.');
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        if (!this._hasWardAuthority(ctx, resolver.getBedWardId(bGr))) return this._deny('No active shift in this ward.');
         if (expMod !== '' && expMod !== null && parseInt(bGr.getValue('sys_mod_count') || '0', 10) !== parseInt(expMod, 10)) {
             return this._json({ success: false, conflict: true, message: 'Bed state changed since loaded. Refreshing.' });
         }
@@ -967,7 +1025,8 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         if (!desc) return this._json({ success: false, message: 'Problem description is required.' });
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
         if (!bGr.get(bedId)) return this._json({ success: false, message: 'Bed not found.' });
-        if (!this._hasWardAuthority(ctx, bGr.getValue('room.ward'))) return this._deny('No active shift in this ward.');
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        if (!this._hasWardAuthority(ctx, resolver.getBedWardId(bGr))) return this._deny('No active shift in this ward.');
         var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
         return this._json(handler.reportFault(bedId, desc));
     },
@@ -1043,51 +1102,72 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         var bedId = this.getParameter('sysparm_bed_id') || '';
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
         if (!bGr.get(bedId)) return this._json({ success: false, message: 'Bed not found.' });
-        var wardId = bGr.getValue('room.ward');
-        if (!this._hasWardAuthority(ctx, wardId)) return this._deny('You do not have access to this ward.');
 
-        var heldBedMap = this._getActiveHeldBedMap();
-        var eff = this._computeBedEffectiveState(bGr, heldBedMap);
-        var rmGr = bGr.room.getRefRecord();
-        var wdGr = rmGr.isValidRecord() ? rmGr.ward.getRefRecord() : null;
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var loc = resolver.getBedLocationInfo(bGr);
+        if (!this._hasWardAuthority(ctx, loc.ward_id)) return this._deny('You do not have access to this ward.');
+
+        var liveState = resolver.reconcileAndGetLiveState();
+        var eff = resolver.computeBedState(bGr, liveState, loc.placement_status);
 
         var info = {
             sys_id: bedId,
             bed_code: bGr.getValue('bed_code'),
-            room_name: rmGr.isValidRecord() ? (rmGr.getValue('label_name') || rmGr.getValue('code')) : '',
-            room_tier: rmGr.isValidRecord() ? rmGr.getDisplayValue('tier') : '',
-            ward_name: wdGr && wdGr.isValidRecord() ? wdGr.getValue('name') : '',
-            floor_wing: wdGr && wdGr.isValidRecord() ? (wdGr.getValue('floor_wing') || '') : '',
-            department_name: wdGr && wdGr.isValidRecord() ? wdGr.getDisplayValue('department') : '',
-            care_level: bGr.getDisplayValue('care_level') || (wdGr && wdGr.isValidRecord() ? wdGr.getDisplayValue('care_level') : ''),
+            room_name: loc.room_name,
+            room_tier: loc.room_tier,
+            ward_id: loc.ward_id,
+            ward_name: loc.ward_name,
+            floor_wing: loc.floor_wing,
+            department_name: loc.department_name,
+            care_level: bGr.getDisplayValue('care_level') || loc.ward_care_level,
             state_label: eff.state_label,
             state_key: eff.state_key,
+            has_fault: !!eff.has_fault,
+            fault_number: eff.fault_number || '',
+            needs_review: !!eff.needs_review,
             block_reason: bGr.getValue('block_reason') || '',
             expected_ready_time: bGr.getDisplayValue('expected_ready_time') || '',
             last_updated: bGr.getDisplayValue('sys_updated_on') || '',
-            oxygen_available: bGr.getValue('oxygen_available') == '1' || (rmGr.isValidRecord() && rmGr.getValue('oxygen_available') == '1'),
-            ventilator_capable: bGr.getValue('ventilator_capable') == '1' || (rmGr.isValidRecord() && rmGr.getValue('ventilator_capable') == '1'),
-            isolation_capable: bGr.getValue('isolation_capable') == '1' || (rmGr.isValidRecord() && rmGr.getValue('isolation_capable') == '1'),
-            exclusive_use: rmGr.isValidRecord() && rmGr.getValue('exclusive_use') == '1',
+            oxygen_available: bGr.getValue('oxygen_available') == '1' || loc.room_oxygen,
+            ventilator_capable: bGr.getValue('ventilator_capable') == '1' || loc.room_vent,
+            isolation_capable: bGr.getValue('isolation_capable') == '1' || loc.room_iso,
+            exclusive_use: loc.exclusive_use,
             occupied_patient: null,
-            expected_discharge_date: null
+            patient_number: null,
+            admission_id: null,
+            adm_number: null,
+            admission_state_label: null,
+            arrived_at: null,
+            expected_discharge_date: null,
+            responsible_nurse: null,
+            is_mine: false
         };
 
-        if (eff.state_key === 'occupied') {
-            var occAlloc = new GlideRecord('x_2307780_sentin_0_bed_alloc');
-            occAlloc.addQuery('bed', bedId);
-            occAlloc.addQuery('status', 'occupied');
-            occAlloc.orderByDesc('sys_updated_on');
-            occAlloc.setLimit(1);
-            occAlloc.query();
-            if (occAlloc.next()) {
-                var admRef = occAlloc.admission.getRefRecord();
-                if (admRef.isValidRecord()) {
-                    info.occupied_patient = admRef.getDisplayValue('patient') || null;
-                    info.expected_discharge_date = admRef.getDisplayValue('expected_discharge_day') || 'Discharge date not recorded';
+        if (eff.state_key === 'occupied' && eff.active_alloc) {
+            var occAdm = new GlideRecord('x_2307780_sentin_0_adm');
+            if (occAdm.get(eff.active_alloc.admission_id)) {
+                var patRec = occAdm.patient.getRefRecord();
+                info.admission_id = occAdm.getUniqueValue();
+                info.adm_number = occAdm.getValue('number');
+                info.admission_state_label = occAdm.getDisplayValue('admission_state');
+                info.arrived_at = eff.active_alloc.arrived_at || occAdm.getDisplayValue('arrived_at') || '';
+                info.occupied_patient = patRec.isValidRecord() ? patRec.getValue('display_name') : occAdm.getDisplayValue('patient');
+                info.patient_number = patRec.isValidRecord() ? patRec.getValue('patient_number') : '';
+                info.expected_discharge_date = occAdm.getDisplayValue('expected_discharge_day') || 'Discharge date not recorded';
+
+                var naGr = new GlideRecord('x_2307780_sentin_0_nurse_assign');
+                naGr.addQuery('admission', info.admission_id);
+                naGr.addQuery('assignment_state', 'IN', 'active,handover_pending,needs_assignment');
+                naGr.setLimit(1);
+                naGr.query();
+                if (naGr.next()) {
+                    info.responsible_nurse = naGr.getDisplayValue('nurse') || 'Unassigned';
+                    info.is_mine = (naGr.getValue('nurse') === ctx.user_id) || (naGr.getValue('pending_nurse') === ctx.user_id) || ctx.is_manager;
+                } else {
+                    info.responsible_nurse = 'Unassigned (Needs assignment)';
+                    info.is_mine = ctx.is_manager;
                 }
             }
-            if (!info.expected_discharge_date) info.expected_discharge_date = 'Discharge date not recorded';
         }
         return this._json({ success: true, bed: info });
     },

@@ -34,3 +34,12 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 - `NurseAjax`: `c10000401b30db50b87da8a5624bcb40`
 - Tables: `x_2307780_sentin_0_nurse_shift`, `x_2307780_sentin_0_nurse_assign`
 - Status: Deployed (`b31550361b30d790b87da8a5624bcb32`), awaiting manual verification.
+
+
+## [2026-11-30 14:02] Nursing Fixes, Manager Portal & Hospital Housekeeping Deployed
+- `BedStateResolver`: `c10000451b30db50b87da8a5624bcb45`
+- `hsp_nurse_manager`: `x_2307780_sentin_0_hsp_nurse_manager.do` (`sys_id=c10000601b30db50b87da8a5624bcb60`)
+- `HousekeepingAjax`: `c20000101b30db50b87da8a5624bcb10`
+- `hsp_housekeeping`: `x_2307780_sentin_0_hsp_housekeeping.do` (`sys_id=c20000201b30db50b87da8a5624bcb20`), portal `/hsp_housekeeping` (`c20000211b30db50b87da8a5624bcb21`)
+- Rollback `sys_id`: `0e2dec3a1bf0d790b87da8a5624bcb43`
+- Status: Deployed, awaiting user manual verification.

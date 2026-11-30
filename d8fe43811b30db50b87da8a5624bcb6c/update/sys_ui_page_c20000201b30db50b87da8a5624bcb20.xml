@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_ui_page">
+    <sys_ui_page action="INSERT_OR_UPDATE">
+        <category>general</category>
+        <client_script><![CDATA[(function() {
+  if (typeof window.__HK_ALLOWED__ !== 'undefined' && !window.__HK_ALLOWED__) return;
+
+  var state = { view: 'pickup', data: null, lastSyncOk: true, errorMsg: '', reqSeq: 0, inFlight: false, modalOpen: false };
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function plural(n, s, p) { return n + ' ' + (n === 1 ? s : (p || (s + 's'))); }
+
+  function callAjax(method, params, cb) {
+    var ga = new GlideAjax('x_2307780_sentin_0.HousekeepingAjax');
+    ga.addParam('sysparm_name', method);
+    if (params) for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) ga.addParam(k, params[k]);
+    ga.getXMLAnswer(function(ans) {
+      if (!ans) { cb({ success: false, message: 'No response from server.' }); return; }
+      try { cb(JSON.parse(ans)); } catch (e) { cb({ success: false, message: 'Invalid server response.' }); }
+    });
+  }
+
+  function showToast(title, msg, isErr) {
+    var t = el('hkToast');
+    if (!t) return;
+    t.className = 'hk-toast show' + (isErr ? ' err' : '');
+    el('hkToastTitle').textContent = title;
+    el('hkToastBody').textContent = msg;
+    clearTimeout(window.__hkToastTimer);
+    window.__hkToastTimer = setTimeout(function() { t.className = 'hk-toast'; }, 4500);
+  }
+
+  function fetchDashboard(silent) {
+    if (state.inFlight && silent) return;
+    state.inFlight = true;
+    var seq = ++state.reqSeq;
+    callAjax('getHousekeepingDashboard', null, function(res) {
+      state.inFlight = false;
+      if (seq < state.reqSeq) return;
+      if (!res || !res.success) {
+        state.lastSyncOk = false;
+        state.errorMsg = (res && res.message) ? res.message : "Couldn't load cleaning jobs.";
+        renderBanner();
+        return;
+      }
+      state.lastSyncOk = true;
+      state.errorMsg = '';
+      state.data = res;
+      if (el('hkFreshness')) el('hkFreshness').textContent = 'Updated at ' + res.freshness;
+      if (el('hkStaffName')) el('hkStaffName').textContent = res.staffName;
+      if (el('hkCard01Badge')) el('hkCard01Badge').textContent = plural((res.pickup_jobs || []).length, 'job to pick up', 'jobs to pick up');
+      if (el('hkCard02Badge')) el('hkCard02Badge').textContent = plural((res.my_jobs || []).length, 'active job', 'active jobs');
+      renderBanner();
+      renderMain();
+      if (!silent) showToast('Updated', 'Cleaning queue refreshed.');
+    });
+  }
+
+  function renderBanner() {
+    var b = el('hkConnBanner');
+    if (!b) return;
+    if (state.lastSyncOk) b.style.display = 'none';
+    else { b.style.display = 'flex'; el('hkConnMsg').textContent = state.errorMsg; }
+  }
+
+  function setView(v) {
+    state.view = v;
+    var cards = document.querySelectorAll('.folder-card');
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute('data-view') === v) cards[i].classList.add('active');
+      else cards[i].classList.remove('active');
+    }
+    renderMain();
+  }
+
+  function renderMain() {
+    var host = el('hkMain');
+    if (!host) return;
+    if (!state.data) { host.innerHTML = '<div class="sr-surface"><div class="sr-card sr-empty">Loading Hospital Housekeeping...</div></div>'; return; }
+
+    var list = state.view === 'pickup' ? (state.data.pickup_jobs || []) : (state.data.my_jobs || []);
+    var title = state.view === 'pickup' ? 'Jobs to pick up' : 'My cleaning jobs';
+    var sub = state.view === 'pickup' ? 'Open turnover and re-cleaning tasks for your ward groups.' : 'Cleaning jobs you have accepted and started.';
+
+    var html = '<section class="sr-surface"><div class="sr-sec-head"><div><h3>' + title + '</h3><p class="sr-sub">' + sub + '</p></div></div>';
+    if (list.length === 0) {
+      html += '<div class="sr-card sr-empty">' + (state.view === 'pickup' ? 'No cleaning jobs waiting for pickup right now.' : 'You have no active cleaning jobs.') + '</div></section>';
+      host.innerHTML = html;
+      return;
+    }
+
+    html += '<div class="sr-stack">';
+    for (var i = 0; i < list.length; i++) {
+      var j = list[i];
+      var targetMin = state.view === 'pickup' ? j.pickup_target_min : j.cleaning_target_min;
+      html += '<div class="sr-card sr-row-card"><div>' +
+        '<div class="sr-pills-row">' +
+          '<span class="sr-mono-id">' + esc(j.number) + '</span>' +
+          '<span class="sr-badge ' + (j.work_type === 're_cleaning' ? 'sr-b-blocked' : 'sr-b-clean') + '">' + esc(j.work_type_label) + '</span>' +
+          '<span class="sr-badge ' + (j.overdue ? 'sr-b-blocked' : 'sr-b-oos') + '">' + j.age_min + 'm / target ' + targetMin + 'm</span>' +
+        '</div>' +
+        '<div class="sr-pat-name">Bed ' + esc(j.bed_code) + ' · ' + esc(j.ward_name) + ' (' + esc(j.room_name) + ')</div>' +
+        '<div class="sr-meta">Dispatched: ' + esc(j.dispatched_at) + (j.parent_work_num ? ' · From: ' + esc(j.parent_work_num) : '') + (j.issue_description ? ' · Note: ' + esc(j.issue_description) : '') + '</div>' +
+      '</div><div class="sr-actions-row">' +
+        (state.view === 'pickup'
+          ? '<button type="button" class="hr-btn-primary" onclick="window.hkPickup(\'' + esc(j.sys_id) + '\',' + j.mod_count + ')">Accept and start cleaning</button>'
+          : '<button type="button" class="hr-btn-green" onclick="window.hkComplete(\'' + esc(j.sys_id) + '\',' + j.mod_count + ')">Complete cleaning</button>' +
+            '<button type="button" class="hr-btn-danger" onclick="window.hkOpenProblem(\'' + esc(j.sys_id) + '\',\'' + esc(j.bed_code) + '\')">Report a problem</button>') +
+      '</div></div>';
+    }
+    html += '</div></section>';
+    host.innerHTML = html;
+  }
+
+  window.hkSetView = setView;
+  window.hkRetry = function() { fetchDashboard(false); };
+  window.hkPickup = function(id, mod) {
+    callAjax('acceptAndStartJob', { sysparm_work_id: id, sysparm_expected_mod: String(mod) }, function(res) {
+      if (res && res.success) { showToast('Started', res.message); setView('myjobs'); fetchDashboard(true); }
+      else { showToast('Notice', (res && res.message) || 'Could not claim job', true); fetchDashboard(true); }
+    });
+  };
+  window.hkComplete = function(id, mod) {
+    callAjax('completeCleaningJob', { sysparm_work_id: id, sysparm_expected_mod: String(mod) }, function(res) {
+      if (res && res.success) { showToast('Completed', res.message); fetchDashboard(true); }
+      else { showToast('Notice', (res && res.message) || 'Could not complete job', true); fetchDashboard(true); }
+    });
+  };
+  window.hkOpenProblem = function(id, bedCode) {
+    state.modalOpen = true;
+    el('hkModalHost').innerHTML = '<div class="sr-backdrop"><div class="sr-dialog" role="dialog" aria-modal="true">' +
+      '<div class="sr-dialog-head"><h3>Report a problem — ' + esc(bedCode) + '</h3><button type="button" class="hr-btn-secondary" onclick="window.hkCloseModal()">Close</button></div>' +
+      '<div class="sr-dialog-body sr-stack">' +
+        '<div><label class="sr-lbl" for="hkCat">Fault category</label><select id="hkCat" class="sr-input"><option value="equipment">Equipment</option><option value="plumbing">Plumbing</option><option value="electrical">Electrical</option><option value="structural">Structural</option><option value="other">Other</option></select></div>' +
+        '<div><label class="sr-lbl" for="hkDesc">Issue description (required)</label><textarea id="hkDesc" class="sr-input" placeholder="Describe the issue..."></textarea></div>' +
+      '</div><div class="sr-dialog-foot"><button type="button" class="hr-btn-secondary" onclick="window.hkCloseModal()">Cancel</button>' +
+      '<button type="button" class="hr-btn-danger" onclick="window.hkSubmitProblem(\'' + esc(id) + '\')">Submit problem</button></div></div></div>';
+  };
+  window.hkCloseModal = function() { state.modalOpen = false; el('hkModalHost').innerHTML = ''; };
+  window.hkSubmitProblem = function(id) {
+    callAjax('reportCleaningProblem', { sysparm_work_id: id, sysparm_fault_category: el('hkCat').value, sysparm_description: el('hkDesc').value }, function(res) {
+      if (res && res.success) { window.hkCloseModal(); showToast('Reported', res.message); fetchDashboard(true); }
+      else showToast('Error', (res && res.message) || 'Failed', true);
+    });
+  };
+
+  document.title = 'Hospital Housekeeping';
+  document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') fetchDashboard(true); });
+  fetchDashboard(true);
+  setInterval(function() { if (document.visibilityState === 'visible' && !state.modalOpen) fetchDashboard(true); }, 8000);
+})();]]></client_script>
+        <description>Authenticated Hospital Housekeeping workspace UI Page for Sentinels Bed Operations Pilot.</description>
+        <direct>false</direct>
+        <endpoint>x_2307780_sentin_0_hsp_housekeeping.do</endpoint>
+        <html><![CDATA[<?xml version="1.0" encoding="utf-8" ?>
+<j:jelly trim="false" xmlns:j="jelly:core" xmlns:g="glide" xmlns:j2="null" xmlns:g2="null">
+<g:evaluate var="jvar_hk_allowed" jelly="true">
+  var ok = gs.isLoggedIn() &amp;&amp; (
+    gs.hasRole('x_2307780_sentin_0.housekeeping') ||
+    gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+    gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+    gs.hasRole('admin')
+  );
+  ok;
+</g:evaluate>
+<g:evaluate var="jvar_staff_name" jelly="true">gs.getUserDisplayName();</g:evaluate>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; padding: 0; background: #F4FAFE !important; color: #032D42; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important; font-size: 15px !important; line-height: 1.5; }
+  #hspHkRoot { background: #F4FAFE; color: #032D42; font-family: 'Inter', sans-serif; font-size: 15px; min-height: 100vh; width: 100%; }
+  #hspHkRoot * { box-sizing: border-box; }
+  #hspHkRoot h1, #hspHkRoot h2, #hspHkRoot h3, #hspHkRoot .folder-num { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important; letter-spacing: -0.02em; color: #032D42; }
+  #hspHkRoot h1 { font-size: 24px !important; font-weight: 600 !important; margin: 0 !important; }
+  .sr-wrap { width: 100%; padding: 20px 28px 56px; }
+  .sr-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 22px; margin-bottom: 22px; }
+  .sr-brand { display: flex; align-items: center; gap: 12px; }
+  .sr-brand-icon { width: 42px; height: 42px; border-radius: 14px; background: #032D42; display: flex; align-items: center; justify-content: center; }
+  .sr-pill { display: inline-flex; padding: 6px 12px; border-radius: 9999px; font-size: 12.5px; font-weight: 500; background: #EEF4F8; border: 1px solid #DCE5EC; color: #42474C; }
+  .sr-hero-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 24px; }
+  .folder-card { border-radius: 26px; border: 2px solid #D8E2E8; background: #FFFFFF; overflow: hidden; cursor: pointer; transition: transform 0.25s ease, border-color 0.2s ease, box-shadow 0.25s ease; display: flex; flex-direction: column; justify-content: space-between; }
+  .folder-card:hover, .folder-card:focus-visible { transform: translateY(-3px); border-color: #032D42; outline: 3px solid #62D84E; outline-offset: 2px; }
+  .folder-card.active { border-color: #032D42; box-shadow: 0 18px 38px -12px rgba(3,45,66,0.22), 0 0 0 3px rgba(98,216,78,0.32); }
+  .folder-tab-shoulder { margin-top: -28px; position: relative; z-index: 10; display: flex; align-items: flex-end; }
+  .folder-tab-left { width: 44%; background: #FFFFFF; border-top-right-radius: 22px; padding: 14px 12px 2px 22px; position: relative; }
+  .folder-tab-fillet { position: absolute; left: 100%; bottom: 0; width: 20px; height: 20px; pointer-events: none; }
+  .folder-arrow-btn { width: 38px; height: 38px; border-radius: 9999px; border: 1.5px solid rgba(3,45,66,0.16); background: #FFFFFF; color: #032D42; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+  .folder-card:hover .folder-arrow-btn, .folder-card.active .folder-arrow-btn { background: #032D42; border-color: #032D42; color: #62D84E; }
+  .folder-num { font-weight: 700; font-size: 30px; line-height: 1; }
+  .folder-body { padding: 10px 22px 20px; }
+  .folder-title { margin: 0 0 6px !important; font-size: 19px !important; font-weight: 600 !important; }
+  .folder-desc { font-size: 14px; color: #42474C; margin: 0 0 14px; }
+  .sr-surface { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 26px; padding: 22px; margin-bottom: 22px; }
+  .sr-card { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
+  .sr-row-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: #FFFFFF; }
+  .sr-sec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .sr-sec-head h3 { margin: 0 !important; }
+  .sr-sub { margin: 3px 0 0; font-size: 13px; color: #42474C; }
+  .sr-stack { display: flex; flex-direction: column; gap: 12px; }
+  .sr-pills-row, .sr-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sr-pat-name { font-weight: 600; font-size: 15.5px; margin-top: 4px; }
+  .sr-meta { font-size: 13px; color: #42474C; }
+  .sr-mono-id { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600; color: #42474C; }
+  .sr-empty { text-align: center; color: #42474C; padding: 22px; }
+  .sr-badge { display: inline-flex; padding: 4px 11px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
+  .sr-b-clean { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+  .sr-b-blocked { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+  .sr-b-oos { background: #EEF4F8; color: #42474C; border: 1px solid #C2C7CD; }
+  #hspHkRoot .hr-btn-primary { background: #032D42 !important; color: #FFFFFF !important; border: 1.5px solid #032D42 !important; border-radius: 9999px !important; padding: 10px 20px !important; font-weight: 600 !important; min-height: 44px !important; cursor: pointer !important; }
+  #hspHkRoot .hr-btn-green { background: #62D84E !important; color: #002200 !important; border: 1.5px solid #4AC036 !important; border-radius: 9999px !important; padding: 10px 20px !important; font-weight: 600 !important; min-height: 44px !important; cursor: pointer !important; }
+  #hspHkRoot .hr-btn-secondary { background: #FFFFFF !important; color: #032D42 !important; border: 1.5px solid #C2C7CD !important; border-radius: 9999px !important; padding: 9px 18px !important; font-weight: 500 !important; min-height: 44px !important; cursor: pointer !important; }
+  #hspHkRoot .hr-btn-danger { background: #FEF2F2 !important; color: #991B1B !important; border: 1.5px solid #FCA5A5 !important; border-radius: 9999px !important; padding: 9px 18px !important; font-weight: 600 !important; min-height: 44px !important; cursor: pointer !important; }
+  #hspHkRoot select.sr-input, #hspHkRoot textarea.sr-input { width: 100% !important; background: #FFFFFF !important; border: 1.5px solid #C2C7CD !important; border-radius: 14px !important; padding: 10px 14px !important; min-height: 44px !important; }
+  .sr-lbl { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  .sr-backdrop { position: fixed; inset: 0; z-index: 1050; background: rgba(3,45,66,0.48); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .sr-dialog { background: #FFFFFF; border-radius: 24px; width: 100%; max-width: 520px; overflow: hidden; }
+  .sr-dialog-head { padding: 16px 20px; background: #032D42; color: #FFFFFF; display: flex; justify-content: space-between; align-items: center; }
+  #hspHkRoot .sr-dialog-head h3 { margin: 0 !important; color: #FFFFFF !important; font-size: 17px !important; }
+  .sr-dialog-body { padding: 18px 20px; }
+  .sr-dialog-foot { padding: 14px 20px; background: #F4FAFE; border-top: 1px solid #DCE5EC; display: flex; justify-content: flex-end; gap: 8px; }
+  .hk-toast { position: fixed; bottom: 20px; right: 20px; z-index: 1100; max-width: 340px; background: #032D42; color: #FFFFFF; border-radius: 16px; padding: 14px 18px; display: none; }
+  .hk-toast.show { display: block; }
+  .hk-toast.err { background: #991B1B; }
+  @media (max-width: 768px) { .sr-hero-grid { grid-template-columns: 1fr; } .sr-wrap { padding: 14px 12px 36px; } }
+</style>
+<div id="hspHkRoot">
+<j:choose>
+  <j:when test="${jvar_hk_allowed}">
+    <script>window.__HK_ALLOWED__ = true;</script>
+    <div class="sr-wrap">
+      <header class="sr-topbar">
+        <div class="sr-brand">
+          <div class="sr-brand-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2L4 5.5V11.8C4 17.1 7.4 21.9 12 23C16.6 21.9 20 17.1 20 11.8V5.5L12 2Z" stroke="#FFFFFF" stroke-width="2"/>
+              <path d="M8 12L11 15L16 9" stroke="#62D84E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1>Hospital Housekeeping</h1>
+            <div class="sr-meta">Signed in as <strong id="hkStaffName">${jvar_staff_name}</strong></div>
+          </div>
+        </div>
+        <div class="sr-actions-row">
+          <span class="sr-pill" id="hkFreshness">Updating...</span>
+          <button type="button" class="hr-btn-secondary" onclick="window.hkRetry()">Refresh</button>
+        </div>
+      </header>
+      <div id="hkConnBanner" class="sr-card" style="display:none;justify-content:space-between;align-items:center;margin-bottom:16px;border-color:#FCA5A5;color:#991B1B;">
+        <span id="hkConnMsg">Couldn't load cleaning jobs.</span>
+        <button type="button" class="hr-btn-secondary" onclick="window.hkRetry()">Retry</button>
+      </div>
+      <section class="sr-hero-grid">
+        <div class="folder-card active" data-view="pickup" role="button" tabindex="0" onclick="window.hkSetView('pickup')">
+          <div>
+            <div style="height:108px;background:#032D42;padding:14px 20px;display:flex;justify-content:flex-end;">
+              <svg width="108" height="78" viewBox="0 0 112 82" fill="none">
+                <!-- Cleaning Cart Arriving at Room -->
+                <rect x="64" y="14" width="32" height="52" rx="6" fill="#0A435E" stroke="#FFFFFF" stroke-width="1.8"/>
+                <circle cx="72" cy="40" r="2.5" fill="#62D84E"/>
+                <rect x="16" y="34" width="38" height="22" rx="6" fill="#62D84E"/>
+                <path d="M12 24H20V56M54 56H16" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+                <circle cx="24" cy="64" r="5" fill="#FFFFFF"/><circle cx="46" cy="64" r="5" fill="#FFFFFF"/>
+              </svg>
+            </div>
+            <div class="folder-tab-shoulder"><div class="folder-tab-left"><span class="folder-num">01</span><svg viewBox="0 0 20 20" class="folder-tab-fillet" style="fill:#FFFFFF;"><path d="M0 0 L0 20 L20 20 A20 20 0 0 1 0 0 Z"/></svg></div><div style="flex:1;display:flex;justify-content:flex-end;padding:0 20px 4px 0;"><span class="folder-arrow-btn">↗</span></div></div>
+            <div class="folder-body"><h2 class="folder-title">Jobs to pick up</h2><p class="folder-desc">Claim open turnover and re-cleaning tasks for your wards.</p><span class="sr-badge sr-b-clean" id="hkCard01Badge">Loading...</span></div>
+          </div>
+        </div>
+        <div class="folder-card" data-view="myjobs" role="button" tabindex="0" onclick="window.hkSetView('myjobs')">
+          <div>
+            <div style="height:108px;background:#EAFBE7;padding:14px 20px;display:flex;justify-content:flex-end;">
+              <svg width="108" height="78" viewBox="0 0 112 82" fill="none">
+                <!-- Cleaning Supplies + Progress Indicator -->
+                <rect x="20" y="24" width="26" height="40" rx="8" fill="#032D42"/>
+                <rect x="28" y="14" width="10" height="10" rx="3" fill="#62D84E"/>
+                <rect x="56" y="28" width="42" height="12" rx="6" fill="#FFFFFF" stroke="#032D42" stroke-width="1.6"/>
+                <rect x="58" y="30" width="24" height="8" rx="4" fill="#62D84E"/>
+                <rect x="56" y="48" width="42" height="12" rx="6" fill="#FFFFFF" stroke="#032D42" stroke-width="1.6"/>
+              </svg>
+            </div>
+            <div class="folder-tab-shoulder"><div class="folder-tab-left"><span class="folder-num">02</span><svg viewBox="0 0 20 20" class="folder-tab-fillet" style="fill:#FFFFFF;"><path d="M0 0 L0 20 L20 20 A20 20 0 0 1 0 0 Z"/></svg></div><div style="flex:1;display:flex;justify-content:flex-end;padding:0 20px 4px 0;"><span class="folder-arrow-btn">↗</span></div></div>
+            <div class="folder-body"><h2 class="folder-title">My cleaning jobs</h2><p class="folder-desc">Complete active cleaning or report a bed problem.</p><span class="sr-badge sr-b-oos" id="hkCard02Badge">Loading...</span></div>
+          </div>
+        </div>
+      </section>
+      <div id="hkMain"></div>
+      <div id="hkModalHost"></div>
+      <div id="hkToast" class="hk-toast" role="status" aria-live="polite"><div id="hkToastTitle" style="font-weight:700;"></div><div id="hkToastBody" style="font-size:12.5px;opacity:0.9;"></div></div>
+    </div>
+  </j:when>
+  <j:otherwise>
+    <script>window.__HK_ALLOWED__ = false;</script>
+    <div class="sr-wrap"><div class="sr-surface" style="max-width:540px;margin:48px auto;"><h2 style="margin:0 0 8px;color:#991B1B;">Access Denied</h2><p style="margin:0;">Your account does not have Housekeeping authority (<code>x_2307780_sentin_0.housekeeping</code>).</p></div></div>
+  </j:otherwise>
+</j:choose>
+</div>
+</j:jelly>]]></html>
+        <name>hsp_housekeeping</name>
+        <processing_script/>
+        <sys_class_name>sys_ui_page</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 08:25:00</sys_created_on>
+        <sys_id>c20000201b30db50b87da8a5624bcb20</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>hsp_housekeeping</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_ui_page_c20000201b30db50b87da8a5624bcb20</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 08:25:00</sys_updated_on>
+    </sys_ui_page>
+</record_update>

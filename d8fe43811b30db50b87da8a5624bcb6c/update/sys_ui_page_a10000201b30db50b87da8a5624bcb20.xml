@@ -228,7 +228,7 @@
     if (k === 'awaiting_cleaning') return 'bm-clean-wait';
     if (k === 'cleaning_in_progress') return 'bm-clean-prog';
     if (k === 'awaiting_nurse_check') return 'bm-check';
-    if (k === 'out_of_use' || k === 'out_of_service') return 'bm-blocked';
+    if (k === 'out_of_use' || k === 'out_of_service' || k === 'needs_review') return 'bm-blocked';
     return 'bm-oos';
   }
 
@@ -1073,7 +1073,7 @@
   #hspReceptionRoot h3 { font-size: 18px !important; font-weight: 600 !important; }
   #hspReceptionRoot h4 { font-size: 15px !important; font-weight: 600 !important; }
 
-  .sr-wrap { max-width: 1360px; margin: 0 auto; padding: 20px 24px 56px; }
+  .sr-wrap { width: 100%; max-width: 100%; margin: 0 auto; padding: 20px 28px 56px; }
   .sr-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 22px; box-shadow: 0 6px 20px -10px rgba(3,45,66,0.08); margin-bottom: 22px; }
   .sr-brand { display: flex; align-items: center; gap: 12px; }
   .sr-brand-icon { width: 42px; height: 42px; border-radius: 14px; background: #032D42; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }

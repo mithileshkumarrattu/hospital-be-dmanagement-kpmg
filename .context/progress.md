@@ -52,3 +52,15 @@
 - Created `hsp_nurse.do` (`c1000050...`) + `/hsp_nurse` entry portal (`c1000051...`–`c1000057...`); preserved `/bedops` (`f839d25d...`) untouched.
 - Validated `1013` XML files (0 errors), Jelly XML + JS checks passed, built and deployed (`b31550361b30d790b87da8a5624bcb32`).
 - Live browser verification pending manual testing.
+
+
+## [2026-11-30 14:02] Shared BedStateResolver, Nursing Fixes, Nurse Manager & Hospital Housekeeping Deployed
+- Created `BedStateResolver` (`sys_script_include_c10000451b30db50b87da8a5624bcb45`): single authoritative server-clock hold-expiry reconciliation (`_expireHeldAllocation` sets `bed_alloc.status='expired'`, reconciles `bed.occupancy='vacant'`, returns `adm.admission_state='waiting'`, writes deduplicated `hold_expired:<allocId>` `op_event`), open fault detection, conflicting-allocation `needs_review` flag, and `.getRefRecord()` ward/location lookups (`getBedWardId`, `getBedLocationInfo`).
+- Fixed `ReceptionAjax` (`a1000010...`) and `NurseAjax` (`c1000040...`) to use `BedStateResolver`; eliminated all 11 dot-walked `getValue(...)` calls in `NurseAjax` (root cause of `HDU-02` → `"You do not have access to this ward"`).
+- Added `Restrict Nurse Assign Writes` Business Rule (`sys_script_c10000321b30db50b87da8a5624bcb32`) on `x_2307780_sentin_0_nurse_assign`.
+- Separated Staffing/Roster Management into `hsp_nurse_manager.do` (`sys_ui_page_c10000601b30db50b87da8a5624bcb60`) for `ward_manager`, `hospital_admin`, and `admin`; updated `hsp_nurse.do` (`c1000050...`) with `Waiting for this ward (read-only)`, occupied-bed stay drawer + actions, fluid shell, and Nursing SVG cards.
+- Built Hospital Housekeeping: `HousekeepingAjax` (`c2000010...`), `hsp_housekeeping.do` (`c2000020...`), and `/hsp_housekeeping` Service Portal (`c2000021...`–`c2000027...`) with zero patient data, `Jobs to pick up`, `My cleaning jobs`, claim concurrency check, `Complete cleaning`, `Report a problem`, fluid shell, and Housekeeping SVG cards.
+- Fixed AngularJS `$window`/`$document` parameters in `sp_widget_c10000571b30db50b87da8a5624bcb57.xml` (`/hsp_nurse` redirector).
+- Updated `hsp_reception.do` (`a1000020...`) to fluid full-viewport shell + `needs_review` bed tile color.
+- Validated all outer XMLs, inner Jelly XMLs, and JS (`node --check`) with 0 errors; built and deployed to `dev475475` (`rollback sys_id=0e2dec3a1bf0d790b87da8a5624bcb43`).
+- Live browser verification pending manual testing by user.

@@ -339,7 +339,23 @@
     }
     html += '</div>';
 
-    // 2. Cleaned Beds Awaiting Inspection
+    var wq = state.data.waiting_for_ward || [];
+    html += '<div class="sr-card sr-stack" style="margin-bottom:14px;"><div class="sr-sec-head" style="margin-bottom:0;"><h4>Waiting for this ward (read-only)</h4><span class="sr-badge sr-b-oos">' + wq.length + '</span></div>';
+    if (wq.length === 0) {
+      html += '<div class="sr-meta">No waiting admissions for this ward or department.</div>';
+    } else {
+      for (var wqi = 0; wqi < wq.length; wqi++) {
+        var wItem = wq[wqi];
+        html += '<div class="sr-card sr-row-card" style="background:#FFFFFF;"><div>' +
+          '<div class="sr-pills-row"><span class="sr-mono-id">' + esc(wItem.adm_number) + '</span><span class="sr-badge sr-b-held">' + esc(wItem.priority_label) + '</span><span class="sr-badge sr-b-oos">' + esc(wItem.scope_label) + '</span></div>' +
+          '<div class="sr-pat-name">' + esc(wItem.patient_name) + '</div>' +
+          '<div class="sr-meta">Queued: ' + esc(wItem.queue_entered_at) + ' · Reception manages bed offers</div>' +
+        '</div></div>';
+      }
+    }
+    html += '</div>';
+
+    // 3. Cleaned Beds Awaiting Inspection
     html += '<div class="sr-card sr-stack" style="margin-bottom:14px;"><div class="sr-sec-head" style="margin-bottom:0;"><h4>Beds awaiting nurse check</h4><span class="sr-badge sr-b-check">' + chk.length + '</span></div>';
     if (chk.length === 0) {
       html += '<div class="sr-meta">No beds waiting for a check.</div>';
@@ -652,14 +668,31 @@
       if (b.ventilator_capable) caps.push('Ventilator');
       if (b.isolation_capable) caps.push('Isolation');
       if (b.exclusive_use) caps.push('Private room');
-      var h = '<div class="sr-pills-row"><span class="sr-badge ' + badgeClassForState(b.state_label) + '">' + esc(b.state_label) + '</span></div>' +
+      var h = '<div class="sr-pills-row"><span class="sr-badge ' + badgeClassForState(b.state_label) + '">' + esc(b.state_label) + '</span>' +
+        (b.has_fault ? '<span class="sr-badge sr-b-blocked">Fault: ' + esc(b.fault_number) + '</span>' : '') + '</div>' +
         '<div><strong>Department:</strong> ' + esc(b.department_name) + '</div>' +
         '<div><strong>Ward:</strong> ' + esc(b.ward_name) + (b.floor_wing ? ' (' + esc(b.floor_wing) + ')' : '') + '</div>' +
         '<div><strong>Room:</strong> ' + esc(b.room_name) + '</div>' +
         '<div><strong>Equipment:</strong> ' + (caps.length ? esc(caps.join(' · ')) : 'Standard') + '</div>' +
         (b.last_updated ? '<div><strong>Last updated:</strong> ' + esc(b.last_updated) + '</div>' : '');
       if (b.state_key === 'occupied' && b.occupied_patient) {
-        h += '<div class="sr-card" style="background:#F4FAFE;margin-top:6px;"><div><strong>Current patient:</strong> ' + esc(b.occupied_patient) + '</div><div><strong>Expected discharge date:</strong> ' + esc(b.expected_discharge_date || 'Discharge date not recorded') + '</div></div>';
+        h += '<div class="sr-card" style="background:#F4FAFE;margin-top:6px;">' +
+          '<div><strong>Patient:</strong> ' + esc(b.occupied_patient) + (b.patient_number ? ' (' + esc(b.patient_number) + ')' : '') + '</div>' +
+          '<div><strong>Stay:</strong> ' + esc(b.adm_number) + ' · ' + esc(b.admission_state_label) + '</div>' +
+          (b.arrived_at ? '<div><strong>Arrived:</strong> ' + esc(b.arrived_at) + '</div>' : '') +
+          '<div><strong>Responsible nurse:</strong> ' + esc(b.responsible_nurse || 'Unassigned') + '</div>' +
+          '<div><strong>Expected discharge:</strong> ' + esc(b.expected_discharge_date || 'Discharge date not recorded') + '</div>' +
+        '</div>';
+        if (b.is_mine && b.admission_id) {
+          h += '<div class="sr-actions-row" style="margin-top:8px;">' +
+            '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenDischargeEstModal(\'' + esc(b.admission_id) + '\')">Expected discharge</button>' +
+            '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenTransferModal(\'' + esc(b.admission_id) + '\')">Request transfer</button>' +
+            '<button type="button" class="hr-btn-primary" onclick="window.hnOpenDepartureModal(\'' + esc(b.admission_id) + '\')">Patient left the ward</button>' +
+            '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenHandoverModal(\'' + esc(b.admission_id) + '\')">Hand over care</button>' +
+          '</div>';
+        } else {
+          h += '<div class="sr-meta" style="margin-top:6px;">Read-only: assigned to ' + esc(b.responsible_nurse || 'another nurse') + '.</div>';
+        }
       }
       if (b.block_reason) h += '<div class="sr-err-txt">Reason: ' + esc(b.block_reason) + '</div>';
       body.innerHTML = h;
@@ -711,7 +744,7 @@
   #hspNurseRoot h3 { font-size: 18px !important; font-weight: 600 !important; }
   #hspNurseRoot h4 { font-size: 15px !important; font-weight: 600 !important; margin: 0 !important; }
 
-  .sr-wrap { max-width: 1360px; margin: 0 auto; padding: 20px 24px 56px; }
+  .sr-wrap { width: 100%; max-width: 100%; margin: 0 auto; padding: 20px 28px 56px; }
   .sr-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 22px; box-shadow: 0 6px 20px -10px rgba(3,45,66,0.08); margin-bottom: 22px; }
   .sr-brand { display: flex; align-items: center; gap: 12px; }
   .sr-brand-icon { width: 42px; height: 42px; border-radius: 14px; background: #032D42; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -826,7 +859,7 @@
         <div class="sr-actions-row">
           <span id="hnWardSwitcher"></span>
           <span class="sr-pill" id="hnFreshness">Updating...</span>
-          <button type="button" class="hr-btn-secondary" id="hnMgrBtn" style="display:none;" onclick="window.hnOpenManagerModal()">Shifts</button>
+          <a class="hr-btn-secondary" id="hnMgrBtn" style="display:none;text-decoration:none;" href="/x_2307780_sentin_0_hsp_nurse_manager.do">Shifts &amp; Coverage ↗</a>
           <button type="button" class="hr-btn-secondary" onclick="window.hnSetView('home')">Home</button>
           <button type="button" class="hr-btn-secondary" onclick="window.hnGoWards()">My ward</button>
           <button type="button" class="hr-btn-secondary" onclick="window.hnRetry()">Refresh</button>
@@ -842,12 +875,14 @@
         <div class="folder-card" data-view="patients" role="button" tabindex="0" onclick="window.hnSetView('patients')">
           <div>
             <div style="height:108px;background:#032D42;padding:14px 20px;display:flex;justify-content:flex-end;">
-              <svg width="104" height="78" viewBox="0 0 108 82" fill="none">
-                <rect x="10" y="34" width="66" height="24" rx="7" fill="#0A435E" stroke="#FFFFFF" stroke-width="1.8"/>
-                <rect x="16" y="25" width="20" height="12" rx="4" fill="#62D84E"/>
-                <path d="M10 58V67M76 58V67" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
-                <circle cx="84" cy="28" r="14" fill="#62D84E"/>
-                <path d="M84 22V34M78 28H90" stroke="#032D42" stroke-width="2.6" stroke-linecap="round"/>
+              <svg width="108" height="78" viewBox="0 0 112 82" fill="none">
+                <!-- Bedside Chart + Wristband -->
+                <rect x="46" y="10" width="52" height="62" rx="10" fill="#0A435E" stroke="#FFFFFF" stroke-width="1.8"/>
+                <rect x="62" y="6" width="20" height="8" rx="4" fill="#62D84E"/>
+                <path d="M56 26H88M56 38H82M56 50H76" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-opacity="0.85"/>
+                <rect x="10" y="42" width="46" height="20" rx="10" fill="#62D84E" stroke="#032D42" stroke-width="1.6"/>
+                <circle cx="22" cy="52" r="4" fill="#032D42"/>
+                <rect x="30" y="49" width="18" height="6" rx="3" fill="#032D42"/>
               </svg>
             </div>
             <div class="folder-tab-shoulder">
@@ -871,13 +906,12 @@
           <div>
             <div style="height:108px;background:#EAFBE7;padding:14px 20px;display:flex;justify-content:flex-end;">
               <svg width="108" height="78" viewBox="0 0 112 82" fill="none">
-                <rect x="14" y="10" width="88" height="22" rx="11" fill="#032D42"/>
-                <circle cx="28" cy="21" r="5" fill="#62D84E"/>
-                <rect x="39" y="18" width="42" height="6" rx="3" fill="#FFFFFF"/>
-                <rect x="26" y="38" width="76" height="18" rx="9" fill="#FFFFFF" stroke="#032D42" stroke-width="1.6"/>
-                <circle cx="38" cy="47" r="3.5" fill="#7C3AED"/>
-                <rect x="47" y="44.5" width="38" height="5" rx="2.5" fill="#032D42" fill-opacity="0.35"/>
-                <rect x="38" y="61" width="64" height="14" rx="7" fill="#FFFFFF" stroke="#032D42" stroke-width="1.4" stroke-opacity="0.6"/>
+                <!-- Inspection Checklist + Transfer Arrow -->
+                <rect x="16" y="10" width="54" height="62" rx="10" fill="#FFFFFF" stroke="#032D42" stroke-width="1.8"/>
+                <path d="M26 26L31 31L40 21M26 44L31 49L40 39" stroke="#046E00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M46 27H60M46 45H60M26 60H56" stroke="#032D42" stroke-width="2" stroke-linecap="round" stroke-opacity="0.5"/>
+                <circle cx="84" cy="52" r="16" fill="#032D42"/>
+                <path d="M77 52H91M86 46L92 52L86 58" stroke="#62D84E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             </div>
             <div class="folder-tab-shoulder">

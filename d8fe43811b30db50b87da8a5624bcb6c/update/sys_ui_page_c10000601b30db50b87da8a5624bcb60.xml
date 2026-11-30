@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_ui_page">
+    <sys_ui_page action="INSERT_OR_UPDATE">
+        <category>general</category>
+        <client_script><![CDATA[(function() {
+  if (typeof window.__MGR_ALLOWED__ !== 'undefined' && !window.__MGR_ALLOWED__) return;
+
+  var state = { selectedWardId: '', data: null, users: [] };
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+  function callAjax(method, params, cb) {
+    var ga = new GlideAjax('x_2307780_sentin_0.NurseAjax');
+    ga.addParam('sysparm_name', method);
+    if (params) for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) ga.addParam(k, params[k]);
+    ga.getXMLAnswer(function(ans) {
+      if (!ans) { cb({ success: false, message: 'No server response.' }); return; }
+      try { cb(JSON.parse(ans)); } catch (e) { cb({ success: false, message: 'Invalid response.' }); }
+    });
+  }
+
+  function loadAll() {
+    callAjax('getNursingDashboard', { sysparm_ward_id: state.selectedWardId }, function(res) {
+      if (!res || !res.success) return;
+      state.data = res;
+      if (!state.selectedWardId && res.active_ward) state.selectedWardId = res.active_ward.sys_id;
+      render();
+    });
+    if (state.users.length === 0) {
+      callAjax('listEligibleNurses', null, function(res) {
+        if (res && res.success) { state.users = res.users || []; render(); }
+      });
+    }
+  }
+
+  function render() {
+    var host = el('mgrMain');
+    if (!host || !state.data) return;
+    var wards = state.data.authorized_wards || [];
+    var nurses = state.data.ward_nurses || [];
+    var needs = state.data.needs_assignment || [];
+    var legacy = state.data.unassigned_occupied || [];
+
+    var wOpts = '';
+    for (var i = 0; i < wards.length; i++) wOpts += '<option value="' + esc(wards[i].sys_id) + '"' + (wards[i].sys_id === state.selectedWardId ? ' selected' : '') + '>' + esc(wards[i].name) + '</option>';
+
+    var uOpts = '<option value="">-- Select nurse --</option>';
+    for (var u = 0; u < state.users.length; u++) uOpts += '<option value="' + esc(state.users[u].sys_id) + '">' + esc(state.users[u].name) + ' (' + esc(state.users[u].user_name) + ')</option>';
+
+    var html = '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Ward selection</h3><p class="sr-sub">Manage shifts, absences, and unassigned stays for the selected ward.</p></div>' +
+      '<select class="sr-input" style="width:auto !important;" onchange="window.mgWard(this.value)">' + wOpts + '</select></div></div>';
+
+    // 1. Assign Shift Form
+    html += '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Assign shift or coverage</h3></div></div>' +
+      '<div class="sr-grid-2">' +
+        '<div><label class="sr-lbl" for="mgUser">Nurse</label><select id="mgUser" class="sr-input">' + uOpts + '</select></div>' +
+        '<div><label class="sr-lbl" for="mgStat">Coverage status</label><select id="mgStat" class="sr-input"><option value="on_duty">On duty</option><option value="covering">Covering</option></select></div>' +
+        '<div><label class="sr-lbl" for="mgHrs">Duration (hours)</label><input id="mgHrs" type="number" min="1" max="24" value="8" class="sr-input" /></div>' +
+        '<div style="display:flex;align-items:flex-end;"><button type="button" class="hr-btn-primary" onclick="window.mgSaveShift()">Assign shift</button></div>' +
+      '</div></div>';
+
+    // 2. Current Shifts
+    html += '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Ward roster</h3></div><span class="sr-badge sr-b-held">' + nurses.length + ' shifts</span></div>';
+    if (nurses.length === 0) {
+      html += '<div class="sr-card sr-empty">No shifts recorded for this ward.</div>';
+    } else {
+      html += '<div class="sr-stack">';
+      for (var j = 0; j < nurses.length; j++) {
+        var n = nurses[j];
+        var stBadge = n.coverage_status === 'absent' ? 'sr-b-blocked' : (n.coverage_status === 'ended' ? 'sr-b-oos' : 'sr-b-ready');
+        html += '<div class="sr-card sr-row-card"><div><strong>' + esc(n.nurse_name) + '</strong> <span class="sr-badge ' + stBadge + '">' + esc(n.coverage_status) + '</span>' +
+          '<div class="sr-meta">' + esc(n.shift_start) + ' → ' + esc(n.shift_end) + '</div></div>' +
+          (n.coverage_status === 'on_duty' || n.coverage_status === 'covering' ? '<button type="button" class="hr-btn-danger" onclick="window.mgAbsent(\'' + esc(n.shift_id) + '\')">Mark absent</button>' : '') +
+        '</div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+
+    // 3. Needs Assignment & Legacy Reconciliation
+    var allUnassigned = needs.concat(legacy);
+    html += '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Needs assignment &amp; stay reconciliation</h3><p class="sr-sub">Incoming stays or occupied beds without an active assigned nurse.</p></div><span class="sr-badge sr-b-blocked">' + allUnassigned.length + '</span></div>';
+    if (allUnassigned.length === 0) {
+      html += '<div class="sr-card sr-empty">All active stays in this ward have an assigned nurse.</div>';
+    } else {
+      html += '<div class="sr-stack">';
+      for (var k = 0; k < allUnassigned.length; k++) {
+        var item = allUnassigned[k];
+        html += '<div class="sr-card sr-row-card"><div><strong>' + esc(item.patient_name) + '</strong> <span class="sr-mono-id">(' + esc(item.adm_number) + ')</span>' +
+          '<div class="sr-meta">' + esc(item.ward_name) + ' · Bed ' + esc(item.bed_code) + '</div></div>' +
+          '<div class="sr-actions-row"><select id="asg_' + esc(item.admission_id) + '" class="sr-input" style="width:auto !important;">' + uOpts + '</select>' +
+          '<button type="button" class="hr-btn-primary" onclick="window.mgAssignCase(\'' + esc(item.admission_id) + '\')">Assign nurse</button></div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+
+    host.innerHTML = html;
+  }
+
+  window.mgWard = function(w) { state.selectedWardId = w; loadAll(); };
+  window.mgSaveShift = function() {
+    callAjax('managerSetShift', { sysparm_nurse_id: el('mgUser').value, sysparm_ward_id: state.selectedWardId, sysparm_status: el('mgStat').value, sysparm_hours: el('mgHrs').value }, function(res) {
+      if (res && res.success) loadAll(); else alert((res && res.message) || 'Failed');
+    });
+  };
+  window.mgAbsent = function(sid) {
+    callAjax('managerMarkAbsent', { sysparm_shift_id: sid }, function(res) {
+      if (res && res.success) loadAll(); else alert((res && res.message) || 'Failed');
+    });
+  };
+  window.mgAssignCase = function(admId) {
+    var sel = el('asg_' + admId);
+    if (!sel || !sel.value) { alert('Select a nurse first.'); return; }
+    callAjax('handoverCase', { sysparm_admission_id: admId, sysparm_to_nurse_id: sel.value, sysparm_reason: 'Manager assignment' }, function(res) {
+      if (res && res.success) loadAll(); else alert((res && res.message) || 'Failed');
+    });
+  };
+
+  document.title = 'Hospital Nursing — Shifts & Coverage (Manager)';
+  loadAll();
+})();]]></client_script>
+        <description>Dedicated Ward Manager / Admin view for Nursing Shifts, Absence, and Case Reconciliation.</description>
+        <direct>false</direct>
+        <endpoint>x_2307780_sentin_0_hsp_nurse_manager.do</endpoint>
+        <html><![CDATA[<?xml version="1.0" encoding="utf-8" ?>
+<j:jelly trim="false" xmlns:j="jelly:core" xmlns:g="glide" xmlns:j2="null" xmlns:g2="null">
+<g:evaluate var="jvar_mgr_allowed" jelly="true">
+  var ok = gs.isLoggedIn() &amp;&amp; (
+    gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+    gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+    gs.hasRole('admin')
+  );
+  ok;
+</g:evaluate>
+<g:evaluate var="jvar_staff_name" jelly="true">gs.getUserDisplayName();</g:evaluate>
+<g:evaluate var="jvar_role_label" jelly="true">
+  gs.hasRole('admin') ? 'System Administrator (Manager View)' : (gs.hasRole('x_2307780_sentin_0.ward_manager') ? 'Ward Manager' : 'Hospital Admin');
+</g:evaluate>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; padding: 0; background: #F4FAFE !important; color: #032D42; font-family: 'Inter', sans-serif !important; font-size: 15px !important; }
+  #hspMgrRoot { background: #F4FAFE; min-height: 100vh; width: 100%; }
+  #hspMgrRoot * { box-sizing: border-box; }
+  .sr-wrap { width: 100%; padding: 20px 28px 56px; }
+  .sr-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 22px; margin-bottom: 22px; }
+  .sr-surface { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 24px; padding: 22px; margin-bottom: 20px; }
+  .sr-card { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 16px; padding: 14px; }
+  .sr-row-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: #FFFFFF; }
+  .sr-sec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .sr-stack { display: flex; flex-direction: column; gap: 10px; }
+  .sr-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .sr-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sr-lbl { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  .sr-meta { font-size: 13px; color: #42474C; }
+  .sr-empty { text-align: center; color: #42474C; padding: 18px; }
+  .sr-badge { display: inline-flex; padding: 4px 11px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
+  .sr-b-ready { background: #EAFBE7; color: #046E00; border: 1px solid #62D84E; }
+  .sr-b-held { background: #E0F2FE; color: #075985; border: 1px solid #7DD3FC; }
+  .sr-b-blocked { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+  .sr-b-oos { background: #EEF4F8; color: #42474C; border: 1px solid #C2C7CD; }
+  #hspMgrRoot .hr-btn-primary { background: #032D42 !important; color: #FFFFFF !important; border: 1.5px solid #032D42 !important; border-radius: 9999px !important; padding: 10px 20px !important; font-weight: 600 !important; min-height: 44px !important; cursor: pointer !important; }
+  #hspMgrRoot .hr-btn-secondary { background: #FFFFFF !important; color: #032D42 !important; border: 1.5px solid #C2C7CD !important; border-radius: 9999px !important; padding: 9px 18px !important; font-weight: 500 !important; min-height: 44px !important; text-decoration: none !important; display: inline-flex !important; align-items: center !important; }
+  #hspMgrRoot .hr-btn-danger { background: #FEF2F2 !important; color: #991B1B !important; border: 1.5px solid #FCA5A5 !important; border-radius: 9999px !important; padding: 9px 18px !important; font-weight: 600 !important; min-height: 44px !important; cursor: pointer !important; }
+  #hspMgrRoot input.sr-input, #hspMgrRoot select.sr-input { width: 100% !important; background: #FFFFFF !important; border: 1.5px solid #C2C7CD !important; border-radius: 14px !important; padding: 10px 14px !important; min-height: 44px !important; }
+</style>
+<div id="hspMgrRoot">
+<j:choose>
+  <j:when test="${jvar_mgr_allowed}">
+    <script>window.__MGR_ALLOWED__ = true;</script>
+    <div class="sr-wrap">
+      <header class="sr-topbar">
+        <div>
+          <h1 style="margin:0;font-size:22px;font-weight:700;">Hospital Nursing — Shifts and Coverage</h1>
+          <div class="sr-meta">Signed in as <strong>${jvar_staff_name}</strong> · Acting role: <strong>${jvar_role_label}</strong></div>
+        </div>
+        <div class="sr-actions-row">
+          <a class="hr-btn-secondary" href="/x_2307780_sentin_0_hsp_nurse.do">← Back to Hospital Nursing</a>
+        </div>
+      </header>
+      <div id="mgrMain"><div class="sr-surface">Loading roster and assignments...</div></div>
+    </div>
+  </j:when>
+  <j:otherwise>
+    <script>window.__MGR_ALLOWED__ = false;</script>
+    <div class="sr-wrap">
+      <div class="sr-surface" style="max-width:540px;margin:48px auto;border-color:#FCA5A5;">
+        <h2 style="margin:0 0 8px;color:#991B1B;">Manager Authority Required</h2>
+        <p style="margin:0;">Ordinary nurses cannot manage ward rosters. Contact your Ward Manager (`x_2307780_sentin_0.ward_manager`).</p>
+      </div>
+    </div>
+  </j:otherwise>
+</j:choose>
+</div>
+</j:jelly>]]></html>
+        <name>hsp_nurse_manager</name>
+        <processing_script/>
+        <sys_class_name>sys_ui_page</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 08:10:00</sys_created_on>
+        <sys_id>c10000601b30db50b87da8a5624bcb60</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>hsp_nurse_manager</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_ui_page_c10000601b30db50b87da8a5624bcb60</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 08:10:00</sys_updated_on>
+    </sys_ui_page>
+</record_update>

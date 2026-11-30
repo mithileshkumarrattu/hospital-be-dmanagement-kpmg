@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.HousekeepingAjax</api_name>
+        <caller_access/>
+        <client_callable>true</client_callable>
+        <description>Authenticated GlideAjax controller for Hospital Housekeeping (hsp_housekeeping.do). Zero patient identity exposed.</description>
+        <mobile_callable>false</mobile_callable>
+        <name>HousekeepingAjax</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var HousekeepingAjax = Class.create();
+HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
+
+    _json: function(obj) { return JSON.stringify(obj); },
+
+    _deny: function(msg) {
+        return this._json({ success: false, access_denied: true, message: msg || 'Access denied: Housekeeping authority required.' });
+    },
+
+    _hasHkRole: function() {
+        return gs.isLoggedIn() && (
+            gs.hasRole('x_2307780_sentin_0.housekeeping') ||
+            gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+            gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+            gs.hasRole('admin')
+        );
+    },
+
+    _isManager: function() {
+        return gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+               gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+               gs.hasRole('admin');
+    },
+
+    _getAuthorizedWardIds: function() {
+        var uid = gs.getUserID();
+        var isMgr = this._isManager();
+        var myGroups = {};
+        if (!isMgr) {
+            var gm = new GlideRecord('sys_user_grmember');
+            gm.addQuery('user', uid);
+            gm.query();
+            while (gm.next()) {
+                var gid = gm.getValue('group');
+                if (gid) myGroups[gid] = true;
+            }
+        }
+
+        var wardIds = [];
+        var wardPolicyMap = {};
+        var wGr = new GlideRecord('x_2307780_sentin_0_ward');
+        wGr.addQuery('active', true);
+        wGr.orderBy('display_order');
+        wGr.query();
+        while (wGr.next()) {
+            var wid = wGr.getUniqueValue();
+            var hkGrp = wGr.getValue('housekeeping_group') || '';
+            var fbGrp = wGr.getValue('fallback_group') || '';
+            if (isMgr || !hkGrp || myGroups[hkGrp] || (fbGrp && myGroups[fbGrp])) {
+                wardIds.push(wid);
+                var pol = wGr.policy.getRefRecord();
+                wardPolicyMap[wid] = {
+                    pickup_target_min: pol.isValidRecord() ? parseInt(pol.getValue('pickup_target_min') || '15', 10) : 15,
+                    cleaning_target_min: pol.isValidRecord() ? parseInt(pol.getValue('cleaning_target_min') || '45', 10) : 45
+                };
+            }
+        }
+        return { wardIds: wardIds, wardPolicyMap: wardPolicyMap, isManager: isMgr };
+    },
+
+    getHousekeepingDashboard: function() {
+        if (!this._hasHkRole()) return this._deny();
+        var uid = gs.getUserID();
+        var auth = this._getAuthorizedWardIds();
+        var nowDT = new GlideDateTime();
+        var nowMs = nowDT.getNumericValue();
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+
+        var pickupJobs = [];
+        var myJobs = [];
+
+        if (auth.wardIds.length > 0) {
+            var wSet = {};
+            for (var i = 0; i < auth.wardIds.length; i++) wSet[auth.wardIds[i]] = true;
+
+            var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+            tGr.addQuery('work_type', 'IN', 'turnover_cleaning,re_cleaning,routine_linen');
+            tGr.addQuery('state', 'IN', '1,2');
+            tGr.orderBy('sys_created_on');
+            tGr.setLimit(150);
+            tGr.query();
+            while (tGr.next()) {
+                var bedRec = tGr.bed.getRefRecord();
+                if (!bedRec.isValidRecord()) continue;
+                var loc = resolver.getBedLocationInfo(bedRec);
+                if (!wSet[loc.ward_id]) continue;
+
+                var pol = auth.wardPolicyMap[loc.ward_id] || { pickup_target_min: 15, cleaning_target_min: 45 };
+                var st = tGr.getValue('state');
+                var dispStr = tGr.getValue('planned_at') || tGr.getValue('sys_created_on');
+                var ageMin = dispStr ? Math.max(0, Math.floor((nowMs - new GlideDateTime(dispStr).getNumericValue()) / 60000)) : 0;
+                var wt = tGr.getValue('work_type');
+                var wtLabels = { turnover_cleaning: 'Turnover cleaning', re_cleaning: 'Re-cleaning required', routine_linen: 'Routine linen' };
+
+                var job = {
+                    sys_id: tGr.getUniqueValue(),
+                    mod_count: parseInt(tGr.getValue('sys_mod_count') || '0', 10),
+                    number: tGr.getValue('number'),
+                    work_type: wt,
+                    work_type_label: wtLabels[wt] || tGr.getDisplayValue('work_type'),
+                    bed_id: bedRec.getUniqueValue(),
+                    bed_code: bedRec.getValue('bed_code'),
+                    room_name: loc.room_name,
+                    ward_name: loc.ward_name,
+                    cycle_key: tGr.getValue('cycle_key') || '',
+                    parent_work_num: tGr.getDisplayValue('parent_work') || '',
+                    issue_description: tGr.getValue('issue_description') || '',
+                    dispatched_at: tGr.getDisplayValue('planned_at') || tGr.getDisplayValue('sys_created_on'),
+                    accepted_at: tGr.getDisplayValue('accepted_at') || '',
+                    age_min: ageMin,
+                    pickup_target_min: pol.pickup_target_min,
+                    cleaning_target_min: pol.cleaning_target_min,
+                    overdue: (st === '1' && ageMin > pol.pickup_target_min) || (st === '2' && ageMin > pol.cleaning_target_min)
+                };
+
+                if (st === '1' && !tGr.getValue('assigned_to')) {
+                    pickupJobs.push(job);
+                } else if (st === '2' && (tGr.getValue('assigned_to') === uid || auth.isManager)) {
+                    job.assigned_name = tGr.getDisplayValue('assigned_to') || '';
+                    myJobs.push(job);
+                }
+            }
+        }
+
+        return this._json({
+            success: true,
+            staffName: gs.getUserDisplayName(),
+            freshness: nowDT.getDisplayValue(),
+            pickup_jobs: pickupJobs,
+            my_jobs: myJobs
+        });
+    },
+
+    acceptAndStartJob: function() {
+        if (!this._hasHkRole()) return this._deny();
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var expMod = this.getParameter('sysparm_expected_mod');
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId)) return this._json({ success: false, message: 'Cleaning task not found.' });
+
+        var curOwner = tGr.getValue('assigned_to') || '';
+        if (tGr.getValue('state') !== '1' || curOwner) {
+            return this._json({
+                success: false,
+                conflict: true,
+                message: curOwner ? ('Already picked up by ' + tGr.getDisplayValue('assigned_to') + '.') : 'Task is no longer open for pickup.'
+            });
+        }
+        if (expMod !== '' && expMod !== null && parseInt(tGr.getValue('sys_mod_count') || '0', 10) !== parseInt(expMod, 10)) {
+            return this._json({ success: false, conflict: true, message: 'Task changed since loaded. Refreshing.' });
+        }
+
+        var nowStr = new GlideDateTime().getDisplayValue();
+        tGr.setValue('assigned_to', gs.getUserID());
+        tGr.setValue('accepted_at', nowStr);
+        tGr.setValue('started_at', nowStr);
+        tGr.setValue('state', '2');
+        tGr.update();
+
+        var wt = tGr.getValue('work_type');
+        var bedId = tGr.getValue('bed');
+        if (bedId && (wt === 'turnover_cleaning' || wt === 're_cleaning')) {
+            var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+            if (bGr.get(bedId) && bGr.getValue('occupancy') === 'vacant') {
+                bGr.setValue('readiness', 'cleaning_in_progress');
+                bGr.update();
+            }
+        }
+
+        return this._json({ success: true, message: 'Claimed and started ' + tGr.getValue('number') + '.' });
+    },
+
+    completeCleaningJob: function() {
+        if (!this._hasHkRole()) return this._deny();
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var expMod = this.getParameter('sysparm_expected_mod');
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId)) return this._json({ success: false, message: 'Cleaning task not found.' });
+        if (tGr.getValue('state') === '3') return this._json({ success: true, message: 'Cleaning was already completed.' });
+        if (!this._isManager() && tGr.getValue('assigned_to') !== gs.getUserID()) {
+            return this._deny('This job is assigned to another cleaner.');
+        }
+        if (expMod !== '' && expMod !== null && parseInt(tGr.getValue('sys_mod_count') || '0', 10) !== parseInt(expMod, 10)) {
+            return this._json({ success: false, conflict: true, message: 'Task changed since loaded. Refreshing.' });
+        }
+
+        var nowStr = new GlideDateTime().getDisplayValue();
+        tGr.setValue('completed_at', nowStr);
+        tGr.setValue('state', '3');
+        tGr.update();
+
+        var wt = tGr.getValue('work_type');
+        var bedId = tGr.getValue('bed');
+        if (bedId && (wt === 'turnover_cleaning' || wt === 're_cleaning')) {
+            var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+            handler.completeCleaning(bedId);
+        }
+
+        return this._json({ success: true, message: 'Completed ' + tGr.getValue('number') + '. Bed sent to Nursing for readiness check.' });
+    },
+
+    reportCleaningProblem: function() {
+        if (!this._hasHkRole()) return this._deny();
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var cat = this.getParameter('sysparm_fault_category') || 'equipment';
+        var desc = (this.getParameter('sysparm_description') || '').trim();
+        if (!desc) return this._json({ success: false, message: 'Problem description is required.' });
+
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId)) return this._json({ success: false, message: 'Task not found.' });
+        var bedId = tGr.getValue('bed');
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        if (!bGr.get(bedId)) return this._json({ success: false, message: 'Bed not found.' });
+
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var loc = resolver.getBedLocationInfo(bGr);
+        var wd = new GlideRecord('x_2307780_sentin_0_ward');
+        var maintGrp = wd.get(loc.ward_id) ? wd.getValue('maintenance_group') : '';
+
+        var rep = new GlideRecord('x_2307780_sentin_0_bed_work');
+        rep.initialize();
+        rep.setValue('bed', bedId);
+        rep.setValue('work_type', 'maintenance_repair');
+        rep.setValue('parent_work', workId);
+        rep.setValue('fault_category', cat);
+        rep.setValue('issue_description', desc);
+        rep.setValue('cycle_key', tGr.getValue('cycle_key') || '');
+        if (maintGrp) rep.setValue('assignment_group', maintGrp);
+        rep.setValue('state', '1');
+        rep.insert();
+
+        if (bGr.getValue('occupancy') !== 'occupied') {
+            bGr.setValue('readiness', 'blocked');
+            bGr.setValue('block_reason', desc);
+            bGr.update();
+        }
+
+        var ev = new GlideRecord('x_2307780_sentin_0_op_event');
+        ev.initialize();
+        ev.setValue('event_type', 'fault_reported');
+        ev.setValue('bed', bedId);
+        ev.setValue('actor', gs.getUserID());
+        ev.setValue('summary', 'Housekeeping reported problem (' + cat + '): ' + desc);
+        ev.insert();
+
+        return this._json({ success: true, message: 'Problem reported to Maintenance and Ward Manager; bed marked Out of use.' });
+    },
+
+    type: 'HousekeepingAjax'
+});]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 08:20:00</sys_created_on>
+        <sys_id>c20000101b30db50b87da8a5624bcb10</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>HousekeepingAjax</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_c20000101b30db50b87da8a5624bcb10</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 08:20:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

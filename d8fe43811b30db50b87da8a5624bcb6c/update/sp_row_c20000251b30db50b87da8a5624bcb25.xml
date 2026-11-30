@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_row">
+    <sp_row action="INSERT_OR_UPDATE">
+        <color>default</color>
+        <order>100</order>
+        <sp_container display_value="hsp_housekeeping_home container">c20000241b30db50b87da8a5624bcb24</sp_container>
+        <sys_class_name>sp_row</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 12:00:00</sys_created_on>
+        <sys_id>c20000251b30db50b87da8a5624bcb25</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>hsp_housekeeping_home row</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sp_row_c20000251b30db50b87da8a5624bcb25</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 12:00:00</sys_updated_on>
+    </sp_row>
+</record_update>

@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.BedStateResolver</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description>Single authoritative server-side bed state, hold-expiry reconciliation, and ward lookup resolver shared by Reception, Nursing, and Housekeeping.</description>
+        <mobile_callable>false</mobile_callable>
+        <name>BedStateResolver</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var BedStateResolver = Class.create();
+BedStateResolver.prototype = {
+    initialize: function() {},
+
+    getBedWardId: function(bedGr) {
+        if (!bedGr || !bedGr.isValidRecord()) return '';
+        var rmId = bedGr.getValue('room');
+        if (!rmId) return '';
+        var rm = new GlideRecord('x_2307780_sentin_0_room');
+        if (!rm.get(rmId)) return '';
+        return rm.getValue('ward') || '';
+    },
+
+    getBedLocationInfo: function(bedGr) {
+        var res = { room_id: '', room_name: '', room_tier: '', ward_id: '', ward_name: '', floor_wing: '', department_id: '', department_name: '', placement_status: 'open' };
+        if (!bedGr || !bedGr.isValidRecord()) return res;
+        var rmId = bedGr.getValue('room');
+        if (!rmId) return res;
+        var rm = new GlideRecord('x_2307780_sentin_0_room');
+        if (!rm.get(rmId)) return res;
+        res.room_id = rmId;
+        res.room_name = rm.getValue('label_name') || rm.getValue('code') || '';
+        res.room_tier = rm.getDisplayValue('tier') || '';
+        res.exclusive_use = rm.getValue('exclusive_use') == '1';
+        res.room_oxygen = rm.getValue('oxygen_available') == '1';
+        res.room_vent = rm.getValue('ventilator_capable') == '1';
+        res.room_iso = rm.getValue('isolation_capable') == '1';
+
+        var wdId = rm.getValue('ward');
+        if (!wdId) return res;
+        var wd = new GlideRecord('x_2307780_sentin_0_ward');
+        if (!wd.get(wdId)) return res;
+        res.ward_id = wdId;
+        res.ward_name = wd.getValue('name') || '';
+        res.floor_wing = wd.getValue('floor_wing') || 'Main Building';
+        res.department_id = wd.getValue('department') || '';
+        res.department_name = wd.getDisplayValue('department') || '';
+        res.ward_care_level = wd.getDisplayValue('care_level') || '';
+        res.placement_status = wd.getValue('placement_status') || 'open';
+        return res;
+    },
+
+    /**
+     * Reconciles expired held allocations on the server clock and returns
+     * active allocation & open fault maps keyed by bed sys_id.
+     */
+    reconcileAndGetLiveState: function() {
+        var nowDT = new GlideDateTime();
+        var nowNum = nowDT.getNumericValue();
+        var nowStr = nowDT.getDisplayValue();
+
+        var allocByBed = {}; // bedId -> array of active alloc records
+        var aGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+        aGr.addQuery('status', 'IN', 'held,occupied');
+        aGr.orderBy('sys_created_on');
+        aGr.setLimit(500);
+        aGr.query();
+        while (aGr.next()) {
+            var st = aGr.getValue('status');
+            var bId = aGr.getValue('bed');
+            if (!bId) continue;
+
+            if (st === 'held') {
+                var expVal = aGr.getValue('expires_at') || '';
+                if (expVal) {
+                    var expNum = new GlideDateTime(expVal).getNumericValue();
+                    if (nowNum > expNum) {
+                        this._expireHeldAllocation(aGr, nowStr);
+                        continue;
+                    }
+                }
+            }
+
+            if (!allocByBed[bId]) allocByBed[bId] = [];
+            allocByBed[bId].push({
+                alloc_id: aGr.getUniqueValue(),
+                status: st,
+                admission_id: aGr.getValue('admission') || '',
+                held_at: aGr.getDisplayValue('held_at') || '',
+                expires_at: aGr.getDisplayValue('expires_at') || '',
+                arrived_at: aGr.getDisplayValue('arrived_at') || ''
+            });
+        }
+
+        // Open maintenance faults by bed
+        var faultByBed = {};
+        var fGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        fGr.addQuery('work_type', 'maintenance_repair');
+        fGr.addQuery('state', 'IN', '1,2');
+        fGr.setLimit(300);
+        fGr.query();
+        while (fGr.next()) {
+            var fbId = fGr.getValue('bed');
+            if (fbId) faultByBed[fbId] = fGr.getValue('number') || 'Open fault';
+        }
+
+        return { allocByBed: allocByBed, faultByBed: faultByBed, nowDisplay: nowStr };
+    },
+
+    _expireHeldAllocation: function(aGr, nowStr) {
+        var allocId = aGr.getUniqueValue();
+        var bedId = aGr.getValue('bed');
+        var admId = aGr.getValue('admission');
+
+        aGr.setValue('status', 'expired');
+        aGr.setValue('released_at', nowStr);
+        aGr.setValue('release_reason', 'Reservation expired (server clock reconciliation)');
+        aGr.update();
+
+        // Reconcile bed.occupancy if no other active allocation exists
+        if (bedId) {
+            var other = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+            other.addQuery('bed', bedId);
+            other.addQuery('status', 'IN', 'held,occupied');
+            other.setLimit(1);
+            other.query();
+            if (!other.next()) {
+                var bed = new GlideRecord('x_2307780_sentin_0_bed');
+                if (bed.get(bedId) && bed.getValue('occupancy') === 'held') {
+                    bed.setValue('occupancy', 'vacant');
+                    bed.update();
+                }
+            }
+        }
+
+        // Return admission to waiting list if still in held state
+        if (admId) {
+            var adm = new GlideRecord('x_2307780_sentin_0_adm');
+            if (adm.get(admId) && adm.getValue('admission_state') === 'held') {
+                adm.setValue('admission_state', 'waiting');
+                adm.update();
+            }
+        }
+
+        // Write hold_expired op_event once (deduplicated by correlation_key)
+        var corr = 'hold_expired:' + allocId;
+        var evDup = new GlideRecord('x_2307780_sentin_0_op_event');
+        evDup.addQuery('correlation_key', corr);
+        evDup.setLimit(1);
+        evDup.query();
+        if (!evDup.next()) {
+            var ev = new GlideRecord('x_2307780_sentin_0_op_event');
+            ev.initialize();
+            ev.setValue('event_type', 'hold_expired');
+            if (admId) ev.setValue('admission', admId);
+            if (bedId) ev.setValue('bed', bedId);
+            ev.setValue('allocation', allocId);
+            ev.setValue('correlation_key', corr);
+            ev.setValue('previous_state', 'held');
+            ev.setValue('new_state', 'expired');
+            ev.setValue('summary', 'Reservation expired automatically; admission returned to waiting list');
+            ev.insert();
+        }
+    },
+
+    computeBedState: function(bGr, liveState, wardPlacementStatus) {
+        var bId = bGr.getUniqueValue();
+        var allocs = (liveState && liveState.allocByBed && liveState.allocByBed[bId]) ? liveState.allocByBed[bId] : [];
+        var openFault = (liveState && liveState.faultByBed && liveState.faultByBed[bId]) ? liveState.faultByBed[bId] : '';
+        var inSvc = bGr.getValue('in_service') == '1';
+        var occ = bGr.getValue('occupancy');
+        var rdy = bGr.getValue('readiness');
+
+        if (allocs.length > 1) {
+            return {
+                state_key: 'needs_review',
+                state_label: 'Needs review',
+                bucket: 'Unavailable',
+                needs_review: true,
+                has_fault: !!openFault,
+                placement_closed: false,
+                active_alloc: allocs[0]
+            };
+        }
+
+        if (allocs.length === 1) {
+            var al = allocs[0];
+            if (al.status === 'occupied') {
+                return {
+                    state_key: 'occupied',
+                    state_label: 'Occupied',
+                    bucket: 'Unavailable',
+                    needs_review: false,
+                    has_fault: !!openFault,
+                    fault_number: openFault,
+                    placement_closed: false,
+                    active_alloc: al
+                };
+            }
+            if (al.status === 'held') {
+                return {
+                    state_key: 'reserved',
+                    state_label: 'Reserved',
+                    bucket: 'Unavailable',
+                    needs_review: false,
+                    has_fault: !!openFault,
+                    placement_closed: false,
+                    active_alloc: al
+                };
+            }
+        }
+
+        // No live allocation: reconcile stale bed.occupancy if needed
+        if (occ === 'held' || occ === 'occupied') {
+            bGr.setValue('occupancy', 'vacant');
+            bGr.update();
+        }
+
+        if (!inSvc || rdy === 'blocked' || openFault) {
+            return {
+                state_key: 'out_of_use',
+                state_label: 'Out of use',
+                bucket: 'Unavailable',
+                needs_review: false,
+                has_fault: !!openFault,
+                fault_number: openFault,
+                placement_closed: false,
+                active_alloc: null
+            };
+        }
+
+        if (rdy === 'awaiting_cleaning') {
+            return { state_key: 'awaiting_cleaning', state_label: 'Waiting for cleaning', bucket: 'Under preparation', needs_review: false, has_fault: false, placement_closed: false, active_alloc: null };
+        }
+        if (rdy === 'cleaning_in_progress') {
+            return { state_key: 'cleaning_in_progress', state_label: 'Cleaning in progress', bucket: 'Under preparation', needs_review: false, has_fault: false, placement_closed: false, active_alloc: null };
+        }
+        if (rdy === 'awaiting_nurse_check') {
+            return { state_key: 'awaiting_nurse_check', state_label: 'Awaiting nurse check', bucket: 'Under preparation', needs_review: false, has_fault: false, placement_closed: false, active_alloc: null };
+        }
+        if (rdy === 'ready') {
+            var closed = (wardPlacementStatus === 'closed');
+            return {
+                state_key: 'available',
+                state_label: closed ? 'Ready (ward closed)' : 'Available',
+                bucket: closed ? 'Unavailable' : 'Ready now',
+                needs_review: false,
+                has_fault: false,
+                placement_closed: closed,
+                active_alloc: null
+            };
+        }
+        return { state_key: 'needs_check', state_label: 'Needs a check', bucket: 'Unavailable', needs_review: false, has_fault: false, placement_closed: false, active_alloc: null };
+    },
+
+    type: 'BedStateResolver'
+};
+]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 08:00:00</sys_created_on>
+        <sys_id>c10000451b30db50b87da8a5624bcb45</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>BedStateResolver</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_c10000451b30db50b87da8a5624bcb45</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 08:00:00</sys_updated_on>
+    </sys_script_include>
+</record_update>
