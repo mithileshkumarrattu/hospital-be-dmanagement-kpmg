@@ -27,3 +27,10 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 ## [2026-11-30 11:38] Jelly XML Fix Deployed
 - Fixed unescaped `&` in CSS comments in `sys_ui_page_a10000201b30db50b87da8a5624bcb20.xml`.
 - Deployed (`f11c04fe1bbc9790b87da8a5624bcbca`). Awaiting manual browser verification from user.
+
+## [2026-11-30 12:18] Hospital Nursing Deployed
+- `sys_ui_page`: `hsp_nurse` (`sys_id=c10000501b30db50b87da8a5624bcb50`, endpoint `x_2307780_sentin_0_hsp_nurse.do`)
+- `sp_portal`: `/hsp_nurse` (`c10000511b30db50b87da8a5624bcb51`) → redirects full-tab to `x_2307780_sentin_0_hsp_nurse.do`
+- `NurseAjax`: `c10000401b30db50b87da8a5624bcb40`
+- Tables: `x_2307780_sentin_0_nurse_shift`, `x_2307780_sentin_0_nurse_assign`
+- Status: Deployed (`b31550361b30d790b87da8a5624bcb32`), awaiting manual verification.

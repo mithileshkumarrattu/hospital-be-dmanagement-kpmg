@@ -340,18 +340,20 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         };
 
         if (effective.state_key === 'occupied') {
-            var admGr = new GlideRecord('x_2307780_sentin_0_adm');
-            admGr.addQuery('current_bed', bedId);
-            admGr.addQuery('admission_state', 'IN', 'admitted,transfer_pending');
-            admGr.orderByDesc('sys_updated_on');
-            admGr.setLimit(1);
-            admGr.query();
-            if (admGr.next()) {
-                info.occupied_patient = admGr.getDisplayValue('patient') || null;
-                info.expected_discharge_date = admGr.getDisplayValue('expected_discharge_date') || 'Discharge date not recorded';
-            } else {
-                info.expected_discharge_date = 'Discharge date not recorded';
+            var occAlloc = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+            occAlloc.addQuery('bed', bedId);
+            occAlloc.addQuery('status', 'occupied');
+            occAlloc.orderByDesc('sys_updated_on');
+            occAlloc.setLimit(1);
+            occAlloc.query();
+            if (occAlloc.next()) {
+                var admRef = occAlloc.admission.getRefRecord();
+                if (admRef.isValidRecord()) {
+                    info.occupied_patient = admRef.getDisplayValue('patient') || null;
+                    info.expected_discharge_date = admRef.getDisplayValue('expected_discharge_day') || 'Discharge date not recorded';
+                }
             }
+            if (!info.expected_discharge_date) info.expected_discharge_date = 'Discharge date not recorded';
         }
         return this._json({ success: true, bed: info });
     },

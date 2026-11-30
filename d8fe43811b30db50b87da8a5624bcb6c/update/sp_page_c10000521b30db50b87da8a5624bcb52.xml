@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_page">
+    <sp_page action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <draft>false</draft>
+        <id>hsp_nurse_home</id>
+        <internal>false</internal>
+        <public>false</public>
+        <roles>x_2307780_sentin_0.nurse,x_2307780_sentin_0.ward_manager,x_2307780_sentin_0.hospital_admin,admin</roles>
+        <sys_class_name>sp_page</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 06:45:00</sys_created_on>
+        <sys_id>c10000521b30db50b87da8a5624bcb52</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>hsp_nurse_home</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sp_page_c10000521b30db50b87da8a5624bcb52</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 06:45:00</sys_updated_on>
+        <title>Hospital Nursing</title>
+    </sp_page>
+</record_update>

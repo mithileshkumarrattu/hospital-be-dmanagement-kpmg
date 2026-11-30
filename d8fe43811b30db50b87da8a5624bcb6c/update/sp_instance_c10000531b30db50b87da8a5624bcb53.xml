@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_instance">
+    <sp_instance action="INSERT_OR_UPDATE">
+        <active>true</active>
+        <color>default</color>
+        <order>1</order>
+        <size>md</size>
+        <sp_column display_value="1">c10000561b30db50b87da8a5624bcb56</sp_column>
+        <sp_widget display_value="Hospital Nursing Host">c10000571b30db50b87da8a5624bcb57</sp_widget>
+        <sys_class_name>sp_instance</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 06:45:00</sys_created_on>
+        <sys_id>c10000531b30db50b87da8a5624bcb53</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>Hospital Nursing Widget Instance</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sp_instance_c10000531b30db50b87da8a5624bcb53</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 06:45:00</sys_updated_on>
+    </sp_instance>
+</record_update>

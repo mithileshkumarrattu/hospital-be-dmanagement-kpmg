@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function(, ) {
+    var c = this;
+    if ( && [0]) [0].title = 'Hospital Nursing';
+    c.targetUrl = '/x_2307780_sentin_0_hsp_nurse.do';
+    if (c.data.hasAccess && .location.search.indexOf('stay=1') === -1) {
+        .location.replace(c.targetUrl);
+    }
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.hn-launch { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 24px; padding: 28px; max-width: 600px; margin: 32px auto; font-family: 'Inter', -apple-system, sans-serif; color: #032D42; }
+.hn-btn { display: inline-block; background: #032D42; color: #FFFFFF; padding: 12px 22px; border-radius: 9999px; font-weight: 600; text-decoration: none; margin-top: 12px; }</css>
+        <data_table>sp_instance</data_table>
+        <description>Entry redirector for /hsp_nurse to /x_2307780_sentin_0_hsp_nurse.do.</description>
+        <id>hsp_nurse_host</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {}]]></link>
+        <name>Hospital Nursing Host</name>
+        <public>false</public>
+        <script><![CDATA[(function() {
+    data.hasAccess = gs.isLoggedIn() && (
+        gs.hasRole('x_2307780_sentin_0.nurse') ||
+        gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+        gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+        gs.hasRole('admin')
+    );
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-11-30 06:45:00</sys_created_on>
+        <sys_id>c10000571b30db50b87da8a5624bcb57</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>Hospital Nursing Host</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sp_widget_c10000571b30db50b87da8a5624bcb57</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-11-30 06:45:00</sys_updated_on>
+        <template><![CDATA[<div class="hn-launch">
+  <div ng-if="c.data.hasAccess">
+    <h2 style="margin:0 0 8px;font-weight:700;">Opening Hospital Nursing...</h2>
+    <p style="color:#42474C;">Navigating to the standalone Hospital Nursing workspace.</p>
+    <a class="hn-btn" ng-href="{{c.targetUrl}}">Open Hospital Nursing</a>
+  </div>
+  <div ng-if="!c.data.hasAccess">
+    <h2 style="margin:0 0 8px;color:#991B1B;">Access Denied</h2>
+    <p style="color:#42474C;">Your account does not have Nursing authority.</p>
+  </div>
+</div>]]></template>
+    </sp_widget>
+</record_update>

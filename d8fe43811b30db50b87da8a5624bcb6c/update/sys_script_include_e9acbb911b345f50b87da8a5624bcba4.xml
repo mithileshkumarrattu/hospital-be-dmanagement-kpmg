@@ -500,7 +500,30 @@ BedOpsCommandHandler.prototype = {
     confirmReady: function(bedId) {
         var bed = new GlideRecord("x_2307780_sentin_0_bed");
         if (!bed.get(bedId)) return { success: false, message: "Bed not found" };
-        if (bed.getValue("readiness") !== "awaiting_nurse_check") return { success: false, message: "Invalid state" };
+        if (bed.getValue("in_service") != "1") return { success: false, conflict: true, message: "Bed is out of service." };
+        if (bed.getValue("occupancy") !== "vacant") return { success: false, conflict: true, message: "Bed is currently " + bed.getDisplayValue("occupancy") + "." };
+        if (bed.getValue("readiness") === "ready") return { success: false, conflict: true, message: "Bed is already marked ready." };
+        if (bed.getValue("readiness") !== "awaiting_nurse_check") return { success: false, conflict: true, message: "Bed is not awaiting nurse check (currently " + bed.getDisplayValue("readiness") + ")." };
+
+        var openFault = new GlideRecord("x_2307780_sentin_0_bed_work");
+        openFault.addQuery("bed", bedId);
+        openFault.addQuery("work_type", "maintenance_repair");
+        openFault.addQuery("state", "IN", "1,2");
+        openFault.setLimit(1);
+        openFault.query();
+        if (openFault.next()) {
+            return { success: false, conflict: true, message: "Cannot mark ready while maintenance repair " + openFault.getValue("number") + " is open." };
+        }
+
+        var activeAlloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
+        activeAlloc.addQuery("bed", bedId);
+        activeAlloc.addQuery("status", "IN", "held,occupied");
+        activeAlloc.setLimit(1);
+        activeAlloc.query();
+        if (activeAlloc.next()) {
+            return { success: false, conflict: true, message: "Bed has an active allocation." };
+        }
+
         bed.setValue("readiness", "ready");
         bed.setValue("block_reason", "");
         bed.update();
@@ -513,7 +536,7 @@ BedOpsCommandHandler.prototype = {
             summary: "Bed " + bed.getValue("bed_code") + " verified ready for allocation"
         });
         this._tryMatchWaitingAdmission(bed);
-        return { success: true, message: "Bed " + bed.getValue("bed_code") + " ready" };
+        return { success: true, message: "Bed " + bed.getValue("bed_code") + " marked ready" };
     },
 
     reportFault: function(bedId, reason) {
@@ -542,45 +565,63 @@ BedOpsCommandHandler.prototype = {
         return { success: true, message: "Fault reported for " + bed.getValue("bed_code") };
     },
 
-    returnForRecleaning: function(bedId) {
+    returnForRecleaning: function(bedId, reason) {
         var bed = new GlideRecord("x_2307780_sentin_0_bed");
         if (!bed.get(bedId)) return { success: false, message: "Bed not found" };
-        if (bed.getValue("readiness") !== "awaiting_nurse_check") return { success: false, message: "Invalid state" };
+        if (bed.getValue("readiness") !== "awaiting_nurse_check") return { success: false, conflict: true, message: "Bed is not awaiting nurse check." };
+        var cleanReason = (reason || "").trim();
         bed.setValue("readiness", "awaiting_cleaning");
         bed.update();
         this._closeWorkTasks(bedId, "readiness_inspection", { result: "failed_inspection" });
-        this._createWorkTask(bedId, "re_cleaning", bed);
+        this._createWorkTask(bedId, "re_cleaning", bed, cleanReason ? { issue_description: cleanReason } : null);
         this._logEvent({
             event_type: "inspection_failed",
             bed: bedId,
             previous_state: "awaiting_nurse_check",
             new_state: "awaiting_cleaning",
-            summary: "Failed nurse inspection; returned for re-cleaning"
+            summary: "Failed nurse inspection; returned for re-cleaning" + (cleanReason ? ": " + cleanReason : "")
         });
-        return { success: true, message: "Returned for recleaning" };
+        return { success: true, message: "Bed " + bed.getValue("bed_code") + " returned for cleaning" };
     },
 
     dischargeAndTurnover: function(admissionId) {
         var adm = new GlideRecord("x_2307780_sentin_0_adm");
         if (!adm.get(admissionId)) return { success: false, message: "Admission not found" };
-        var validStates = "discharge_authorized,in_stay";
-        if (validStates.indexOf(adm.getValue("admission_state")) < 0) return { success: false, message: "Invalid admission state" };
+        var curAdmState = adm.getValue("admission_state");
+        if (curAdmState === "departed" || curAdmState === "discharged") {
+            return { success: false, conflict: true, message: "Physical departure has already been recorded for this stay." };
+        }
+        var validStates = "discharge_authorized,in_stay,admitted";
+        if (validStates.indexOf(curAdmState) < 0) return { success: false, conflict: true, message: "Stay is not active in ward (currently " + adm.getDisplayValue("admission_state") + ")." };
         var alloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
         alloc.addQuery("admission", admissionId);
         alloc.addQuery("status", "occupied");
         alloc.query();
-        if (!alloc.next()) return { success: false, message: "No active allocation" };
+        if (!alloc.next()) return { success: false, conflict: true, message: "No active occupied bed allocation found for this stay." };
         var nowStr = new GlideDateTime().getDisplayValue();
         var bedId = alloc.getValue("bed");
         alloc.setValue("status", "ended");
         alloc.setValue("departure_type", "discharge");
         alloc.setValue("departed_at", nowStr);
         alloc.setValue("departure_confirmed_by", gs.getUserID());
-        alloc.update();
+        if (!alloc.update()) return { success: false, conflict: true, message: "Unable to end occupied allocation." };
 
         adm.setValue("admission_state", "departed");
         adm.setValue("departed_at", nowStr);
         adm.update();
+
+        // Apply family-grant end-of-stay policy: revoke active access grants for this admission
+        var ag = new GlideRecord("x_2307780_sentin_0_acc_grant");
+        ag.addQuery("admission", admissionId);
+        ag.addQuery("access_status", "active");
+        ag.query();
+        while (ag.next()) {
+            ag.setValue("access_status", "revoked");
+            ag.setValue("revoked_at", nowStr);
+            ag.setValue("revoked_by", gs.getUserID());
+            ag.setValue("revocation_reason", "End of stay (patient physically departed)");
+            ag.update();
+        }
 
         var bed = new GlideRecord("x_2307780_sentin_0_bed");
         if (bed.get(bedId)) {
@@ -604,26 +645,38 @@ BedOpsCommandHandler.prototype = {
             new_state: "departed",
             summary: "Patient departed; bed awaiting cleaning"
         });
-        return { success: true, message: "Discharge complete, bed awaiting cleaning" };
+        return { success: true, message: "Physical departure recorded; bed awaiting cleaning" };
     },
 
     confirmArrival: function(allocationId) {
         var alloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
-        if (!alloc.get(allocationId)) return { success: false, message: "Allocation not found" };
-        if (alloc.getValue("status") !== "held") return { success: false, message: "Must be held" };
+        if (!alloc.get(allocationId)) return { success: false, message: "Reservation not found" };
+        var curSt = alloc.getValue("status");
+        if (curSt === "occupied") return { success: false, conflict: true, already_confirmed: true, message: "Arrival was already confirmed for this reservation." };
+        if (curSt !== "held") return { success: false, conflict: true, message: "Reservation is no longer held (currently " + alloc.getDisplayValue("status") + ")." };
         if (alloc.getValue("expires_at")) {
             var expDT = new GlideDateTime(alloc.getValue("expires_at"));
             if (new GlideDateTime().getNumericValue() > expDT.getNumericValue()) {
-                return { success: false, conflict: true, message: "Hold has expired." };
+                return { success: false, conflict: true, message: "Reservation has expired." };
             }
         }
+        var bed = new GlideRecord("x_2307780_sentin_0_bed");
+        if (!bed.get(alloc.getValue("bed"))) return { success: false, conflict: true, message: "Destination bed not found." };
+        if (bed.getValue("in_service") != "1") return { success: false, conflict: true, message: "Destination bed is out of service." };
+        var rm = bed.room.getRefRecord();
+        var wd = rm.isValidRecord() ? rm.ward.getRefRecord() : null;
+        if (wd && wd.isValidRecord() && wd.getValue("placement_status") === "closed") {
+            return { success: false, conflict: true, message: "Destination ward is currently closed." };
+        }
+
         var nowStr = new GlideDateTime().getDisplayValue();
         alloc.setValue("status", "occupied");
         alloc.setValue("arrived_at", nowStr);
         alloc.setValue("arrival_confirmed_by", gs.getUserID());
-        alloc.update();
-        var bed = new GlideRecord("x_2307780_sentin_0_bed");
-        if (bed.get(alloc.getValue("bed"))) { bed.setValue("occupancy", "occupied"); bed.update(); }
+        if (!alloc.update()) return { success: false, conflict: true, message: "Reservation update blocked (reservation may have expired or changed)." };
+
+        bed.setValue("occupancy", "occupied");
+        bed.update();
         var adm = new GlideRecord("x_2307780_sentin_0_adm");
         if (adm.get(alloc.getValue("admission"))) {
             adm.setValue("admission_state", "in_stay");

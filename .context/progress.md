@@ -42,3 +42,13 @@
 - Fix: replaced `&` with `and` in both CSS comments; verified outer XML, inner Jelly XML (`XmlDocument.LoadXml`), and `client_script` (`node --check`) for both `hsp_reception` and `reception_workspace`.
 - Built and deployed to `dev475475` (`rollback sys_id=f11c04fe1bbc9790b87da8a5624bcbca`).
 - Status: Deployed, browser verification pending (user requested manual testing).
+
+## [2026-11-30 12:18] Hospital Nursing (hsp_nurse) Built & Deployed
+- Added scoped tables `x_2307780_sentin_0_nurse_shift` (`c1000001...`) and `x_2307780_sentin_0_nurse_assign` (`c1000002...`) with dictionary columns and ACLs (`nurse`, `ward_manager`, `hospital_admin`, `bed_admin`).
+- Added concurrency Business Rules: `Prevent Duplicate Open Bed Work` (`c1000030...`) and `Enforce Bed Alloc Valid Transitions` (`c1000031...`).
+- Enhanced `BedOpsCommandHandler`: `confirmReady` (checks `in_service`, no open `maintenance_repair`, no active alloc), `returnForRecleaning(bedId, reason)`, `dischargeAndTurnover` (revokes active `acc_grant` on departure), `confirmArrival` (checks `in_service` & ward `placement_status`).
+- Fixed `ReceptionAjax.getBedDetails` to query `bed_alloc` (`status=occupied`) + `expected_discharge_day`.
+- Created `NurseAjax` (`c1000040...`): shift/ward authority resolution, deterministic auto-assignment, optimistic locking (`expected_mod` / `assign_version`), handover, manager shift/absence controls, and full nursing actions.
+- Created `hsp_nurse.do` (`c1000050...`) + `/hsp_nurse` entry portal (`c1000051...`–`c1000057...`); preserved `/bedops` (`f839d25d...`) untouched.
+- Validated `1013` XML files (0 errors), Jelly XML + JS checks passed, built and deployed (`b31550361b30d790b87da8a5624bcb32`).
+- Live browser verification pending manual testing.
