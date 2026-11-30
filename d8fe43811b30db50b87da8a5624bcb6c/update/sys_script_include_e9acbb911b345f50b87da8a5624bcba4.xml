@@ -56,18 +56,35 @@ BedOpsCommandHandler.prototype = {
             displayName = (gn + " " + fn).trim();
         }
         if (!displayName) {
-            return { success: false, message: "Patient name is required." };
+            return { success: false, field: "display_name", message: "Patient name is required." };
         }
         if (displayName.length > 200) {
-            return { success: false, message: "Patient name must be 200 characters or fewer." };
+            return { success: false, field: "display_name", message: "Patient name must be 200 characters or fewer." };
+        }
+        if (!/^[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F\s'\-\.]*$/.test(displayName)) {
+            return { success: false, field: "display_name", message: "Patient name may contain letters, spaces, hyphens, apostrophes, and periods only." };
         }
         if (data.birth_date) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(data.birth_date)) {
+                return { success: false, field: "birth_date", message: "Enter a valid date of birth (YYYY-MM-DD)." };
+            }
             var dob = new GlideDate();
             dob.setValue(data.birth_date);
+            if (!dob.isValid()) {
+                return { success: false, field: "birth_date", message: "Enter a valid date of birth." };
+            }
             var today = new GlideDate();
             if (dob.getNumericValue() > today.getNumericValue()) {
-                return { success: false, message: "Date of birth cannot be in the future." };
+                return { success: false, field: "birth_date", message: "Date of birth cannot be in the future." };
             }
+        }
+        var mobile = (data.mobile_phone || "").trim();
+        if (mobile && !/^\+?[0-9][0-9\s\-()]{6,18}[0-9]$/.test(mobile)) {
+            return { success: false, field: "mobile_phone", message: "Enter a valid phone number (for example +91 98765 43210)." };
+        }
+        var email = (data.primary_email || "").trim();
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return { success: false, field: "primary_email", message: "Enter a valid email address." };
         }
 
         var gr = new GlideRecord("x_2307780_sentin_0_patient");
@@ -77,8 +94,8 @@ BedOpsCommandHandler.prototype = {
         if (data.family_name) gr.setValue("family_name", data.family_name.trim());
         if (data.birth_date) gr.setValue("birth_date", data.birth_date);
         if (data.gender) gr.setValue("gender", data.gender);
-        if (data.mobile_phone) gr.setValue("mobile_phone", data.mobile_phone.trim());
-        if (data.primary_email) gr.setValue("primary_email", data.primary_email.trim());
+        if (mobile) gr.setValue("mobile_phone", mobile);
+        if (email) gr.setValue("primary_email", email);
         if (data.address) gr.setValue("address", data.address.trim());
         if (data.preferred_contact) gr.setValue("preferred_contact", data.preferred_contact);
         if (data.preferred_language) gr.setValue("preferred_language", data.preferred_language.trim());
@@ -113,12 +130,111 @@ BedOpsCommandHandler.prototype = {
         var patGr = new GlideRecord("x_2307780_sentin_0_patient");
         if (!patGr.get(data.patient)) return { success: false, message: "Selected patient record not found." };
 
+        // Idempotency check for browser/network retries
+        var idemKey = (data.idempotency_key || "").trim();
+        if (idemKey) {
+            var evDup = new GlideRecord("x_2307780_sentin_0_op_event");
+            evDup.addQuery("event_type", "admission_created");
+            evDup.addQuery("summary", "CONTAINS", "[req:" + idemKey + "]");
+            evDup.setLimit(1);
+            evDup.query();
+            if (evDup.next()) {
+                var exAdm = new GlideRecord("x_2307780_sentin_0_adm");
+                if (exAdm.get(evDup.getValue("admission"))) {
+                    var exAlloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
+                    exAlloc.addQuery("admission", exAdm.getUniqueValue());
+                    exAlloc.addQuery("status", "IN", "held,occupied");
+                    exAlloc.setLimit(1);
+                    exAlloc.query();
+                    var exBedCode = null;
+                    var exAllocId = null;
+                    var exExp = null;
+                    if (exAlloc.next()) {
+                        exAllocId = exAlloc.getUniqueValue();
+                        exBedCode = exAlloc.getDisplayValue("bed");
+                        exExp = exAlloc.getDisplayValue("expires_at");
+                    }
+                    return {
+                        success: true,
+                        idempotent_replay: true,
+                        data: {
+                            sys_id: exAdm.getUniqueValue(),
+                            number: exAdm.getValue("number"),
+                            state: exAdm.getValue("admission_state"),
+                            bed_held: exBedCode,
+                            allocation_id: exAllocId,
+                            expires_at: exExp
+                        },
+                        message: "Admission " + exAdm.getValue("number") + " already recorded."
+                    };
+                }
+            }
+        }
+
+        // Validate optional contact block if any field was started
+        if (data.contact) {
+            var cName = (data.contact.contact_name || "").trim();
+            var cPhone = (data.contact.phone || "").trim();
+            var cEmail = (data.contact.email || "").trim();
+            var cGref = (data.contact.guarantor_reference || "").trim();
+            var anyContact = !!(cName || cPhone || cEmail || cGref || data.contact.is_guarantor);
+            if (anyContact) {
+                if (!cName) {
+                    return { success: false, field: "contact_name", message: "Primary contact name is required when recording a relative or guarantor." };
+                }
+                if (cPhone && !/^\+?[0-9][0-9\s\-()]{6,18}[0-9]$/.test(cPhone)) {
+                    return { success: false, field: "contact_phone", message: "Enter a valid contact phone number." };
+                }
+                if (cEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmail)) {
+                    return { success: false, field: "contact_email", message: "Enter a valid contact email address." };
+                }
+            }
+        }
+
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        resolver.reconcileExpiredHolds("");
+
         var dup = new GlideRecord("x_2307780_sentin_0_adm");
         dup.addQuery("patient", data.patient);
         dup.addQuery("admission_state", "IN", "pending,waiting,held,admitted,in_stay,discharge_authorized");
+        dup.orderByDesc("sys_created_on");
+        dup.setLimit(1);
         dup.query();
         if (dup.next()) {
-            return { success: false, message: "Patient already has an active admission: " + dup.getValue("number") };
+            var dupState = dup.getValue("admission_state");
+            var dupNum = dup.getValue("number");
+            if (dupState === "waiting") {
+                return {
+                    success: false,
+                    conflict_type: "already_waiting",
+                    admission_id: dup.getUniqueValue(),
+                    adm_number: dupNum,
+                    state: "waiting",
+                    message: "Patient already has a waiting request (" + dupNum + "). Open that waiting request to offer a bed."
+                };
+            }
+            var locStr = "";
+            var dupAlloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
+            dupAlloc.addQuery("admission", dup.getUniqueValue());
+            dupAlloc.addQuery("status", "IN", "held,occupied");
+            dupAlloc.setLimit(1);
+            dupAlloc.query();
+            if (dupAlloc.next()) {
+                var locInfo = resolver.getBedLocationInfo(dupAlloc.getValue("bed"));
+                if (locInfo.bed_code) {
+                    locStr = (locInfo.ward_name ? locInfo.ward_name + " · " : "") + locInfo.bed_code;
+                }
+            }
+            if (!locStr) locStr = dup.getDisplayValue("preferred_ward") || dup.getDisplayValue("department") || "";
+            return {
+                success: false,
+                conflict_type: "already_active",
+                admission_id: dup.getUniqueValue(),
+                adm_number: dupNum,
+                state: dupState,
+                location: locStr,
+                message: "Patient already has an active stay (" + dupNum + " · " + dup.getDisplayValue("admission_state") + (locStr ? " at " + locStr : "") + ")."
+            };
         }
 
         // If an explicit bed was selected, validate it atomically BEFORE creating the admission
@@ -128,7 +244,7 @@ BedOpsCommandHandler.prototype = {
         if (data.bed_id) {
             var check = this._validateBedForPlacement(data.bed_id, data);
             if (!check.eligible) {
-                return { success: false, conflict: true, message: check.reason };
+                return { success: false, conflict: true, conflict_type: check.conflict_type || "bed_unsuitable", message: check.reason };
             }
             selectedBedGr = check.bedGr;
             selectedRoomGr = check.roomGr;
@@ -206,7 +322,7 @@ BedOpsCommandHandler.prototype = {
             admission: admId,
             bed: selectedBedGr ? selectedBedGr.getUniqueValue() : "",
             new_state: savedAdm.getValue("admission_state"),
-            summary: "Admission " + admNum + " created for " + patGr.getValue("display_name")
+            summary: "Admission " + admNum + " created for " + patGr.getValue("display_name") + (idemKey ? " [req:" + idemKey + "]" : "")
         });
 
         // If bed was selected, place timed hold atomically (BR Enforce Exclusive Active Bed Allocation prevents concurrent holds)
@@ -233,7 +349,7 @@ BedOpsCommandHandler.prototype = {
 
             if (!allocId) {
                 savedAdm.deleteRecord();
-                return { success: false, conflict: true, message: "Bed " + selectedBedGr.getValue("bed_code") + " was just reserved by another staff member. Choose another bed or join the waiting queue." };
+                return { success: false, conflict: true, conflict_type: "bed_taken", message: "This bed was just reserved. Choose another bed or add this patient to the waiting list." };
             }
 
             recheck.bedGr.setValue("occupancy", "held");
@@ -304,12 +420,14 @@ BedOpsCommandHandler.prototype = {
         var check = this._validateBedForPlacement(bedId, {
             department: adm.getValue("department"),
             care_level: adm.getValue("required_care_level"),
+            requested_tier: adm.getValue("requested_tier"),
+            accept_alternative_tier: adm.getValue("accept_alternative_tier") == "1",
             oxygen_required: adm.getValue("oxygen_required") == "1",
             ventilator_required: adm.getValue("ventilator_required") == "1",
             isolation_required: adm.getValue("isolation_required") == "1"
         });
         if (!check.eligible) {
-            return { success: false, conflict: true, message: check.reason };
+            return { success: false, conflict: true, conflict_type: check.conflict_type || "bed_unsuitable", message: check.reason };
         }
 
         var nowStr = new GlideDateTime().getDisplayValue();
@@ -326,8 +444,9 @@ BedOpsCommandHandler.prototype = {
         alloc.setValue("held_at", nowStr);
         alloc.setValue("held_by", gs.getUserID());
         alloc.setValue("expires_at", expDT.getDisplayValue());
+        alloc.setValue("claim_key", bedId + ":active");
         var allocId = alloc.insert();
-        if (!allocId) return { success: false, message: "Failed to create bed allocation." };
+        if (!allocId) return { success: false, conflict: true, conflict_type: "bed_taken", message: "This bed was just reserved. Choose another bed or keep this patient on the waiting list." };
 
         check.bedGr.setValue("occupancy", "held");
         check.bedGr.update();
@@ -716,41 +835,66 @@ BedOpsCommandHandler.prototype = {
     },
 
     _validateBedForPlacement: function(bedId, req) {
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        resolver.reconcileExpiredHolds(bedId);
+
         var bed = new GlideRecord("x_2307780_sentin_0_bed");
-        if (!bed.get(bedId)) return { eligible: false, reason: "Selected bed not found." };
-        if (bed.getValue("in_service") != "1") return { eligible: false, reason: "Bed is out of service." };
-        if (bed.getValue("occupancy") !== "vacant") return { eligible: false, reason: "Bed is no longer vacant (currently " + bed.getDisplayValue("occupancy") + ")." };
-        if (bed.getValue("readiness") !== "ready") return { eligible: false, reason: "Bed is not ready (currently " + bed.getDisplayValue("readiness") + ")." };
+        if (!bed.get(bedId)) return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed not found." };
+        if (bed.getValue("in_service") != "1") return { eligible: false, conflict_type: "bed_unsuitable", reason: "Bed is out of service." };
+
+        var faultGr = new GlideRecord("x_2307780_sentin_0_bed_work");
+        faultGr.addQuery("bed", bedId);
+        faultGr.addQuery("work_type", "maintenance_repair");
+        faultGr.addQuery("state", "IN", "reported,assigned,in_progress,parts_pending");
+        faultGr.setLimit(1);
+        faultGr.query();
+        if (faultGr.next()) {
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Bed has an open maintenance fault and cannot be placed." };
+        }
 
         var activeAlloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
         activeAlloc.addQuery("bed", bedId);
         activeAlloc.addQuery("status", "IN", "held,occupied");
         activeAlloc.setLimit(1);
         activeAlloc.query();
-        if (activeAlloc.next()) return { eligible: false, reason: "Bed already has an active hold or occupancy." };
+        if (activeAlloc.next()) {
+            return { eligible: false, conflict_type: "bed_taken", reason: "This bed was just reserved. Choose another bed or add this patient to the waiting list." };
+        }
+
+        if (bed.getValue("occupancy") !== "vacant") return { eligible: false, conflict_type: "bed_taken", reason: "This bed was just reserved (currently " + bed.getDisplayValue("occupancy") + "). Choose another bed or add this patient to the waiting list." };
+        if (bed.getValue("readiness") !== "ready") return { eligible: false, conflict_type: "bed_unsuitable", reason: "Bed is not ready (currently " + bed.getDisplayValue("readiness") + ")." };
 
         var room = new GlideRecord("x_2307780_sentin_0_room");
         if (!room.get(bed.getValue("room")) || room.getValue("active") != "1") {
-            return { eligible: false, reason: "Parent room is inactive." };
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Parent room is inactive." };
         }
         var ward = new GlideRecord("x_2307780_sentin_0_ward");
         if (!ward.get(room.getValue("ward")) || ward.getValue("active") != "1") {
-            return { eligible: false, reason: "Parent ward is inactive." };
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Parent ward is inactive." };
         }
         if (ward.getValue("placement_status") !== "open") {
-            return { eligible: false, reason: "Ward is currently " + ward.getDisplayValue("placement_status") + "." };
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Ward is currently " + ward.getDisplayValue("placement_status") + "." };
         }
         if (req.department && ward.getValue("department") !== req.department) {
-            return { eligible: false, reason: "Selected bed does not belong to the chosen department." };
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed does not belong to the chosen department." };
+        }
+        if (req.care_level) {
+            var bCare = bed.getValue("care_level") || ward.getValue("care_level") || "general";
+            if (bCare !== req.care_level) {
+                return { eligible: false, conflict_type: "bed_unsuitable", reason: "Bed care level (" + bCare + ") does not match requested care level (" + req.care_level + ")." };
+            }
+        }
+        if (req.requested_tier && room.getValue("tier") !== req.requested_tier && !req.accept_alternative_tier) {
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Room tier (" + room.getDisplayValue("tier") + ") differs from requested tier (" + req.requested_tier + ") without alternative-tier consent." };
         }
         if (req.oxygen_required && bed.getValue("oxygen_available") != "1" && room.getValue("oxygen_available") != "1") {
-            return { eligible: false, reason: "Selected bed/room does not support required oxygen." };
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed/room does not support required oxygen." };
         }
         if (req.ventilator_required && bed.getValue("ventilator_capable") != "1" && room.getValue("ventilator_capable") != "1") {
-            return { eligible: false, reason: "Selected bed/room does not support required ventilator." };
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed/room does not support required ventilator." };
         }
         if (req.isolation_required && bed.getValue("isolation_capable") != "1" && room.getValue("isolation_capable") != "1") {
-            return { eligible: false, reason: "Selected bed/room does not support required isolation." };
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed/room does not support required isolation." };
         }
         if (room.getValue("exclusive_use") == "1") {
             var roomAlloc = new GlideRecord("x_2307780_sentin_0_bed_alloc");

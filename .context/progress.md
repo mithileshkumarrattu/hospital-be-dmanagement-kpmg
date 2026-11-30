@@ -64,3 +64,20 @@
 - Updated `hsp_reception.do` (`a1000020...`) to fluid full-viewport shell + `needs_review` bed tile color.
 - Validated all outer XMLs, inner Jelly XMLs, and JS (`node --check`) with 0 errors; built and deployed to `dev475475` (`rollback sys_id=0e2dec3a1bf0d790b87da8a5624bcb43`).
 - Live browser verification pending manual testing by user.
+
+
+## [2026-11-30 15:23] Reception Validation, Nurse Assignment Repair & BaselineManager Deployed
+- **Nurse Assignment & Ordering (`NurseAjax`, `hsp_nurse_manager.do`)**:
+  - Added `assignNurseToStay`: resolves current ward via `BedStateResolver`, verifies open stay + manager ward authority + nurse active shift (`shift_start <= now < shift_end`, `coverage_status IN ('on_duty','covering')`), creates first `active` row when none exists (fixing `"Assignment not found."` on `ADM0100001`/`GM-01`), activates `needs_assignment`, enforces optimistic version lock, and preserves history on `handoverCase`.
+  - Updated `_requireCaseAuthority` to reject updates if the nurse's active shift in that ward has ended.
+  - Filtered `hsp_nurse_manager.do` `Assign nurse` dropdown to `eligible_ward_nurses` only, disables button when none are on duty (`"No nurse is on duty in this ward. Add a shift first."`), and replaced `alert()` with inline row/form messages.
+  - Sorted `waiting_for_ward` by priority rank (`emergency` -> `urgent` -> `routine` -> `elective`) then `queue_entered_at`.
+- **Reception Validation & Write Guards (`BedOpsCommandHandler`, `ReceptionAjax`, `hsp_reception.do`)**:
+  - `createPatient`: server + client validation for trimmed name, allowed characters, valid/non-future DOB, phone, and email; focuses first invalid field; displays `Not recorded` for missing optional fields.
+  - `createAdmission`: added idempotency key (`[req:<key>]` in `op_event`), structured `already_waiting` (`Open waiting request`) vs `already_active` (with location) responses, optional contact validation, and `BedStateResolver` + `care_level` + `requested_tier` checks in `_validateBedForPlacement`.
+  - `offerBedToWaitingAdmission`: passes full placement requirements and sets `claim_key = bedId + ':active'`.
+  - `ReceptionAjax.searchPatients` includes `in_stay` and `discharge_authorized`; `loadCompatibleBeds` uses `BedStateResolver` and `.getRefRecord()`.
+  - `hsp_reception.do` Step 1-3 inline validation, focus on first invalid field, clears invalid bed on requirement change, and shows unmet requirements on unsuitable beds.
+- **Baseline (`BaselineManager`, `c3000010...`)**:
+  - Added `dryRunCleanup()`, `executeReset(includeTransferFixture)`, and `seedBaseline(includeTransferFixture)` for repeatable 1-bed baseline (`Demo General Medicine` -> `Demo Ward A` -> `Room A1` -> `A-01`) + optional `Demo Ward B` -> `Room B1` -> `Bed B-01` transfer fixture.
+- Built and deployed to `dev475475` (`rollback sys_id=859ff0721bb4d790b87da8a5624bcb03`). Live browser verification & baseline reset pending user browser sign-in and cleanup confirmation.

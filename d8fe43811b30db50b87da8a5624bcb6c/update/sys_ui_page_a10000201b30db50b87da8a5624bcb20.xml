@@ -340,6 +340,7 @@
         var bd = rm.beds[b];
         var cls = 'sr-bed-tile';
         var compat = selectable && isBedCompatible(bd, rm, findWardById(wardId));
+        var unsuitReason = (selectable && !compat) ? getBedIncompatibilityReason(bd, rm, findWardById(wardId)) : '';
         var isSel = selectable && state.wizSelectedBed && state.wizSelectedBed.sys_id === bd.sys_id;
         if (compat) cls += ' selectable';
         if (isSel) cls += ' selected';
@@ -352,6 +353,7 @@
           '<div class="sr-meta">' + esc(bd.care_level) + ' · ' + esc(bd.bucket) + '</div>' +
           (bd.bucket === 'Under preparation' ? '<div class="sr-meta" style="color:#92400E;">Est: ' + esc(bd.expected_ready_time) + '</div>' : '') +
           (bd.block_reason ? '<div class="sr-meta" style="color:#991B1B;">' + esc(bd.block_reason) + '</div>' : '') +
+          (unsuitReason ? '<div class="sr-meta" style="color:#92400E;">Unsuitable: ' + esc(unsuitReason) + '</div>' : '') +
           endTag;
       }
       html += '</div></div>';
@@ -375,13 +377,20 @@
     return { placement_status: 'open', name: '' };
   }
 
+  function getBedIncompatibilityReason(bed, room, ward) {
+    if (!bed.in_service || bed.occupancy !== 'vacant' || bed.readiness !== 'ready') return bed.state_label || 'Not available';
+    if (ward.placement_status !== 'open') return 'Ward is ' + (ward.placement_status || 'closed');
+    var bCare = bed.care_level || ward.care_level || 'general';
+    if (state.visit.care_level && bCare !== state.visit.care_level) return 'Care level ' + bCare + ' (needs ' + state.visit.care_level + ')';
+    if (state.visit.requested_tier && room.tier !== state.visit.requested_tier && !state.visit.accept_alternative_tier) return 'Room tier ' + (room.tier_display || room.tier) + ' (needs ' + state.visit.requested_tier + ')';
+    if (state.visit.oxygen_required && !bed.oxygen_available && !room.oxygen_available) return 'Oxygen not available';
+    if (state.visit.ventilator_required && !bed.ventilator_capable && !room.ventilator_capable) return 'Ventilator not supported';
+    if (state.visit.isolation_required && !bed.isolation_capable && !room.isolation_capable) return 'Isolation not supported';
+    return '';
+  }
+
   function isBedCompatible(bed, room, ward) {
-    if (!bed.in_service || bed.occupancy !== 'vacant' || bed.readiness !== 'ready') return false;
-    if (ward.placement_status !== 'open') return false;
-    if (state.visit.oxygen_required && !bed.oxygen_available && !room.oxygen_available) return false;
-    if (state.visit.ventilator_required && !bed.ventilator_capable && !room.ventilator_capable) return false;
-    if (state.visit.isolation_required && !bed.isolation_capable && !room.isolation_capable) return false;
-    return true;
+    return getBedIncompatibilityReason(bed, room, ward) === '';
   }
 
   // ── QUEUE VIEW ─────────────────────────────────────────────────────────────
@@ -489,12 +498,25 @@
     var html = '<div class="sr-stack">';
     if (state.selectedPatient) {
       var p = state.selectedPatient;
+      var ast = p.active_stay;
+      var astHtml = '';
+      if (ast) {
+        if (ast.state === 'waiting') {
+          astHtml = '<div style="margin-top:8px;padding:10px;border-radius:12px;background:#FEF3C7;border:1px solid #FCD34D;color:#92400E;">' +
+            '<strong>Patient already waiting:</strong> ' + esc(ast.adm_number) + (ast.location ? ' (' + esc(ast.location) + ')' : '') +
+            ' <button type="button" class="hr-btn-secondary" style="margin-left:8px;" onclick="window.srOpenWaitingRequest(\'' + esc(ast.admission_id || '') + '\')">Open waiting request</button></div>';
+        } else {
+          astHtml = '<div style="margin-top:8px;padding:10px;border-radius:12px;background:#FEE2E2;border:1px solid #FCA5A5;color:#991B1B;">' +
+            '<strong>Patient already ' + esc(ast.state_label) + ':</strong> ' + esc(ast.adm_number) + (ast.location ? ' at ' + esc(ast.location) : '') +
+            '. Use the Reception home or Ward map to manage this stay.</div>';
+        }
+      }
       html += '<div class="sr-card" style="background:#EAFBE7;border-color:#62D84E;">' +
         '<div class="sr-sec-head" style="margin-bottom:0;"><div>' +
           '<div style="font-size:11px;font-weight:700;color:#166534;">PATIENT IDENTITY SELECTED &amp; LOCKED</div>' +
           '<div class="sr-pat-name">' + esc(p.display_name) + ' <span class="sr-mono-id">(' + esc(p.patient_number) + ')</span></div>' +
-          '<div class="sr-meta">DOB: ' + esc(p.birth_date || 'Unknown') + ' · Mobile: ' + esc(p.mobile_phone || 'None') + ' · Email: ' + esc(p.primary_email || 'None') + '</div>' +
-          (p.active_stay ? '<div style="margin-top:6px;"><span class="sr-badge sr-b-held">Active stay: ' + esc(p.active_stay.adm_number) + ' · ' + esc(p.active_stay.state_label) + (p.active_stay.location ? ' (' + esc(p.active_stay.location) + ')' : '') + '</span></div>' : '') +
+          '<div class="sr-meta">DOB: ' + esc(p.birth_date || 'Not recorded') + ' · Mobile: ' + esc(p.mobile_phone || 'Not recorded') + ' · Email: ' + esc(p.primary_email || 'Not recorded') + '</div>' +
+          astHtml +
         '</div><button type="button" class="sr-btn-outline" onclick="window.srClearPatient()">Change patient</button></div></div>';
     } else {
       html += '<div class="sr-actions-row">' +
@@ -531,8 +553,9 @@
       }
     }
 
+    var canContinueStep1 = !!(state.selectedPatient && !state.selectedPatient.active_stay);
     html += '<div class="sr-step-foot"><span class="sr-meta">Step 1 of 3 · Patient Identity</span>' +
-      '<button type="button" class="sr-btn-whale" ' + (state.selectedPatient ? '' : 'disabled') + ' onclick="window.srGoStep(2)">Continue to Relative &amp; Guarantor →</button></div></div>';
+      '<button type="button" class="sr-btn-whale" ' + (canContinueStep1 ? '' : 'disabled') + ' onclick="window.srGoStep(2)">Continue to Relative &amp; Guarantor →</button></div></div>';
     return html;
   }
 
@@ -554,7 +577,7 @@
 
   function renderStep2Html() {
     var ct = state.contact;
-    var html = '<div class="sr-stack"><div class="sr-card sr-stack">' +
+    var html = '<div class="sr-stack"><div id="srStep2Err" class="sr-err-txt"></div><div class="sr-card sr-stack">' +
       '<div class="sr-sec-head" style="margin-bottom:0;"><div><h4 style="margin:0;">Primary relative / visit contact (optional)</h4><p class="sr-sub">Stored against this admission. Recording a guarantor does not issue a family portal access grant.</p></div></div>' +
       '<div class="sr-grid-2">' +
         '<div><label class="sr-lbl" for="ctName">Contact name</label><input id="ctName" type="text" class="sr-input" value="' + esc(ct.contact_name) + '" oninput="window.srSetCT(\'contact_name\', this.value)" /></div>' +
@@ -566,14 +589,14 @@
       '<div class="sr-card sr-stack">' +
       '<div class="sr-sec-head" style="margin-bottom:0;"><h4 style="margin:0;">Guarantor &amp; payer reference</h4>' +
       '<label style="display:flex;align-items:center;gap:8px;font-weight:600;"><input type="checkbox" ' + (ct.same_guarantor ? 'checked' : '') + ' onchange="window.srToggleGuarantor(this.checked)" /> Same as primary contact</label></div>' +
-      (!ct.same_guarantor ? '<div class="sr-grid-2"><div><label class="sr-lbl">Guarantor name</label><input type="text" class="sr-input" value="' + esc(ct.guarantor_name) + '" oninput="window.srSetCT(\'guarantor_name\', this.value)" /></div><div><label class="sr-lbl">Guarantor phone</label><input type="tel" class="sr-input" value="' + esc(ct.guarantor_phone) + '" oninput="window.srSetCT(\'guarantor_phone\', this.value)" /></div></div>' : '') +
+      (!ct.same_guarantor ? '<div class="sr-grid-2"><div><label class="sr-lbl" for="ctGName">Guarantor name</label><input id="ctGName" type="text" class="sr-input" value="' + esc(ct.guarantor_name) + '" oninput="window.srSetCT(\'guarantor_name\', this.value)" /></div><div><label class="sr-lbl" for="ctGPhone">Guarantor phone</label><input id="ctGPhone" type="tel" class="sr-input" value="' + esc(ct.guarantor_phone) + '" oninput="window.srSetCT(\'guarantor_phone\', this.value)" /></div></div>' : '') +
       '<div class="sr-grid-2">' +
         '<div><label class="sr-lbl" for="ctPayer">Payer type</label><select id="ctPayer" class="sr-input" onchange="window.srSetCT(\'payer_type\', this.value)">' +
           '<option value="self_pay"' + (ct.payer_type === 'self_pay' ? ' selected' : '') + '>Self Pay</option><option value="insurance"' + (ct.payer_type === 'insurance' ? ' selected' : '') + '>Insurance</option><option value="corporate"' + (ct.payer_type === 'corporate' ? ' selected' : '') + '>Corporate</option><option value="government"' + (ct.payer_type === 'government' ? ' selected' : '') + '>Government</option></select></div>' +
         '<div><label class="sr-lbl" for="ctGref">Guarantor reference (optional)</label><input id="ctGref" type="text" class="sr-input" value="' + esc(ct.guarantor_reference) + '" oninput="window.srSetCT(\'guarantor_reference\', this.value)" /></div>' +
       '</div></div>' +
       '<div class="sr-step-foot"><button type="button" class="sr-btn-outline" onclick="window.srGoStep(1)">← Back</button>' +
-      '<button type="button" class="sr-btn-whale" onclick="window.srGoStep(3)">Continue to Ward, Bed &amp; Confirm →</button></div></div>';
+      '<button type="button" class="sr-btn-whale" onclick="window.srContinueStep2()">Continue to Ward, Bed &amp; Confirm →</button></div></div>';
     return html;
   }
 
@@ -704,7 +727,14 @@
   window.srNewAdmission = function() {
     state.step = 1; state.dirty = false; state.selectedPatient = null; state.wizSelectedBed = null; state.wizQueueOnly = false;
     state.wizReceipt = null; state.wizConflict = '';
+    state.wizIdemKey = 'adm_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
     setView('admit');
+  };
+  window.srOpenWaitingRequest = function(admId) {
+    setView('queue');
+    if (admId) {
+      setTimeout(function() { window.srOpenOfferModal(admId); }, 120);
+    }
   };
   window.srCancelAdmission = function() {
     if (state.dirty && !state.wizReceipt && !window.confirm('Discard unsaved admission draft? Saved patient registrations remain in the system.')) return;
@@ -749,26 +779,88 @@
     }
   };
   window.srSetNP = function(k, val) { state.newPatient[k] = val; state.dirty = true; };
+  function focusErr(errEl, msg, fieldId) {
+    if (errEl) errEl.textContent = msg;
+    var f = fieldId ? el(fieldId) : null;
+    if (f) { f.focus(); }
+  }
   window.srSaveNewPatient = function() {
+    if (state.busy) return;
     var errEl = el('srPatErr');
     var nm = (state.newPatient.display_name || '').trim();
-    if (!nm) { if (errEl) errEl.textContent = 'Patient name is required.'; return; }
+    if (!nm) { focusErr(errEl, 'Patient name is required.', 'npDisplayName'); return; }
+    if (!/^[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F\s'\-\.]*$/.test(nm)) {
+      focusErr(errEl, 'Patient name may contain letters, spaces, hyphens, apostrophes, and periods only.', 'npDisplayName'); return;
+    }
+    var dob = (state.newPatient.birth_date || '').trim();
+    if (dob) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || new Date(dob + 'T00:00:00') > new Date()) {
+        focusErr(errEl, 'Date of birth must be valid and cannot be in the future.', 'npDob'); return;
+      }
+    }
+    var mob = (state.newPatient.mobile_phone || '').trim();
+    if (mob && !/^\+?[0-9][0-9\s\-()]{6,18}[0-9]$/.test(mob)) {
+      focusErr(errEl, 'Enter a valid phone number (for example +91 98765 43210).', 'npMobile'); return;
+    }
+    var eml = (state.newPatient.primary_email || '').trim();
+    if (eml && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eml)) {
+      focusErr(errEl, 'Enter a valid email address.', 'npEmail'); return;
+    }
+    state.busy = true;
     callAjax('createPatient', { sysparm_payload: JSON.stringify(state.newPatient) }, function(res) {
+      state.busy = false;
       if (res && res.success && res.data) {
         state.selectedPatient = res.data;
         state.dirty = true;
         showToast('Patient Saved', res.data.display_name + ' (' + res.data.patient_number + ') locked.');
         renderWizard();
       } else {
-        if (errEl) errEl.textContent = (res && res.message) ? res.message : 'Failed to save patient.';
+        var fMap = { display_name: 'npDisplayName', birth_date: 'npDob', mobile_phone: 'npMobile', primary_email: 'npEmail' };
+        focusErr(errEl, (res && res.message) ? res.message : 'Failed to save patient.', res && res.field ? fMap[res.field] : 'npDisplayName');
       }
     });
   };
 
   window.srSetCT = function(k, val) { state.contact[k] = val; state.dirty = true; };
   window.srToggleGuarantor = function(chk) { state.contact.same_guarantor = chk; state.dirty = true; renderWizard(); };
-  window.srSetVZ = function(k, val) { state.visit[k] = val; state.dirty = true; };
-  window.srSetVZBool = function(k, val) { state.visit[k] = val; state.dirty = true; renderWizard(); };
+  window.srContinueStep2 = function() {
+    var errEl = el('srStep2Err');
+    var ct = state.contact;
+    var cName = (ct.contact_name || '').trim();
+    var cPhone = (ct.phone || '').trim();
+    var cEmail = (ct.email || '').trim();
+    var cGref = (ct.guarantor_reference || '').trim();
+    var anyStarted = !!(cName || cPhone || cEmail || cGref || ct.same_guarantor);
+    if (anyStarted) {
+      if (!cName) { focusErr(errEl, 'Enter a primary contact name (or clear the contact fields if leaving empty).', 'ctName'); return; }
+      if (cPhone && !/^\+?[0-9][0-9\s\-()]{6,18}[0-9]$/.test(cPhone)) { focusErr(errEl, 'Enter a valid contact phone number.', 'ctPhone'); return; }
+      if (cEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmail)) { focusErr(errEl, 'Enter a valid contact email address.', 'ctEmail'); return; }
+    }
+    if (!ct.same_guarantor && ((ct.guarantor_phone || '').trim()) && !/^\+?[0-9][0-9\s\-()]{6,18}[0-9]$/.test((ct.guarantor_phone || '').trim())) {
+      focusErr(errEl, 'Enter a valid guarantor phone number.', 'ctGPhone'); return;
+    }
+    window.srGoStep(3);
+  };
+  function clearInvalidWizBed() {
+    if (!state.wizSelectedBed || !state.wizSelectedBed.ward_id) return;
+    var rooms = state.wizRooms[state.wizSelectedBed.ward_id] || [];
+    var ward = findWardById(state.wizSelectedBed.ward_id);
+    for (var r = 0; r < rooms.length; r++) {
+      for (var b = 0; b < rooms[r].beds.length; b++) {
+        if (rooms[r].beds[b].sys_id === state.wizSelectedBed.sys_id) {
+          if (!isBedCompatible(rooms[r].beds[b], rooms[r], ward)) {
+            state.wizSelectedBed = null;
+          }
+          return;
+        }
+      }
+    }
+  }
+  window.srSetVZ = function(k, val) {
+    state.visit[k] = val; state.dirty = true;
+    if (k === 'care_level' || k === 'requested_tier') { clearInvalidWizBed(); renderWizard(); }
+  };
+  window.srSetVZBool = function(k, val) { state.visit[k] = val; state.dirty = true; clearInvalidWizBed(); renderWizard(); };
 
   window.srWizDeptChange = function(deptId) {
     state.visit.department_id = deptId;
@@ -813,7 +905,7 @@
               if (!window.confirm('Selected room tier (' + rm.tier_display + ') differs from requested tier (' + state.visit.requested_tier + '). Confirm consent?')) return;
               state.visit.accept_alternative_tier = true;
             }
-            state.wizSelectedBed = { sys_id: bd.sys_id, bed_code: bd.bed_code, ward_name: ward.name, tier_display: rm.tier_display };
+            state.wizSelectedBed = { sys_id: bd.sys_id, bed_code: bd.bed_code, ward_id: wardId, ward_name: ward.name, tier_display: rm.tier_display };
             state.visit.preferred_ward = wardId;
             state.wizQueueOnly = false;
             state.dirty = true;
@@ -841,7 +933,9 @@
       is_guarantor: state.contact.same_guarantor,
       guarantor_reference: state.contact.guarantor_reference
     };
+    if (!state.wizIdemKey) state.wizIdemKey = 'adm_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
     var payload = {
+      idempotency_key: state.wizIdemKey,
       patient: state.selectedPatient.sys_id,
       department: state.visit.department_id,
       admission_type: state.visit.admission_type,
@@ -898,6 +992,9 @@
       '<button type="button" class="sr-btn-green" id="offerConfirmBtn" disabled onclick="window.srConfirmOffer(\'' + esc(admId) + '\')">Reserve selected bed</button></div></div></div>';
     callAjax('loadCompatibleBeds', {
       sysparm_department_id: q.department_id,
+      sysparm_care_level: q.required_care_level || '',
+      sysparm_requested_tier: q.requested_tier || '',
+      sysparm_accept_alternative_tier: String(!!q.accept_alternative_tier),
       sysparm_oxygen: String(q.oxygen_required),
       sysparm_ventilator: String(q.ventilator_required),
       sysparm_isolation: String(q.isolation_required)

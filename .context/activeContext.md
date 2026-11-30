@@ -43,3 +43,9 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 - `hsp_housekeeping`: `x_2307780_sentin_0_hsp_housekeeping.do` (`sys_id=c20000201b30db50b87da8a5624bcb20`), portal `/hsp_housekeeping` (`c20000211b30db50b87da8a5624bcb21`)
 - Rollback `sys_id`: `0e2dec3a1bf0d790b87da8a5624bcb43`
 - Status: Deployed, awaiting user manual verification.
+
+
+## [2026-11-30 15:23] Validation, Assignment Repair & BaselineManager Deployed
+- `BaselineManager`: `c30000101b30db50b87da8a5624bcb10`
+- Rollback `sys_id`: `859ff0721bb4d790b87da8a5624bcb03`
+- Status: Deployed. Awaiting user sign-in in browser pane (`bf984521-dbb7-4161-ada8-37621d842a01` hit `session_timeout.do`) and confirmation of cleanup scope before running `executeReset(false)` and the 10-step acceptance sequence.

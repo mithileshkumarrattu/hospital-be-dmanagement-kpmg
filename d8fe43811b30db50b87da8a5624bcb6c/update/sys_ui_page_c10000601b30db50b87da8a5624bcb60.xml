@@ -4,7 +4,7 @@
         <client_script><![CDATA[(function() {
   if (typeof window.__MGR_ALLOWED__ !== 'undefined' && !window.__MGR_ALLOWED__) return;
 
-  var state = { selectedWardId: '', data: null, users: [] };
+  var state = { selectedWardId: '', data: null, users: [], shiftMsg: '', shiftErr: false, rowMsgs: {} };
   function el(id) { return document.getElementById(id); }
   function esc(s) { return s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
@@ -46,11 +46,20 @@
     var uOpts = '<option value="">-- Select nurse --</option>';
     for (var u = 0; u < state.users.length; u++) uOpts += '<option value="' + esc(state.users[u].sys_id) + '">' + esc(state.users[u].name) + ' (' + esc(state.users[u].user_name) + ')</option>';
 
+    var eligibleNurses = state.data.eligible_ward_nurses || [];
+    var eligOpts = eligibleNurses.length === 0
+      ? '<option value="">-- No nurse on duty --</option>'
+      : '<option value="">-- Select on-duty nurse --</option>';
+    for (var eu = 0; eu < eligibleNurses.length; eu++) {
+      eligOpts += '<option value="' + esc(eligibleNurses[eu].sys_id) + '">' + esc(eligibleNurses[eu].name) + ' (' + esc(eligibleNurses[eu].coverage_status) + ')</option>';
+    }
+
     var html = '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Ward selection</h3><p class="sr-sub">Manage shifts, absences, and unassigned stays for the selected ward.</p></div>' +
       '<select class="sr-input" style="width:auto !important;" onchange="window.mgWard(this.value)">' + wOpts + '</select></div></div>';
 
     // 1. Assign Shift Form
     html += '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Assign shift or coverage</h3></div></div>' +
+      (state.shiftMsg ? '<div class="sr-card" style="margin-bottom:12px;border-color:' + (state.shiftErr ? '#FCA5A5;background:#FEF2F2;color:#991B1B;' : '#62D84E;background:#EAFBE7;color:#166534;') + '">' + esc(state.shiftMsg) + '</div>' : '') +
       '<div class="sr-grid-2">' +
         '<div><label class="sr-lbl" for="mgUser">Nurse</label><select id="mgUser" class="sr-input">' + uOpts + '</select></div>' +
         '<div><label class="sr-lbl" for="mgStat">Coverage status</label><select id="mgStat" class="sr-input"><option value="on_duty">On duty</option><option value="covering">Covering</option></select></div>' +
@@ -69,7 +78,7 @@
         var stBadge = n.coverage_status === 'absent' ? 'sr-b-blocked' : (n.coverage_status === 'ended' ? 'sr-b-oos' : 'sr-b-ready');
         html += '<div class="sr-card sr-row-card"><div><strong>' + esc(n.nurse_name) + '</strong> <span class="sr-badge ' + stBadge + '">' + esc(n.coverage_status) + '</span>' +
           '<div class="sr-meta">' + esc(n.shift_start) + ' → ' + esc(n.shift_end) + '</div></div>' +
-          (n.coverage_status === 'on_duty' || n.coverage_status === 'covering' ? '<button type="button" class="hr-btn-danger" onclick="window.mgAbsent(\'' + esc(n.shift_id) + '\')">Mark absent</button>' : '') +
+          (n.is_eligible_now ? '<button type="button" class="hr-btn-danger" onclick="window.mgAbsent(\'' + esc(n.shift_id) + '\')">Mark absent</button>' : '') +
         '</div>';
       }
       html += '</div>';
@@ -79,16 +88,22 @@
     // 3. Needs Assignment & Legacy Reconciliation
     var allUnassigned = needs.concat(legacy);
     html += '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Needs assignment &amp; stay reconciliation</h3><p class="sr-sub">Incoming stays or occupied beds without an active assigned nurse.</p></div><span class="sr-badge sr-b-blocked">' + allUnassigned.length + '</span></div>';
+    if (eligibleNurses.length === 0 && allUnassigned.length > 0) {
+      html += '<div class="sr-card" style="margin-bottom:12px;border-color:#FCA5A5;background:#FEF2F2;color:#991B1B;">No nurse is on duty in this ward. Add a shift first.</div>';
+    }
     if (allUnassigned.length === 0) {
       html += '<div class="sr-card sr-empty">All active stays in this ward have an assigned nurse.</div>';
     } else {
       html += '<div class="sr-stack">';
       for (var k = 0; k < allUnassigned.length; k++) {
         var item = allUnassigned[k];
-        html += '<div class="sr-card sr-row-card"><div><strong>' + esc(item.patient_name) + '</strong> <span class="sr-mono-id">(' + esc(item.adm_number) + ')</span>' +
+        var rMsg = state.rowMsgs[item.admission_id];
+        html += '<div class="sr-card"> <div class="sr-row-card"><div><strong>' + esc(item.patient_name) + '</strong> <span class="sr-mono-id">(' + esc(item.adm_number) + ')</span>' +
           '<div class="sr-meta">' + esc(item.ward_name) + ' · Bed ' + esc(item.bed_code) + '</div></div>' +
-          '<div class="sr-actions-row"><select id="asg_' + esc(item.admission_id) + '" class="sr-input" style="width:auto !important;">' + uOpts + '</select>' +
-          '<button type="button" class="hr-btn-primary" onclick="window.mgAssignCase(\'' + esc(item.admission_id) + '\')">Assign nurse</button></div></div>';
+          '<div class="sr-actions-row"><select id="asg_' + esc(item.admission_id) + '" class="sr-input" style="width:auto !important;"' + (eligibleNurses.length === 0 ? ' disabled' : '') + '>' + eligOpts + '</select>' +
+          '<button type="button" class="hr-btn-primary"' + (eligibleNurses.length === 0 ? ' disabled' : '') + ' onclick="window.mgAssignCase(\'' + esc(item.admission_id) + '\', \'' + esc(item.assignment_id || '') + '\', \'' + esc(item.assign_version || '') + '\')">Assign nurse</button></div></div>' +
+          (rMsg ? '<div class="sr-meta" style="margin-top:8px;color:' + (rMsg.err ? '#991B1B' : '#166534') + ';font-weight:600;">' + esc(rMsg.text) + '</div>' : '') +
+        '</div>';
       }
       html += '</div>';
     }
@@ -97,22 +112,47 @@
     host.innerHTML = html;
   }
 
-  window.mgWard = function(w) { state.selectedWardId = w; loadAll(); };
+  window.mgWard = function(w) { state.selectedWardId = w; state.shiftMsg = ''; state.rowMsgs = {}; loadAll(); };
   window.mgSaveShift = function() {
-    callAjax('managerSetShift', { sysparm_nurse_id: el('mgUser').value, sysparm_ward_id: state.selectedWardId, sysparm_status: el('mgStat').value, sysparm_hours: el('mgHrs').value }, function(res) {
-      if (res && res.success) loadAll(); else alert((res && res.message) || 'Failed');
+    var uid = el('mgUser').value;
+    if (!uid) { state.shiftMsg = 'Select a nurse first.'; state.shiftErr = true; render(); return; }
+    callAjax('managerSetShift', { sysparm_nurse_id: uid, sysparm_ward_id: state.selectedWardId, sysparm_status: el('mgStat').value, sysparm_hours: el('mgHrs').value }, function(res) {
+      if (res && res.success) {
+        state.shiftMsg = res.message || 'Shift assigned.'; state.shiftErr = false;
+        loadAll();
+      } else {
+        state.shiftMsg = (res && res.message) || 'Failed to assign shift.'; state.shiftErr = true;
+        render();
+      }
     });
   };
   window.mgAbsent = function(sid) {
     callAjax('managerMarkAbsent', { sysparm_shift_id: sid }, function(res) {
-      if (res && res.success) loadAll(); else alert((res && res.message) || 'Failed');
+      if (res && res.success) { state.shiftMsg = res.message || 'Nurse marked absent.'; state.shiftErr = false; loadAll(); }
+      else { state.shiftMsg = (res && res.message) || 'Failed'; state.shiftErr = true; render(); }
     });
   };
-  window.mgAssignCase = function(admId) {
+  window.mgAssignCase = function(admId, assignId, assignVer) {
     var sel = el('asg_' + admId);
-    if (!sel || !sel.value) { alert('Select a nurse first.'); return; }
-    callAjax('handoverCase', { sysparm_admission_id: admId, sysparm_to_nurse_id: sel.value, sysparm_reason: 'Manager assignment' }, function(res) {
-      if (res && res.success) loadAll(); else alert((res && res.message) || 'Failed');
+    if (!sel || !sel.value) {
+      state.rowMsgs[admId] = { err: true, text: 'Select an on-duty nurse first.' };
+      render();
+      return;
+    }
+    callAjax('assignNurseToStay', {
+      sysparm_admission_id: admId,
+      sysparm_assign_id: assignId || '',
+      sysparm_assign_ver: assignVer || '',
+      sysparm_to_nurse_id: sel.value,
+      sysparm_reason: 'Manager assignment'
+    }, function(res) {
+      if (res && res.success) {
+        state.rowMsgs[admId] = { err: false, text: res.message || 'Assigned.' };
+        loadAll();
+      } else {
+        state.rowMsgs[admId] = { err: true, text: (res && res.message) || 'Assignment failed.' };
+        render();
+      }
     });
   };
 

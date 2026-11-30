@@ -178,9 +178,11 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             var pIds = [];
             for (var i = 0; i < res.data.length; i++) pIds.push(res.data[i].sys_id);
             var activeMap = {};
+            var resolver = new x_2307780_sentin_0.BedStateResolver();
+            resolver.reconcileExpiredHolds('');
             var admGr = new GlideRecord('x_2307780_sentin_0_adm');
             admGr.addQuery('patient', 'IN', pIds.join(','));
-            admGr.addQuery('admission_state', 'IN', 'pending,waiting,held,admitted,transfer_pending');
+            admGr.addQuery('admission_state', 'IN', 'pending,waiting,held,admitted,in_stay,discharge_authorized,transfer_pending');
             admGr.orderByDesc('sys_created_on');
             admGr.setLimit(50);
             admGr.query();
@@ -188,13 +190,23 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 var pid = admGr.getValue('patient');
                 if (activeMap[pid]) continue;
                 var st = admGr.getValue('admission_state');
-                var wardName = admGr.getDisplayValue('current_bed.room.ward') || admGr.getDisplayValue('preferred_ward') || '';
-                var bedCode = admGr.getDisplayValue('current_bed') || '';
+                var locStr = '';
+                var al = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+                al.addQuery('admission', admGr.getUniqueValue());
+                al.addQuery('status', 'IN', 'held,occupied');
+                al.setLimit(1);
+                al.query();
+                if (al.next()) {
+                    var li = resolver.getBedLocationInfo(al.getValue('bed'));
+                    if (li.bed_code) locStr = (li.ward_name ? li.ward_name + ' · ' : '') + li.bed_code;
+                }
+                if (!locStr) locStr = admGr.getDisplayValue('preferred_ward') || admGr.getDisplayValue('department') || '';
                 activeMap[pid] = {
+                    admission_id: admGr.getUniqueValue(),
                     adm_number: admGr.getValue('number'),
                     state: st,
                     state_label: admGr.getDisplayValue('admission_state'),
-                    location: bedCode ? (wardName ? wardName + ' · ' + bedCode : bedCode) : (wardName || admGr.getDisplayValue('department'))
+                    location: locStr
                 };
             }
             for (var j = 0; j < res.data.length; j++) {
@@ -237,33 +249,44 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
     loadCompatibleBeds: function() {
         if (!this._hasReceptionAccess()) return this._deny();
         var deptId = this.getParameter('sysparm_department_id') || '';
+        var careLevel = this.getParameter('sysparm_care_level') || '';
+        var reqTier = this.getParameter('sysparm_requested_tier') || '';
+        var altTier = this.getParameter('sysparm_accept_alternative_tier') === 'true';
         var oxy = this.getParameter('sysparm_oxygen') === 'true';
         var vent = this.getParameter('sysparm_ventilator') === 'true';
         var iso = this.getParameter('sysparm_isolation') === 'true';
 
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.getLiveStateSnapshot();
+
         var list = [];
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
         bGr.addQuery('in_service', true);
-        bGr.addQuery('occupancy', 'vacant');
         bGr.addQuery('readiness', 'ready');
-        bGr.addQuery('room.active', true);
-        bGr.addQuery('room.ward.active', true);
-        bGr.addQuery('room.ward.placement_status', 'open');
-        if (deptId) bGr.addQuery('room.ward.department', deptId);
-        bGr.orderBy('room.ward.name');
         bGr.orderBy('display_order');
-        bGr.setLimit(50);
+        bGr.setLimit(100);
         bGr.query();
         while (bGr.next()) {
-            if (oxy && bGr.getValue('oxygen_available') != '1' && bGr.getValue('room.oxygen_available') != '1') continue;
-            if (vent && bGr.getValue('ventilator_capable') != '1' && bGr.getValue('room.ventilator_capable') != '1') continue;
-            if (iso && bGr.getValue('isolation_capable') != '1' && bGr.getValue('room.isolation_capable') != '1') continue;
+            var bid = bGr.getUniqueValue();
+            var eff = resolver.computeBedEffectiveState(bGr, liveState);
+            if (eff.state_key !== 'available') continue;
+            var rm = bGr.room.getRefRecord();
+            if (!rm.isValidRecord() || rm.getValue('active') != '1') continue;
+            var wd = rm.ward.getRefRecord();
+            if (!wd.isValidRecord() || wd.getValue('active') != '1' || wd.getValue('placement_status') !== 'open') continue;
+            if (deptId && wd.getValue('department') !== deptId) continue;
+            var bCare = bGr.getValue('care_level') || wd.getValue('care_level') || 'general';
+            if (careLevel && bCare !== careLevel) continue;
+            if (reqTier && rm.getValue('tier') !== reqTier && !altTier) continue;
+            if (oxy && bGr.getValue('oxygen_available') != '1' && rm.getValue('oxygen_available') != '1') continue;
+            if (vent && bGr.getValue('ventilator_capable') != '1' && rm.getValue('ventilator_capable') != '1') continue;
+            if (iso && bGr.getValue('isolation_capable') != '1' && rm.getValue('isolation_capable') != '1') continue;
             list.push({
-                sys_id: bGr.getUniqueValue(),
+                sys_id: bid,
                 bed_code: bGr.getValue('bed_code'),
-                ward_name: bGr.getDisplayValue('room.ward'),
-                room_label: bGr.getDisplayValue('room'),
-                tier_display: bGr.getDisplayValue('room.tier'),
+                ward_name: wd.getValue('name'),
+                room_label: rm.getValue('label_name') || rm.getValue('code'),
+                tier_display: rm.getDisplayValue('tier'),
                 care_level: bGr.getDisplayValue('care_level')
             });
         }
