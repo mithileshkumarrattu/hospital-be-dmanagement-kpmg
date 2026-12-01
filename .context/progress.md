@@ -107,3 +107,13 @@
   - `hsp_housekeeping.do`: claimed & completed `BWK0100004` (`MED-01`) & `BWK0100005` (`MED-03`).
   - `hsp_nurse.do` + `hsp_reception.do`: checked both beds ready -> `10 available beds · 0 waiting · 0 reserved`.
 - **Clean 10-bed baseline restored**: `dept: 3, ward: 4, room: 4, bed: 10`, all 10 operational tables `0`.
+
+
+## [2026-12-01 13:59] Migrated to Official Hackathon Lab (Zero-Data Clean Install)
+- **Target**: `https://sya-nov-1768-0003.lab.service-now.com/` (alias `sentinels-lab`; `sentinels-dev` remains default).
+- **Method**: Direct SDK build & install (`npx @servicenow/sdk build` + `npx @servicenow/sdk install --auth sentinels-lab --demoData false`) from audited local package (`4f2739f`).
+- **Rollback**: `a1127d83b0b813107f44867b2bb411a5`.
+- **Verification**:
+  - `sys_scope`: `d8fe43811b30db50b87da8a5624bcb6c` (`x_2307780_sentin_0`, `Sentinels Bed Operations Pilot`, `1.0.0`, `Can Edit Application in Studio: true`, `1080` application files).
+  - All 15 custom tables (`dept`, `ward`, `room`, `bed`, `patient`, `policy`, `adm`, `adm_cntct`, `acc_grant`, `bed_alloc`, `transfer`, `bed_work`, `op_event`, `nurse_shift`, `nurse_assign`) verified at **0** rows.
+  - All 4 UI Pages (`hsp_reception.do`, `hsp_nurse_manager.do`, `hsp_nurse.do`, `hsp_housekeeping.do`) and `sys_app.do` verified rendering cleanly with 0 console/JS errors and empty states.

@@ -59,3 +59,9 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 ## [2026-12-01 11:13] 10-Bed Baseline Clean & Verified
 - Latest deployment rollback `sys_id`: `94edc98b1bb45b90b87da8a5624bcba4`
 - Baseline state: `dept=3, ward=4, room=4, bed=10`, all operational tables `0`. Ready for user manual verification.
+
+
+## [2026-12-01 13:59] Lab Migration Complete (sentinels-lab)
+- Lab host: `https://sya-nov-1768-0003.lab.service-now.com/` (`sentinels-lab`, rollback `a1127d83b0b813107f44867b2bb411a5`)
+- PDI host: `https://dev475475.service-now.com` (`sentinels-dev`, default, 10-bed baseline untouched)
+- Status: Complete & verified clean (0 rows across all 15 tables).
