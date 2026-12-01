@@ -179,7 +179,7 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             for (var i = 0; i < res.data.length; i++) pIds.push(res.data[i].sys_id);
             var activeMap = {};
             var resolver = new x_2307780_sentin_0.BedStateResolver();
-            resolver.reconcileExpiredHolds('');
+            resolver.reconcileAndGetLiveState();
             var admGr = new GlideRecord('x_2307780_sentin_0_adm');
             admGr.addQuery('patient', 'IN', pIds.join(','));
             admGr.addQuery('admission_state', 'IN', 'pending,waiting,held,admitted,in_stay,discharge_authorized,transfer_pending');
@@ -197,7 +197,7 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 al.setLimit(1);
                 al.query();
                 if (al.next()) {
-                    var li = resolver.getBedLocationInfo(al.getValue('bed'));
+                    var li = resolver.getBedLocationInfo(al.bed.getRefRecord());
                     if (li.bed_code) locStr = (li.ward_name ? li.ward_name + ' · ' : '') + li.bed_code;
                 }
                 if (!locStr) locStr = admGr.getDisplayValue('preferred_ward') || admGr.getDisplayValue('department') || '';
@@ -257,7 +257,7 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         var iso = this.getParameter('sysparm_isolation') === 'true';
 
         var resolver = new x_2307780_sentin_0.BedStateResolver();
-        var liveState = resolver.getLiveStateSnapshot();
+        var liveState = resolver.reconcileAndGetLiveState();
 
         var list = [];
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');

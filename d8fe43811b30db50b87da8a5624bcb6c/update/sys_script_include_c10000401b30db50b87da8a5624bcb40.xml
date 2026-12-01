@@ -754,7 +754,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             return this._json({ success: false, message: 'Please provide a short reason when changing an existing discharge estimate.' });
         }
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         adm.setValue('expected_discharge_day', newDay);
         adm.setValue('estimate_reviewed_at', nowStr);
         adm.setValue('estimate_reviewed_by', ctx.user_id);
@@ -894,7 +894,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         var srcWardId = resolver.getBedWardId(srcAlloc.bed.getRefRecord());
         if (!this._hasWardAuthority(ctx, srcWardId)) return this._deny('Only an authorized nurse on the source ward can confirm departure.');
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         var srcBedId = srcAlloc.getValue('bed');
         srcAlloc.setValue('status', 'ended');
         srcAlloc.setValue('departure_type', 'transfer');
@@ -935,7 +935,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         var res = handler.confirmArrival(dstAllocId);
         if (!res || !res.success) return this._json(res);
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         tr.setValue('transfer_state', 'completed');
         tr.setValue('arrived_at', nowStr);
         tr.setValue('accepted_by', ctx.user_id);
@@ -998,7 +998,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
         var res = handler.dischargeAndTurnover(admId);
         if (res && res.success) {
-            var nowStr = new GlideDateTime().getDisplayValue();
+            var nowStr = new GlideDateTime().getValue();
             var na = new GlideRecord('x_2307780_sentin_0_nurse_assign');
             na.addQuery('admission', admId);
             na.addQuery('assignment_state', 'IN', 'active,handover_pending,needs_assignment');
@@ -1125,7 +1125,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             return this._json({ success: false, code: 'shift_ended', message: 'Selected nurse is not on an active shift in this ward right now (shift ended or absent).' });
         }
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         var na = new GlideRecord('x_2307780_sentin_0_nurse_assign');
         na.addQuery('admission', admId);
         na.addQuery('assignment_state', 'IN', 'active,handover_pending,needs_assignment');
@@ -1204,7 +1204,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             return this._json({ success: false, code: 'shift_ended', message: 'Target nurse has no active shift in this ward right now.' });
         }
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         var ver = parseInt(na.getValue('version') || '1', 10) + 1;
         // Preserve history: close previous active row and insert new active row
         if (na.getValue('assignment_state') === 'active') {
@@ -1254,8 +1254,8 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         sGr.initialize();
         sGr.setValue('nurse', nurseId);
         sGr.setValue('ward', wardId);
-        sGr.setValue('shift_start', nowDT.getDisplayValue());
-        sGr.setValue('shift_end', endDT.getDisplayValue());
+        sGr.setValue('shift_start', nowDT.getValue());
+        sGr.setValue('shift_end', endDT.getValue());
         sGr.setValue('coverage_status', status);
         sGr.setValue('assigned_by', gs.getUserID());
         sGr.insert();
@@ -1325,11 +1325,16 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 var patRec = occAdm.patient.getRefRecord();
                 info.admission_id = occAdm.getUniqueValue();
                 info.adm_number = occAdm.getValue('number');
+                info.adm_mod = parseInt(occAdm.getValue('sys_mod_count') || '0', 10);
                 info.admission_state_label = occAdm.getDisplayValue('admission_state');
                 info.arrived_at = eff.active_alloc.arrived_at || occAdm.getDisplayValue('arrived_at') || '';
                 info.occupied_patient = patRec.isValidRecord() ? patRec.getValue('display_name') : occAdm.getDisplayValue('patient');
                 info.patient_number = patRec.isValidRecord() ? patRec.getValue('patient_number') : '';
                 info.expected_discharge_date = occAdm.getDisplayValue('expected_discharge_day') || 'Discharge date not recorded';
+                info.expected_discharge_day = occAdm.getValue('expected_discharge_day') || '';
+                info.estimate_shareable = occAdm.getValue('estimate_shareable') == '1';
+                info.bed_id = bGr.getUniqueValue();
+                info.ward_name = loc.ward_name;
 
                 var naGr = new GlideRecord('x_2307780_sentin_0_nurse_assign');
                 naGr.addQuery('admission', info.admission_id);
@@ -1337,11 +1342,17 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 naGr.setLimit(1);
                 naGr.query();
                 if (naGr.next()) {
+                    info.has_assignment = naGr.getValue('assignment_state') === 'active' || naGr.getValue('assignment_state') === 'handover_pending';
+                    info.assign_id = naGr.getUniqueValue();
+                    info.assign_version = parseInt(naGr.getValue('version') || '1', 10);
                     info.responsible_nurse = naGr.getDisplayValue('nurse') || 'Unassigned';
                     info.is_mine = (naGr.getValue('nurse') === ctx.user_id) || (naGr.getValue('pending_nurse') === ctx.user_id) || ctx.is_manager;
                 } else {
+                    info.has_assignment = false;
+                    info.assign_id = '';
+                    info.assign_version = 0;
                     info.responsible_nurse = 'Unassigned (Needs assignment)';
-                    info.is_mine = ctx.is_manager;
+                    info.is_mine = false;
                 }
             }
         }
@@ -1350,6 +1361,40 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
 
     listEligibleNurses: function() {
         if (!this._isManagerRole()) return this._deny('Ward manager authority required.');
+        var wardId = this.getParameter('sysparm_ward_id') || '';
+
+        // Collect all active users holding x_2307780_sentin_0.nurse
+        var nurseRoleUsers = {};
+        var hr = new GlideRecord('sys_user_has_role');
+        hr.addQuery('role.name', 'x_2307780_sentin_0.nurse');
+        hr.addQuery('user.active', true);
+        hr.query();
+        while (hr.next()) {
+            var uid = hr.getValue('user');
+            if (uid) nurseRoleUsers[uid] = true;
+        }
+
+        // If ward has nursing_group or fallback_group, filter to members of those groups
+        var allowedUsers = null;
+        if (wardId) {
+            var wGr = new GlideRecord('x_2307780_sentin_0_ward');
+            if (wGr.get(wardId)) {
+                var grpIds = [];
+                if (wGr.getValue('nursing_group')) grpIds.push(wGr.getValue('nursing_group'));
+                if (wGr.getValue('fallback_group')) grpIds.push(wGr.getValue('fallback_group'));
+                if (grpIds.length > 0) {
+                    allowedUsers = {};
+                    var gm = new GlideRecord('sys_user_grmember');
+                    gm.addQuery('group', 'IN', grpIds.join(','));
+                    gm.query();
+                    while (gm.next()) {
+                        var mUid = gm.getValue('user');
+                        if (mUid && nurseRoleUsers[mUid]) allowedUsers[mUid] = true;
+                    }
+                }
+            }
+        }
+
         var list = [];
         var uGr = new GlideRecord('sys_user');
         uGr.addQuery('active', true);
@@ -1357,7 +1402,10 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         uGr.setLimit(100);
         uGr.query();
         while (uGr.next()) {
-            list.push({ sys_id: uGr.getUniqueValue(), name: uGr.getValue('name'), user_name: uGr.getValue('user_name') });
+            var id = uGr.getUniqueValue();
+            if (!nurseRoleUsers[id]) continue;
+            if (allowedUsers !== null && !allowedUsers[id]) continue;
+            list.push({ sys_id: id, name: uGr.getValue('name'), user_name: uGr.getValue('user_name') });
         }
         return this._json({ success: true, users: list });
     },

@@ -23,13 +23,12 @@
       if (!res || !res.success) return;
       state.data = res;
       if (!state.selectedWardId && res.active_ward) state.selectedWardId = res.active_ward.sys_id;
+      callAjax('listEligibleNurses', { sysparm_ward_id: state.selectedWardId }, function(r2) {
+        if (r2 && r2.success) { state.users = r2.users || []; }
+        render();
+      });
       render();
     });
-    if (state.users.length === 0) {
-      callAjax('listEligibleNurses', null, function(res) {
-        if (res && res.success) { state.users = res.users || []; render(); }
-      });
-    }
   }
 
   function render() {

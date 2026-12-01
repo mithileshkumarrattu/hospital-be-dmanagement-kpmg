@@ -49,3 +49,8 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 - `BaselineManager`: `c30000101b30db50b87da8a5624bcb10`
 - Rollback `sys_id`: `859ff0721bb4d790b87da8a5624bcb03`
 - Status: Deployed. Awaiting user sign-in in browser pane (`bf984521-dbb7-4161-ada8-37621d842a01` hit `session_timeout.do`) and confirmation of cleanup scope before running `executeReset(false)` and the 10-step acceptance sequence.
+
+
+## [2026-12-01 10:36] Stabilized Fixes Deployed (10-Bed Baseline Ready)
+- Rollback `sys_id`: `0b37c9871b345b90b87da8a5624bcbbc`
+- Status: Deployed. User is on `dev475475.service-now.com/ifl_password_login.do`; once signed in, execute `BaselineManager.captureDiagnosticSnapshot()` -> `executeReset()` -> live 10-bed journey -> `clearOperationalOnly()`.

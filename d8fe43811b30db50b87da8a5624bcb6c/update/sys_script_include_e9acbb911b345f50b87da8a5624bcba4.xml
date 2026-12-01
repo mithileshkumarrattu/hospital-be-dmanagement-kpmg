@@ -192,7 +192,7 @@ BedOpsCommandHandler.prototype = {
         }
 
         var resolver = new x_2307780_sentin_0.BedStateResolver();
-        resolver.reconcileExpiredHolds("");
+        resolver.reconcileAndGetLiveState();
 
         var dup = new GlideRecord("x_2307780_sentin_0_adm");
         dup.addQuery("patient", data.patient);
@@ -220,7 +220,7 @@ BedOpsCommandHandler.prototype = {
             dupAlloc.setLimit(1);
             dupAlloc.query();
             if (dupAlloc.next()) {
-                var locInfo = resolver.getBedLocationInfo(dupAlloc.getValue("bed"));
+                var locInfo = resolver.getBedLocationInfo(dupAlloc.bed.getRefRecord());
                 if (locInfo.bed_code) {
                     locStr = (locInfo.ward_name ? locInfo.ward_name + " · " : "") + locInfo.bed_code;
                 }
@@ -259,7 +259,7 @@ BedOpsCommandHandler.prototype = {
             }
         }
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         var gr = new GlideRecord("x_2307780_sentin_0_adm");
         gr.initialize();
         gr.setValue("patient", data.patient);
@@ -342,7 +342,7 @@ BedOpsCommandHandler.prototype = {
                 alloc.setValue("status", "held");
                 alloc.setValue("held_at", nowStr);
                 alloc.setValue("held_by", gs.getUserID());
-                alloc.setValue("expires_at", expDT.getDisplayValue());
+                alloc.setValue("expires_at", expDT.getValue());
                 alloc.setValue("claim_key", selectedBedGr.getUniqueValue() + ":active");
                 allocId = alloc.insert();
             }
@@ -430,7 +430,7 @@ BedOpsCommandHandler.prototype = {
             return { success: false, conflict: true, conflict_type: check.conflict_type || "bed_unsuitable", message: check.reason };
         }
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         var holdMin = this._getHoldWindowMinutes(check.wardGr.getValue("policy"), adm.getValue("admission_type"));
         var expDT = new GlideDateTime();
         expDT.addSeconds(holdMin * 60);
@@ -443,7 +443,7 @@ BedOpsCommandHandler.prototype = {
         alloc.setValue("status", "held");
         alloc.setValue("held_at", nowStr);
         alloc.setValue("held_by", gs.getUserID());
-        alloc.setValue("expires_at", expDT.getDisplayValue());
+        alloc.setValue("expires_at", expDT.getValue());
         alloc.setValue("claim_key", bedId + ":active");
         var allocId = alloc.insert();
         if (!allocId) return { success: false, conflict: true, conflict_type: "bed_taken", message: "This bed was just reserved. Choose another bed or keep this patient on the waiting list." };
@@ -571,7 +571,7 @@ BedOpsCommandHandler.prototype = {
         bed.setValue("readiness", "cleaning_in_progress");
         bed.update();
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         var existing = new GlideRecord("x_2307780_sentin_0_bed_work");
         existing.addQuery("bed", bedId);
         existing.addQuery("work_type", "IN", "turnover_cleaning,re_cleaning,enhanced_clean");
@@ -717,7 +717,7 @@ BedOpsCommandHandler.prototype = {
         alloc.addQuery("status", "occupied");
         alloc.query();
         if (!alloc.next()) return { success: false, conflict: true, message: "No active occupied bed allocation found for this stay." };
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         var bedId = alloc.getValue("bed");
         alloc.setValue("status", "ended");
         alloc.setValue("departure_type", "discharge");
@@ -788,7 +788,7 @@ BedOpsCommandHandler.prototype = {
             return { success: false, conflict: true, message: "Destination ward is currently closed." };
         }
 
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         alloc.setValue("status", "occupied");
         alloc.setValue("arrived_at", nowStr);
         alloc.setValue("arrival_confirmed_by", gs.getUserID());
@@ -836,7 +836,7 @@ BedOpsCommandHandler.prototype = {
 
     _validateBedForPlacement: function(bedId, req) {
         var resolver = new x_2307780_sentin_0.BedStateResolver();
-        resolver.reconcileExpiredHolds(bedId);
+        resolver.reconcileAndGetLiveState();
 
         var bed = new GlideRecord("x_2307780_sentin_0_bed");
         if (!bed.get(bedId)) return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed not found." };
@@ -845,7 +845,7 @@ BedOpsCommandHandler.prototype = {
         var faultGr = new GlideRecord("x_2307780_sentin_0_bed_work");
         faultGr.addQuery("bed", bedId);
         faultGr.addQuery("work_type", "maintenance_repair");
-        faultGr.addQuery("state", "IN", "reported,assigned,in_progress,parts_pending");
+        faultGr.addQuery("state", "IN", "1,2");
         faultGr.setLimit(1);
         faultGr.query();
         if (faultGr.next()) {
@@ -953,7 +953,7 @@ BedOpsCommandHandler.prototype = {
 
     _closeWorkTasks: function(bedId, workTypesCsv, opts) {
         opts = opts || {};
-        var nowStr = new GlideDateTime().getDisplayValue();
+        var nowStr = new GlideDateTime().getValue();
         var gr = new GlideRecord("x_2307780_sentin_0_bed_work");
         gr.addQuery("bed", bedId);
         gr.addQuery("work_type", "IN", workTypesCsv);

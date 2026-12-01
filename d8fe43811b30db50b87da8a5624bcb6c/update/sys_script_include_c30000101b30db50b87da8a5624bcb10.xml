@@ -5,7 +5,7 @@
         <api_name>x_2307780_sentin_0.BaselineManager</api_name>
         <caller_access/>
         <client_callable>false</client_callable>
-        <description>Dry-run cleanup manifest and repeatable 1-bed baseline (plus optional Ward B transfer fixture) for Sentinels Bed Operations Pilot.</description>
+        <description>Dry-run cleanup manifest, diagnostic snapshot, and repeatable 10-bed baseline (3 depts, 4 wards, 4 rooms, 10 beds) for Sentinels Bed Operations Pilot.</description>
         <name>BaselineManager</name>
         <script><![CDATA[var BaselineManager = Class.create();
 BaselineManager.prototype = {
@@ -40,9 +40,29 @@ BaselineManager.prototype = {
         return counts;
     },
 
-    dryRunCleanup: function() {
-        var manifest = { counts: this.getCounts(), preserved: ['sys_user', 'sys_user_group', 'sys_user_has_role', 'x_2307780_sentin_0_policy', 'app_metadata'] };
-        return manifest;
+    captureDiagnosticSnapshot: function() {
+        var snap = {
+            server_now_utc: new GlideDateTime().getValue(),
+            server_now_display: new GlideDateTime().getDisplayValue(),
+            counts: this.getCounts(),
+            latest_shift: null,
+            preserved: ['sys_user', 'sys_user_group', 'sys_user_grmember', 'sys_user_has_role', 'x_2307780_sentin_0_policy']
+        };
+        var sh = new GlideRecord('x_2307780_sentin_0_nurse_shift');
+        sh.orderByDesc('sys_created_on');
+        sh.setLimit(1);
+        sh.query();
+        if (sh.next()) {
+            snap.latest_shift = {
+                sys_id: sh.getUniqueValue(),
+                nurse: sh.getDisplayValue('nurse'),
+                ward: sh.getDisplayValue('ward'),
+                shift_start_utc: sh.getValue('shift_start'),
+                shift_end_utc: sh.getValue('shift_end'),
+                coverage_status: sh.getValue('coverage_status')
+            };
+        }
+        return snap;
     },
 
     _findFirstId: function(table, queryField, queryVal) {
@@ -61,7 +81,7 @@ BaselineManager.prototype = {
         return g.next() ? g.getUniqueValue() : '';
     },
 
-    _upsertDept: function(code, name) {
+    _upsertDept: function(code, name, order) {
         var gr = new GlideRecord('x_2307780_sentin_0_dept');
         gr.addQuery('code', code);
         gr.setLimit(1);
@@ -69,6 +89,7 @@ BaselineManager.prototype = {
         if (gr.next()) {
             gr.setValue('name', name);
             gr.setValue('active', true);
+            gr.setValue('display_order', order);
             gr.update();
             return gr.getUniqueValue();
         }
@@ -76,11 +97,11 @@ BaselineManager.prototype = {
         gr.setValue('code', code);
         gr.setValue('name', name);
         gr.setValue('active', true);
-        gr.setValue('display_order', 1);
+        gr.setValue('display_order', order);
         return gr.insert();
     },
 
-    _upsertWard: function(code, name, deptId, policyId, nGrp, hGrp, mGrp, eGrp) {
+    _upsertWard: function(code, name, deptId, careLevel, wing, policyId, nGrp, hGrp, mGrp, eGrp) {
         var gr = new GlideRecord('x_2307780_sentin_0_ward');
         gr.addQuery('code', code);
         gr.setLimit(1);
@@ -91,10 +112,10 @@ BaselineManager.prototype = {
         }
         gr.setValue('name', name);
         gr.setValue('department', deptId);
-        gr.setValue('care_level', 'general');
+        gr.setValue('care_level', careLevel);
         gr.setValue('placement_status', 'open');
         gr.setValue('active', true);
-        gr.setValue('floor_wing', '1st Floor');
+        gr.setValue('floor_wing', wing);
         if (policyId) gr.setValue('policy', policyId);
         if (nGrp) gr.setValue('nursing_group', nGrp);
         if (hGrp) gr.setValue('housekeeping_group', hGrp);
@@ -103,7 +124,7 @@ BaselineManager.prototype = {
         return gr.isValidRecord() ? (gr.update() || gr.getUniqueValue()) : gr.insert();
     },
 
-    _upsertRoom: function(code, label, wardId) {
+    _upsertRoom: function(code, label, wardId, cap, oxy, vent, iso) {
         var gr = new GlideRecord('x_2307780_sentin_0_room');
         gr.addQuery('code', code);
         gr.setLimit(1);
@@ -115,13 +136,15 @@ BaselineManager.prototype = {
         gr.setValue('label_name', label);
         gr.setValue('ward', wardId);
         gr.setValue('tier', 'shared');
-        gr.setValue('bed_capacity', 1);
-        gr.setValue('oxygen_available', true);
+        gr.setValue('bed_capacity', cap);
+        gr.setValue('oxygen_available', !!oxy);
+        gr.setValue('ventilator_capable', !!vent);
+        gr.setValue('isolation_capable', !!iso);
         gr.setValue('active', true);
         return gr.isValidRecord() ? (gr.update() || gr.getUniqueValue()) : gr.insert();
     },
 
-    _upsertBed: function(bedCode, roomId) {
+    _upsertBed: function(bedCode, roomId, careLevel, order, oxy, vent, iso) {
         var gr = new GlideRecord('x_2307780_sentin_0_bed');
         gr.addQuery('bed_code', bedCode);
         gr.setLimit(1);
@@ -134,13 +157,15 @@ BaselineManager.prototype = {
         gr.setValue('in_service', true);
         gr.setValue('occupancy', 'vacant');
         gr.setValue('readiness', 'ready');
-        gr.setValue('care_level', 'general');
-        gr.setValue('oxygen_available', true);
-        gr.setValue('display_order', 1);
+        gr.setValue('care_level', careLevel);
+        gr.setValue('oxygen_available', !!oxy);
+        gr.setValue('ventilator_capable', !!vent);
+        gr.setValue('isolation_capable', !!iso);
+        gr.setValue('display_order', order);
         return gr.isValidRecord() ? (gr.update() || gr.getUniqueValue()) : gr.insert();
     },
 
-    executeReset: function(includeTransferFixture) {
+    executeReset: function() {
         for (var i = 0; i < this._tables.length; i++) {
             var gr = new GlideRecord(this._tables[i]);
             gr.query();
@@ -148,33 +173,59 @@ BaselineManager.prototype = {
                 gr.deleteRecord();
             }
         }
-        return this.seedBaseline(includeTransferFixture);
+        return this.seedBaseline();
     },
 
-    seedBaseline: function(includeTransferFixture) {
+    clearOperationalOnly: function() {
+        var opTables = this._tables.slice(0, 10);
+        for (var i = 0; i < opTables.length; i++) {
+            var gr = new GlideRecord(opTables[i]);
+            gr.query();
+            while (gr.next()) {
+                gr.deleteRecord();
+            }
+        }
+        return this.seedBaseline();
+    },
+
+    seedBaseline: function() {
         var policyId = this._findFirstId('x_2307780_sentin_0_policy', 'active', true);
         var nGrp = this._findGroupByNameLike('Nursing') || this._findGroupByNameLike('Nurse');
         var hGrp = this._findGroupByNameLike('Housekeeping');
         var mGrp = this._findGroupByNameLike('Maintenance');
         var eGrp = this._findGroupByNameLike('Escalation') || nGrp;
 
-        var deptId = this._upsertDept('DGM', 'Demo General Medicine');
-        var wardAId = this._upsertWard('DWA', 'Demo Ward A', deptId, policyId, nGrp, hGrp, mGrp, eGrp);
-        var roomAId = this._upsertRoom('RA1', 'Room A1', wardAId);
-        var bedAId = this._upsertBed('A-01', roomAId);
+        // 3 Departments
+        var dGm = this._upsertDept('GM', 'General Medicine', 1);
+        var dGs = this._upsertDept('GS', 'General Surgery', 2);
+        var dCc = this._upsertDept('CC', 'Critical Care', 3);
 
-        var fixture = null;
-        if (includeTransferFixture) {
-            var wardBId = this._upsertWard('DWB', 'Demo Ward B', deptId, policyId, nGrp, hGrp, mGrp, eGrp);
-            var roomBId = this._upsertRoom('RB1', 'Room B1', wardBId);
-            var bedBId = this._upsertBed('B-01', roomBId);
-            fixture = { ward_b: wardBId, room_b1: roomBId, bed_b01: bedBId };
-        }
+        // 4 Wards
+        var wMwa = this._upsertWard('MWA', 'Medical Ward A', dGm, 'general', '2nd Floor West', policyId, nGrp, hGrp, mGrp, eGrp);
+        var wMwb = this._upsertWard('MWB', 'Medical Ward B', dGm, 'general', '2nd Floor East', policyId, nGrp, hGrp, mGrp, eGrp);
+        var wSrg = this._upsertWard('SURG', 'Surgical Ward', dGs, 'surgical', '3rd Floor West', policyId, nGrp, hGrp, mGrp, eGrp);
+        var wHdu = this._upsertWard('HDU', 'High Dependency Unit', dCc, 'hdu', '3rd Floor South', policyId, nGrp, hGrp, mGrp, eGrp);
+
+        // 4 Rooms
+        var rA101 = this._upsertRoom('A101', 'A101', wMwa, 2, true, false, false);
+        var rB101 = this._upsertRoom('B101', 'B101', wMwb, 2, true, false, false);
+        var rS101 = this._upsertRoom('S101', 'S101', wSrg, 3, true, false, false);
+        var rH101 = this._upsertRoom('H101', 'H101', wHdu, 3, true, true, false);
+
+        // 10 Beds
+        this._upsertBed('MED-01', rA101, 'general', 1, true, false, false);
+        this._upsertBed('MED-02', rA101, 'general', 2, true, false, false);
+        this._upsertBed('MED-03', rB101, 'general', 1, true, false, false);
+        this._upsertBed('MED-04', rB101, 'general', 2, true, false, false);
+        this._upsertBed('SUR-01', rS101, 'surgical', 1, true, false, false);
+        this._upsertBed('SUR-02', rS101, 'surgical', 2, true, false, false);
+        this._upsertBed('SUR-03', rS101, 'surgical', 3, true, false, false);
+        this._upsertBed('HDU-01', rH101, 'hdu', 1, true, true, false);
+        this._upsertBed('HDU-02', rH101, 'hdu', 2, true, true, false);
+        this._upsertBed('HDU-03', rH101, 'hdu', 3, true, true, false);
 
         return {
             success: true,
-            baseline: { department: deptId, ward_a: wardAId, room_a1: roomAId, bed_a01: bedAId },
-            transfer_fixture: fixture,
             counts: this.getCounts()
         };
     },

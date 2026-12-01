@@ -407,6 +407,12 @@
     for (var i = 0; i < list.length; i++) if (list[i].alloc_id === allocId) return list[i];
     return null;
   }
+  function findPatient(admId) {
+    var list = (state.data && state.data.my_patients) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].admission_id === admId) return list[i];
+    if (state.drawerStay && state.drawerStay.admission_id === admId) return state.drawerStay;
+    return null;
+  }
 
   function openModal(title, bodyHtml, footHtml) {
     state.modalOpen = true;
@@ -593,18 +599,22 @@
   };
 
   window.hnOpenHandoverModal = function(admId) {
-    var nurses = (state.data && state.data.ward_nurses) || [];
+    var nurses = (state.data && state.data.eligible_ward_nurses) || [];
+    var curUid = (state.data && state.data.user_id) || '';
     var opts = '<option value="">-- Choose receiving nurse --</option>';
+    var count = 0;
     for (var i = 0; i < nurses.length; i++) {
-      if (nurses[i].coverage_status !== 'absent') {
-        opts += '<option value="' + esc(nurses[i].nurse_id) + '">' + esc(nurses[i].nurse_name) + ' (' + esc(nurses[i].coverage_status) + ')</option>';
+      if (nurses[i].sys_id !== curUid) {
+        opts += '<option value="' + esc(nurses[i].sys_id) + '">' + esc(nurses[i].name) + ' (' + esc(nurses[i].coverage_status) + ')</option>';
+        count++;
       }
     }
     openModal('Hand over care',
-      '<div><label class="sr-lbl" for="hoNurse">Incoming nurse</label><select id="hoNurse" class="sr-input">' + opts + '</select></div>' +
+      (count === 0 ? '<div class="sr-card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B;">No other on-duty nurses are currently covering this ward.</div>' : '') +
+      '<div><label class="sr-lbl" for="hoNurse">Incoming nurse</label><select id="hoNurse" class="sr-input"' + (count === 0 ? ' disabled' : '') + '>' + opts + '</select></div>' +
       '<div><label class="sr-lbl" for="hoReason">Handover note</label><input id="hoReason" type="text" class="sr-input" placeholder="End of shift handover" /></div>',
       '<button type="button" class="hr-btn-secondary" onclick="window.hnCloseModal()">Cancel</button>' +
-      '<button type="button" class="hr-btn-primary" onclick="window.hnDoHandover(\'' + esc(admId) + '\')">Confirm handover</button>');
+      '<button type="button" class="hr-btn-primary"' + (count === 0 ? ' disabled' : '') + ' onclick="window.hnDoHandover(\'' + esc(admId) + '\')">Confirm handover</button>');
   };
   window.hnDoHandover = function(admId) {
     callAjax('handoverCase', { sysparm_admission_id: admId, sysparm_to_nurse_id: el('hoNurse').value, sysparm_reason: el('hoReason').value }, function(res) {
@@ -676,6 +686,19 @@
         '<div><strong>Equipment:</strong> ' + (caps.length ? esc(caps.join(' · ')) : 'Standard') + '</div>' +
         (b.last_updated ? '<div><strong>Last updated:</strong> ' + esc(b.last_updated) + '</div>' : '');
       if (b.state_key === 'occupied' && b.occupied_patient) {
+        state.drawerStay = {
+          admission_id: b.admission_id,
+          adm_number: b.adm_number,
+          adm_mod: b.adm_mod || 0,
+          patient_name: b.occupied_patient,
+          bed_id: b.bed_id || bedId,
+          bed_code: b.bed_code,
+          ward_name: b.ward_name,
+          expected_discharge_day: b.expected_discharge_day || '',
+          estimate_shareable: !!b.estimate_shareable,
+          assign_id: b.assign_id || '',
+          assign_version: b.assign_version || 1
+        };
         h += '<div class="sr-card" style="background:#F4FAFE;margin-top:6px;">' +
           '<div><strong>Patient:</strong> ' + esc(b.occupied_patient) + (b.patient_number ? ' (' + esc(b.patient_number) + ')' : '') + '</div>' +
           '<div><strong>Stay:</strong> ' + esc(b.adm_number) + ' · ' + esc(b.admission_state_label) + '</div>' +
@@ -683,7 +706,12 @@
           '<div><strong>Responsible nurse:</strong> ' + esc(b.responsible_nurse || 'Unassigned') + '</div>' +
           '<div><strong>Expected discharge:</strong> ' + esc(b.expected_discharge_date || 'Discharge date not recorded') + '</div>' +
         '</div>';
-        if (b.is_mine && b.admission_id) {
+        if (!b.has_assignment) {
+          h += '<div class="sr-card" style="margin-top:8px;border-color:#FCD34D;background:#FEF3C7;color:#92400E;">' +
+            '<strong>Unassigned stay:</strong> A Ward Manager must assign an on-duty nurse before clinical actions can be recorded.' +
+            (state.data && state.data.is_manager ? ' <a href="/x_2307780_sentin_0_hsp_nurse_manager.do" style="font-weight:700;color:#032D42;margin-left:6px;">Open Shifts &amp; Coverage ↗</a>' : '') +
+          '</div>';
+        } else if (b.is_mine && b.admission_id) {
           h += '<div class="sr-actions-row" style="margin-top:8px;">' +
             '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenDischargeEstModal(\'' + esc(b.admission_id) + '\')">Expected discharge</button>' +
             '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenTransferModal(\'' + esc(b.admission_id) + '\')">Request transfer</button>' +
