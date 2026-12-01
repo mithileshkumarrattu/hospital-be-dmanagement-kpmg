@@ -92,3 +92,18 @@
   - `NurseAjax.listEligibleNurses(wardId)` now filters to active `x_2307780_sentin_0.nurse` users in the selected ward's `nursing_group` / `fallback_group`.
 - **10-Bed Baseline (`BaselineManager`, `c3000010...`)**: Updated to `captureDiagnosticSnapshot()`, `executeReset()`, `clearOperationalOnly()`, and `seedBaseline()` for 3 depts (`GM`, `GS`, `CC`), 4 wards (`Medical Ward A`, `Medical Ward B`, `Surgical Ward`, `High Dependency Unit`), 4 rooms (`A101`, `B101`, `S101`, `H101`), and 10 beds (`MED-01..02`, `MED-03..04`, `SUR-01..03`, `HDU-01..03`).
 - Built and deployed to `dev475475` (`rollback sys_id=0b37c9871b345b90b87da8a5624bcbbc`). Awaiting user password sign-in on `ifl_password_login.do` to execute snapshot, 10-bed reset, and live journey.
+
+
+## [2026-12-01 11:13] Connected 10-Bed Live E2E Journey Passed & Clean Baseline Restored
+- **Fixes deployed**:
+  - `NurseAjax.listEligibleNurses` (`e8da45031bb45b90b87da8a5624bcb0c`): fixed `sys_user` query to filter by `sys_id IN (...)` instead of `setLimit(100)` before filtering.
+  - `NurseAjax.requestTransfer` (`94edc98b1bb45b90b87da8a5624bcba4`): fixed `val.wardGr` / `val.bedGr` (was `val.ward` / `val.bed`), added `claim_key`, and switched `held_at` / `requested_at` to `getValue()` UTC instants.
+- **Pre-reset snapshot (`2026-12-01 05:09:33 UTC`)**: `bed: 12, room: 5, ward: 3, dept: 3, op_event: 54, bed_alloc: 21, patient: 16, adm: 13, nurse_shift: 10, adm_cntct: 8, bed_work: 3, transfer: 0, nurse_assign: 0, acc_grant: 0`.
+- **Non-admin test accounts provisioned**: `hsp_reception_test`, `hsp_manager_test`, `hsp_nurse_a` (`Medical Ward A`), `hsp_nurse_b` (`Medical Ward A` & `Medical Ward B`), `hsp_hk_test` (all 4 wards).
+- **Connected live journey passed**:
+  - `hsp_nurse_manager.do`: 8h `On duty` shifts for `hsp_nurse_a` & `hsp_nurse_b` (`on_duty`, persisted across reload).
+  - `hsp_reception.do`: blank-name validation verified; `Test Patient Three` admitted & `MED-01` reserved (`ADM0100017`, `9 available · 0 waiting · 1 reserved`).
+  - `hsp_nurse.do`: `Confirm arrival` -> `MED-01` Occupied; `Expected discharge` (`2026-12-06`) persisted across reload; `Request transfer` to `MED-03` (`TRF0100001`); source departure (`MED-01` -> cleaning); destination arrival (`MED-03` Occupied under `ADM0100017`); hospital departure (`MED-03` -> cleaning).
+  - `hsp_housekeeping.do`: claimed & completed `BWK0100004` (`MED-01`) & `BWK0100005` (`MED-03`).
+  - `hsp_nurse.do` + `hsp_reception.do`: checked both beds ready -> `10 available beds · 0 waiting · 0 reserved`.
+- **Clean 10-bed baseline restored**: `dept: 3, ward: 4, room: 4, bed: 10`, all 10 operational tables `0`.

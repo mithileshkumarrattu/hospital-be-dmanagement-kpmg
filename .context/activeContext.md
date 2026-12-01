@@ -54,3 +54,8 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 ## [2026-12-01 10:36] Stabilized Fixes Deployed (10-Bed Baseline Ready)
 - Rollback `sys_id`: `0b37c9871b345b90b87da8a5624bcbbc`
 - Status: Deployed. User is on `dev475475.service-now.com/ifl_password_login.do`; once signed in, execute `BaselineManager.captureDiagnosticSnapshot()` -> `executeReset()` -> live 10-bed journey -> `clearOperationalOnly()`.
+
+
+## [2026-12-01 11:13] 10-Bed Baseline Clean & Verified
+- Latest deployment rollback `sys_id`: `94edc98b1bb45b90b87da8a5624bcba4`
+- Baseline state: `dept=3, ward=4, room=4, bed=10`, all operational tables `0`. Ready for user manual verification.

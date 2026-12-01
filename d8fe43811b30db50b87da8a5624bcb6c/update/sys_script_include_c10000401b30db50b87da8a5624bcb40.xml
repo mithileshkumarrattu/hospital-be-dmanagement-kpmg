@@ -843,7 +843,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
             var val = handler._validateBedForPlacement(destBedId, {});
             if (!val.eligible) return this._json({ success: false, conflict: true, message: val.reason });
-            destWardId = val.ward.getUniqueValue();
+            destWardId = val.wardGr.getUniqueValue();
             var dAlloc = new GlideRecord('x_2307780_sentin_0_bed_alloc');
             dAlloc.initialize();
             dAlloc.setValue('admission', admId);
@@ -851,11 +851,12 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             dAlloc.setValue('status', 'held');
             dAlloc.setValue('purpose', 'transfer');
             dAlloc.setValue('held_by', ctx.user_id);
-            dAlloc.setValue('held_at', new GlideDateTime().getDisplayValue());
+            dAlloc.setValue('held_at', new GlideDateTime().getValue());
+            dAlloc.setValue('claim_key', destBedId + ':active');
             destAllocId = dAlloc.insert();
             if (!destAllocId) return this._json({ success: false, conflict: true, message: 'Destination bed was just reserved by someone else.' });
-            val.bed.setValue('occupancy', 'held');
-            val.bed.update();
+            val.bedGr.setValue('occupancy', 'held');
+            val.bedGr.update();
             trState = 'dest_held';
         }
 
@@ -870,7 +871,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         tr.setValue('transfer_state', trState);
         tr.setValue('transfer_reason', reason);
         tr.setValue('requested_by', ctx.user_id);
-        tr.setValue('requested_at', new GlideDateTime().getDisplayValue());
+        tr.setValue('requested_at', new GlideDateTime().getValue());
         var tid = tr.insert();
 
         return this._json({ success: true, message: destAllocId ? 'Transfer created and destination bed reserved (source remains occupied).' : 'Transfer requested (waiting for destination bed).', transfer_id: tid });
@@ -1395,17 +1396,23 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             }
         }
 
+        var targetIds = [];
+        if (allowedUsers !== null) {
+            for (var k in allowedUsers) if (Object.prototype.hasOwnProperty.call(allowedUsers, k)) targetIds.push(k);
+        } else {
+            for (var k2 in nurseRoleUsers) if (Object.prototype.hasOwnProperty.call(nurseRoleUsers, k2)) targetIds.push(k2);
+        }
         var list = [];
-        var uGr = new GlideRecord('sys_user');
-        uGr.addQuery('active', true);
-        uGr.orderBy('name');
-        uGr.setLimit(100);
-        uGr.query();
-        while (uGr.next()) {
-            var id = uGr.getUniqueValue();
-            if (!nurseRoleUsers[id]) continue;
-            if (allowedUsers !== null && !allowedUsers[id]) continue;
-            list.push({ sys_id: id, name: uGr.getValue('name'), user_name: uGr.getValue('user_name') });
+        if (targetIds.length > 0) {
+            var uGr = new GlideRecord('sys_user');
+            uGr.addQuery('sys_id', 'IN', targetIds.join(','));
+            uGr.addQuery('active', true);
+            uGr.orderBy('name');
+            uGr.setLimit(200);
+            uGr.query();
+            while (uGr.next()) {
+                list.push({ sys_id: uGr.getUniqueValue(), name: uGr.getValue('name'), user_name: uGr.getValue('user_name') });
+            }
         }
         return this._json({ success: true, users: list });
     },
