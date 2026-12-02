@@ -268,12 +268,12 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         bGr.query();
         while (bGr.next()) {
             var bid = bGr.getUniqueValue();
-            var eff = resolver.computeBedEffectiveState(bGr, liveState);
-            if (eff.state_key !== 'available') continue;
             var rm = bGr.room.getRefRecord();
             if (!rm.isValidRecord() || rm.getValue('active') != '1') continue;
             var wd = rm.ward.getRefRecord();
             if (!wd.isValidRecord() || wd.getValue('active') != '1' || wd.getValue('placement_status') !== 'open') continue;
+            var eff = resolver.computeBedState(bGr, liveState, wd.getValue('placement_status') || 'open');
+            if (eff.state_key !== 'available') continue;
             if (deptId && wd.getValue('department') !== deptId) continue;
             var bCare = bGr.getValue('care_level') || wd.getValue('care_level') || 'general';
             if (careLevel && bCare !== careLevel) continue;
@@ -329,6 +329,41 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         return this._json(handler.cancelHold(allocId, reason, requeue));
     },
 
+    listAttendantUsers: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().listAttendantUsers());
+    },
+
+    listStayGrants: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var admId = this.getParameter('sysparm_admission_id') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().listStayGrants(admId));
+    },
+
+    issueAttendantGrant: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var admId = this.getParameter('sysparm_admission_id') || '';
+        var userId = this.getParameter('sysparm_portal_user_id') || '';
+        var gType = this.getParameter('sysparm_grant_type') || 'designated_attendant';
+        var hrs = this.getParameter('sysparm_valid_hours') || '72';
+        var canLoc = this.getParameter('sysparm_can_view_location') === 'true';
+        var note = this.getParameter('sysparm_consent_note') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().issueAttendantGrant(admId, userId, gType, hrs, canLoc, note));
+    },
+
+    revokeAttendantGrant: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var gid = this.getParameter('sysparm_grant_id') || '';
+        var reason = this.getParameter('sysparm_reason') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().revokeAttendantGrant(gid, reason));
+    },
+
+    restoreAttendantGrant: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var gid = this.getParameter('sysparm_grant_id') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().restoreAttendantGrant(gid));
+    },
+
     getBedDetails: function() {
         if (!this._hasReceptionAccess()) return this._deny();
         var bedId = this.getParameter('sysparm_bed_id') || '';
@@ -375,6 +410,8 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             if (occAlloc.next()) {
                 var admRef = occAlloc.admission.getRefRecord();
                 if (admRef.isValidRecord()) {
+                    info.admission_id = admRef.getUniqueValue();
+                    info.adm_number = admRef.getValue('number') || '';
                     info.occupied_patient = admRef.getDisplayValue('patient') || null;
                     info.expected_discharge_date = admRef.getDisplayValue('expected_discharge_day') || 'Discharge date not recorded';
                 }

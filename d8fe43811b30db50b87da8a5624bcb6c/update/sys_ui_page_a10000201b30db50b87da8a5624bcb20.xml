@@ -207,6 +207,7 @@
         '</div>' +
         '<div class="sr-actions-row">' +
           (hasPhone ? '<a class="hr-btn-secondary" href="tel:' + esc(h.contact_phone) + '">Call family</a>' : '') +
+          '<button type="button" class="hr-btn-secondary" onclick="window.srOpenAttendantModal(\'' + esc(h.admission_id) + '\',\'' + esc(h.adm_number) + '\')">Attendant access</button>' +
           '<button type="button" class="hr-btn-primary" onclick="window.srOpenContactModal(\'' + esc(h.admission_id) + '\')">Log contact</button>' +
           '<button type="button" class="hr-btn-danger" onclick="window.srOpenReleaseModal(\'' + esc(h.alloc_id) + '\')">Release reservation</button>' +
         '</div></div>';
@@ -432,7 +433,8 @@
           '<div class="sr-pat-name">' + esc(q.patient_name) + '</div>' +
           '<div class="sr-meta">' + esc(q.department_name) + ' · Preferred: ' + esc(q.preferred_ward_name) + ' · Care: ' + esc(q.care_level_label) + ' · Waiting at: ' + esc(q.wait_location_label) + '</div>' +
         '</div>' +
-        '<div><button type="button" class="hr-btn-green" onclick="window.srOpenOfferModal(\'' + esc(q.sys_id) + '\')">Offer bed</button></div></div>';
+        '<div class="sr-actions-row"><button type="button" class="hr-btn-secondary" onclick="window.srOpenAttendantModal(\'' + esc(q.sys_id) + '\',\'' + esc(q.number) + '\')">Attendant access</button>' +
+        '<button type="button" class="hr-btn-green" onclick="window.srOpenOfferModal(\'' + esc(q.sys_id) + '\')">Offer bed</button></div></div>';
       }
       html += '</div>';
     }
@@ -1110,11 +1112,94 @@
         h += '<div class="sr-card" style="background:#F4FAFE;margin-top:4px;">' +
           '<div><strong>Current patient:</strong> ' + esc(b.occupied_patient) + '</div>' +
           '<div><strong>Expected discharge date:</strong> ' + esc(b.expected_discharge_date || 'Discharge date not recorded') + '</div>' +
+          (b.admission_id ? '<div style="margin-top:8px;"><button type="button" class="hr-btn-secondary" onclick="window.srOpenAttendantModal(\'' + esc(b.admission_id) + '\',\'' + esc(b.adm_number || '') + '\')">Attendant access</button></div>' : '') +
         '</div>';
       }
       if (b.block_reason) h += '<div class="sr-err-txt">Reason: ' + esc(b.block_reason) + '</div>';
       if (b.expected_ready_time) h += '<div class="sr-meta">Estimated ready: ' + esc(b.expected_ready_time) + '</div>';
       body.innerHTML = h;
+    });
+  };
+
+  window.srOpenAttendantModal = function(admId, admNum) {
+    el('srModalHost').innerHTML = '<div class="sr-backdrop"><div class="sr-dialog" role="dialog" aria-modal="true">' +
+      '<div class="sr-dialog-head"><h3>Attendant access — ' + esc(admNum || admId) + '</h3><button type="button" class="hr-btn-secondary" onclick="window.srCloseModal()">Close</button></div>' +
+      '<div class="sr-dialog-body sr-stack" id="attBody"><div class="sr-meta">Loading attendant access grants...</div></div>' +
+      '<div class="sr-dialog-foot"><button type="button" class="hr-btn-secondary" onclick="window.srCloseModal()">Close</button></div></div></div>';
+    window.srReloadAttendantModal(admId);
+  };
+  window.srReloadAttendantModal = function(admId) {
+    callAjax('listAttendantUsers', null, function(uRes) {
+      var users = (uRes && uRes.users) ? uRes.users : [];
+      callAjax('listStayGrants', { sysparm_admission_id: admId }, function(gRes) {
+        var body = el('attBody');
+        if (!body) return;
+        var grants = (gRes && gRes.grants) ? gRes.grants : [];
+        var uOpts = '<option value="">-- Select attendant account --</option>';
+        for (var u = 0; u < users.length; u++) {
+          uOpts += '<option value="' + esc(users[u].sys_id) + '">' + esc(users[u].name) + ' (' + esc(users[u].user_name) + ')</option>';
+        }
+        var h = '<div id="attErr" class="sr-err-txt"></div>' +
+          '<div class="sr-card sr-stack">' +
+            '<div><strong>Issue new attendant access</strong></div>' +
+            '<div class="sr-grid-2">' +
+              '<div><label class="sr-lbl" for="attUser">Attendant account</label><select id="attUser" class="sr-input">' + uOpts + '</select></div>' +
+              '<div><label class="sr-lbl" for="attType">Grant type</label><select id="attType" class="sr-input"><option value="designated_attendant">Designated Attendant</option><option value="authorized_visitor">Authorized Visitor</option><option value="patient_self">Patient Self</option></select></div>' +
+              '<div><label class="sr-lbl" for="attHours">Valid window (hours)</label><input id="attHours" type="number" min="1" max="720" value="72" class="sr-input" /></div>' +
+              '<div><label class="sr-lbl" for="attConsent">Recorded consent note *</label><input id="attConsent" type="text" class="sr-input" placeholder="Signed consent / verbal check" /></div>' +
+            '</div>' +
+            '<label style="display:flex;align-items:center;gap:8px;font-weight:500;"><input type="checkbox" id="attLoc" checked /> Share bed/ward location</label>' +
+            '<div><button type="button" class="hr-btn-primary" onclick="window.srIssueGrant(\'' + esc(admId) + '\')">Issue access</button></div>' +
+          '</div>';
+        h += '<div><strong>Existing grants (' + grants.length + ')</strong></div>';
+        if (grants.length === 0) {
+          h += '<div class="sr-meta">No attendant grants issued for this stay yet.</div>';
+        } else {
+          for (var i = 0; i < grants.length; i++) {
+            var g = grants[i];
+            var isAct = g.access_status === 'active';
+            var isRev = g.access_status === 'revoked';
+            h += '<div class="sr-card sr-row-card"><div><strong>' + esc(g.portal_user_name) + '</strong> ' +
+              '<span class="sr-badge ' + (isAct ? 'sr-b-ready' : 'sr-b-blocked') + '">' + esc(g.access_status) + '</span>' +
+              '<div class="sr-meta">' + esc(g.grant_type) + ' · Location: ' + (g.can_view_location ? 'Shared' : 'Hidden') + ' · Until: ' + esc(g.valid_until || 'None') + '</div></div>' +
+              '<div class="sr-actions-row">' +
+                (isAct ? '<button type="button" class="hr-btn-danger" onclick="window.srRevokeGrant(\'' + esc(g.sys_id) + '\',\'' + esc(admId) + '\')">Revoke</button>' : '') +
+                (isRev ? '<button type="button" class="hr-btn-secondary" onclick="window.srRestoreGrant(\'' + esc(g.sys_id) + '\',\'' + esc(admId) + '\')">Restore</button>' : '') +
+              '</div></div>';
+          }
+        }
+        body.innerHTML = h;
+      });
+    });
+  };
+  window.srIssueGrant = function(admId) {
+    var uid = el('attUser').value;
+    var note = (el('attConsent').value || '').trim();
+    var err = el('attErr');
+    if (!uid) { if (err) err.textContent = 'Select an attendant account.'; return; }
+    if (!note) { if (err) err.textContent = 'Recorded consent note is required.'; return; }
+    callAjax('issueAttendantGrant', {
+      sysparm_admission_id: admId,
+      sysparm_portal_user_id: uid,
+      sysparm_grant_type: el('attType').value,
+      sysparm_valid_hours: el('attHours').value,
+      sysparm_can_view_location: String(el('attLoc').checked),
+      sysparm_consent_note: note
+    }, function(res) {
+      if (res && res.success) { showToast('Attendant Access', res.message); window.srReloadAttendantModal(admId); }
+      else if (err) err.textContent = (res && res.message) || 'Failed to issue grant.';
+    });
+  };
+  window.srRevokeGrant = function(gid, admId) {
+    callAjax('revokeAttendantGrant', { sysparm_grant_id: gid, sysparm_reason: 'Revoked by reception' }, function(res) {
+      if (res && res.success) { showToast('Revoked', res.message); window.srReloadAttendantModal(admId); }
+      else showToast('Error', (res && res.message) || 'Failed to revoke', true);
+    });
+  };
+  window.srRestoreGrant = function(gid, admId) {
+    callAjax('restoreAttendantGrant', { sysparm_grant_id: gid }, function(res) {
+      if (res && res.success) { showToast('Restored', res.message); window.srReloadAttendantModal(admId); }
+      else showToast('Notice', (res && res.message) || 'Cannot restore grant', true);
     });
   };
 

@@ -1,538 +1,346 @@
 <?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
     <sp_widget action="INSERT_OR_UPDATE">
         <category>custom</category>
-        <client_script><![CDATA[api.controller = function () {
-    var c = this;
+        <client_script><![CDATA[api.controller = function ($scope) {
+  var c = this;
+  c.loading = false;
+  c.errorMsg = '';
+  c.deptFilter = '';
+  c.wardFilter = '';
+  c.roomFilter = '';
+  c.stateFilter = '';
+  c.drawerBed = null;
+  c.drawerLoading = false;
+  c.aiLoading = false;
+  c.aiResult = null;
+  var reqSeq = 0;
 
-    c.expandedDept = null;
-    c.submitting = false;
-    c.alertMessage = '';
-    c.alertType = '';
+  c.refresh = function () {
+    var mySeq = ++reqSeq;
+    c.loading = true;
+    c.errorMsg = '';
+    c.server.get({
+      action: 'snapshot',
+      dept_id: c.deptFilter || '',
+      ward_id: c.wardFilter || '',
+      room_id: c.roomFilter || '',
+      state_filter: c.stateFilter || ''
+    }).then(function (resp) {
+      if (mySeq !== reqSeq) return;
+      c.loading = false;
+      if (resp && resp.data && resp.data.authorized !== false) {
+        c.data = resp.data;
+        c.aiResult = null;
+      } else if (resp && resp.data && resp.data.authorized === false) {
+        c.data = { authorized: false, message: resp.data.message };
+      } else {
+        c.errorMsg = 'Snapshot unavailable. Check your connection and retry.';
+      }
+    }, function () {
+      if (mySeq !== reqSeq) return;
+      c.loading = false;
+      c.errorMsg = 'Snapshot unavailable. Check your connection and retry.';
+    });
+  };
 
-    c.toggleDept = function (dept) {
-        if (c.expandedDept === dept.sys_id) {
-            c.expandedDept = null;
-        } else {
-            c.expandedDept = dept.sys_id;
-        }
-    };
+  c.onDeptChange = function () { c.wardFilter = ''; c.roomFilter = ''; c.refresh(); };
+  c.onWardChange = function () { c.roomFilter = ''; c.refresh(); };
+  c.onRoomChange = function () { c.refresh(); };
+  c.toggleState = function (key) { c.stateFilter = (c.stateFilter === key) ? '' : key; c.refresh(); };
+  c.clearFilters = function () { c.deptFilter = ''; c.wardFilter = ''; c.roomFilter = ''; c.stateFilter = ''; c.refresh(); };
 
-    c.isDeptExpanded = function (dept) {
-        return c.expandedDept === dept.sys_id;
-    };
+  c.openBed = function (bedId) {
+    c.drawerLoading = true;
+    c.drawerBed = null;
+    c.server.get({ action: 'bed_drawer', bed_id: bedId }).then(function (resp) {
+      c.drawerLoading = false;
+      if (resp && resp.data && resp.data.bed_drawer) {
+        c.drawerBed = resp.data.bed_drawer;
+      }
+    }, function () { c.drawerLoading = false; });
+  };
+  c.closeDrawer = function () { c.drawerBed = null; };
 
-    c.acknowledgeEscalation = function (delay) {
-        c.submitting = true;
-        c.data.action = 'acknowledge_escalation';
-        c.data.delay_id = delay.sys_id;
-        c.server.update().then(function () {
-            c.submitting = false;
-            if (c.data.actionResult) {
-                c.alertMessage = c.data.actionResult.message;
-                c.alertType = c.data.actionResult.success ? 'success' : 'danger';
-                c.data.action = null;
-                c.data.actionResult = null;
-            }
-        });
-    };
+  c.runAiSummary = function () {
+    c.aiLoading = true;
+    c.aiResult = null;
+    c.server.get({
+      action: 'ai_summary',
+      dept_id: c.deptFilter || '',
+      ward_id: c.wardFilter || '',
+      room_id: c.roomFilter || ''
+    }).then(function (resp) {
+      c.aiLoading = false;
+      if (resp && resp.data && resp.data.ai_result) {
+        c.aiResult = resp.data.ai_result;
+      } else {
+        c.aiResult = { success: false, unavailable: true, message: 'AI bottleneck summary unavailable.' };
+      }
+    }, function () {
+      c.aiLoading = false;
+      c.aiResult = { success: false, unavailable: true, message: 'AI bottleneck summary request failed.' };
+    });
+  };
 
-    c.getUtilizationClass = function (pct) {
-        if (pct >= 90) return 'cap-util-critical';
-        if (pct >= 75) return 'cap-util-high';
-        if (pct >= 50) return 'cap-util-moderate';
-        return 'cap-util-low';
-    };
-
-    c.refresh = function () {
-        c.server.refresh();
-    };
-};
-]]></client_script>
+  var visHandler = function () {
+    if (document.visibilityState === 'visible') c.refresh();
+  };
+  document.addEventListener('visibilitychange', visHandler);
+  $scope.$on('$destroy', function () {
+    document.removeEventListener('visibilitychange', visHandler);
+  });
+};]]></client_script>
         <controller_as>c</controller_as>
-        <css>/* ═══════════════════════════════════════════════════════════════════════════
-   Capacity Dashboard — Calm, data-focused, Sentinels brand
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-.cap-container { background: #F7F8FA; min-height: 100vh; padding: 24px; color: #2D3748; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
-
-/* ── Header ────────────────────────────────────────────────────────────────── */
-.cap-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
-.cap-title { margin: 0; font-size: 26px; font-weight: 700; color: #172C32; }
-.cap-title .fa { color: #08656A; margin-right: 8px; }
-.cap-refresh-btn { border-radius: 6px; font-weight: 500; }
-
-/* ── Alert ─────────────────────────────────────────────────────────────────── */
-.cap-alert { border-radius: 6px; font-size: 14px; margin-bottom: 16px; }
-
-/* ── KPI Cards ─────────────────────────────────────────────────────────────── */
-.cap-kpi-row { margin-bottom: 24px; }
-.cap-kpi-card { background: #FFFFFF; border-radius: 8px; padding: 18px 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); text-align: center; margin-bottom: 12px; border-top: 4px solid #E8ECEE; }
-.cap-kpi-count { display: block; font-size: 32px; font-weight: 700; color: #172C32; line-height: 1.2; }
-.cap-kpi-label { display: block; font-size: 12px; font-weight: 500; color: #53656A; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px; }
-
-.cap-kpi-total { border-top-color: #08656A; } .cap-kpi-total .cap-kpi-count { color: #08656A; }
-.cap-kpi-occupancy { border-top-color: #3B82F6; } .cap-kpi-occupancy .cap-kpi-count { color: #3B82F6; }
-.cap-kpi-available { border-top-color: #059669; } .cap-kpi-available .cap-kpi-count { color: #059669; }
-.cap-kpi-waiting { border-top-color: #3B3F8C; } .cap-kpi-waiting .cap-kpi-count { color: #3B3F8C; }
-.cap-kpi-held { border-top-color: #D97706; } .cap-kpi-held .cap-kpi-count { color: #D97706; }
-.cap-kpi-blocked { border-top-color: #DC2626; } .cap-kpi-blocked .cap-kpi-count { color: #DC2626; }
-
-/* ── Panel ─────────────────────────────────────────────────────────────────── */
-.cap-panel { background: #FFFFFF; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); margin-bottom: 24px; overflow: hidden; }
-.cap-panel-header { padding: 16px 20px; border-bottom: 1px solid #E2E8F0; }
-.cap-panel-header-warn { background: #FFFBEB; }
-.cap-panel-title { margin: 0; font-size: 16px; font-weight: 700; color: #172C32; }
-.cap-panel-title .fa { color: #08656A; margin-right: 8px; }
-.cap-panel-header-warn .cap-panel-title .fa { color: #D97706; }
-
-/* ── Table ─────────────────────────────────────────────────────────────────── */
-.cap-table { margin-bottom: 0; }
-.cap-table &gt; thead &gt; tr &gt; th { background: #F8FAFB; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #53656A; padding: 12px 16px; border-bottom: 2px solid #E2E8F0; white-space: nowrap; }
-.cap-table &gt; tbody &gt; tr &gt; td { padding: 14px 16px; vertical-align: middle; border-top: 1px solid #F0F2F4; font-size: 14px; color: #2D3748; }
-
-/* Department rows */
-.cap-dept-row { cursor: pointer; }
-.cap-dept-row:hover { background: #F8FAFB; }
-.cap-expand-cell { width: 32px; text-align: center; color: #718096; }
-.cap-cell-available { font-weight: 700; color: #059669; }
-.cap-cell-waiting { font-weight: 600; color: #3B3F8C; }
-
-/* Ward rows */
-.cap-ward-row { background: #FAFBFC; }
-.cap-ward-row td { font-size: 13px; color: #4A5568; }
-.cap-ward-name { color: #718096; }
-
-/* Utilization badge */
-.cap-util-badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; }
-.cap-util-low { background: #D1FAE5; color: #065F46; }
-.cap-util-moderate { background: #DBEAFE; color: #1E40AF; }
-.cap-util-high { background: #FEF3C7; color: #92400E; }
-.cap-util-critical { background: #FEE2E2; color: #991B1B; }
-
-/* Delay rows */
-.cap-row-danger { background: #FEF2F2; }
-.cap-row-warning { background: #FFFBEB; }
-.cap-cell-elapsed { font-weight: 700; color: #DC2626; }
-.cap-ack-btn { border-radius: 6px; font-weight: 500; }
-
-/* ── Empty State ───────────────────────────────────────────────────────────── */
-.cap-empty { padding: 48px 24px; text-align: center; color: #53656A; }
-.cap-empty .fa { color: #CBD5E1; margin-bottom: 12px; }
-.cap-empty p { font-size: 15px; margin-top: 8px; }
-
-/* ── Responsive ────────────────────────────────────────────────────────────── */
-@media (max-width: 991px) {
-  .cap-kpi-card { padding: 14px 10px; }
-  .cap-kpi-count { font-size: 26px; }
+        <css>.cap-shell {
+  min-height: 100vh;
+  width: 100%;
+  background: #F4FAFE;
+  color: #032D42;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  padding: 18px 22px 48px;
 }
-@media (max-width: 767px) {
-  .cap-container { padding: 12px; }
-  .cap-title { font-size: 20px; }
-  .cap-table { display: block; overflow-x: auto; }
+.cap-top {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+  background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 20px; padding: 16px 22px; margin-bottom: 16px;
 }
-@media (max-width: 480px) {
-  .cap-header { flex-direction: column; align-items: flex-start; gap: 12px; }
+.cap-title { margin: 0; font-size: 22px; font-weight: 700; color: #032D42; }
+.cap-sub { margin: 2px 0 0; font-size: 13px; color: #42474C; }
+.cap-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cap-btn {
+  background: #032D42; color: #FFFFFF; border: 1.5px solid #032D42;
+  border-radius: 9999px; padding: 9px 18px; font-size: 14px; font-weight: 600; min-height: 44px; cursor: pointer;
 }
-</css>
+.cap-btn-sec {
+  background: #FFFFFF; color: #032D42; border: 1.5px solid #C2C7CD;
+  border-radius: 9999px; padding: 9px 16px; font-size: 14px; font-weight: 600; min-height: 44px; cursor: pointer;
+}
+.cap-btn:disabled, .cap-btn-sec:disabled { opacity: 0.6; cursor: not-allowed; }
+.cap-surface {
+  background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 20px; padding: 18px 20px; margin-bottom: 16px;
+}
+.cap-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.cap-lbl { display: block; font-size: 12px; font-weight: 600; color: #42474C; margin-bottom: 4px; }
+.cap-sel {
+  width: 100%; min-height: 44px; border-radius: 14px; border: 1.5px solid #C2C7CD; padding: 8px 12px; background: #FFFFFF; color: #032D42;
+}
+.cap-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cap-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 9999px;
+  font-size: 13px; font-weight: 600; border: 1.5px solid #DCE5EC; background: #F8FBFD; color: #032D42; cursor: pointer;
+}
+.cap-pill.active { background: #032D42; color: #FFFFFF; border-color: #032D42; }
+.cap-ward { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+.cap-room { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 12px; padding: 12px; margin-top: 10px; }
+.cap-bed-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.cap-bed {
+  border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 700; border: 1.5px solid #DCE5EC;
+  background: #FFFFFF; color: #032D42; cursor: pointer; min-height: 40px;
+}
+.cap-bed-available { background: #EAFBE7; border-color: #62D84E; color: #046E00; }
+.cap-bed-reserved { background: #E0F2FE; border-color: #7DD3FC; color: #075985; }
+.cap-bed-occupied { background: #EEF4F8; border-color: #94A3B8; color: #032D42; }
+.cap-bed-awaiting_cleaning, .cap-bed-cleaning_in_progress { background: #FEF3C7; border-color: #FCD34D; color: #92400E; }
+.cap-bed-awaiting_nurse_check { background: #EDE9FE; border-color: #C4B5FD; color: #5B21B6; }
+.cap-bed-out_of_use, .cap-bed-needs_review { background: #FEE2E2; border-color: #FCA5A5; color: #991B1B; }
+.cap-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid #DCE5EC; border-radius: 14px; margin-top: 8px; background: #FFFFFF; }
+.cap-err { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; border-radius: 14px; padding: 12px 16px; margin-bottom: 14px; }
+.cap-backdrop { position: fixed; inset: 0; background: rgba(3, 45, 66, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 9999; }
+.cap-dialog { background: #FFFFFF; border-radius: 20px; max-width: 520px; width: 100%; padding: 20px; border: 1px solid #DCE5EC; }</css>
         <data_table>sp_instance</data_table>
-        <demo_data/>
-        <description>Hospital capacity overview: occupancy rates, department metrics, delays &amp; escalations.</description>
-        <docs/>
-        <field_list/>
-        <has_preview>false</has_preview>
+        <description>Full-width Capacity Manager operational view powered by BedStateResolver and CapacityService.</description>
         <id>x_2307780_sentin_0_capacity_dashboard</id>
         <internal>false</internal>
-        <link><![CDATA[function link(scope, element, attrs, controller) {
-}]]></link>
+        <link><![CDATA[function link(scope, element, attrs, controller) {}]]></link>
         <name>Capacity Dashboard</name>
         <option_schema/>
         <public>false</public>
-        <roles/>
+        <roles>x_2307780_sentin_0.ward_manager,x_2307780_sentin_0.hospital_admin,admin</roles>
         <script><![CDATA[(function () {
-    /* ── Label Maps ────────────────────────────────────────────────────────── */
-    var OCCUPANCY_LABELS = { vacant: 'Vacant', held: 'Held', occupied: 'Occupied' };
-    var READINESS_LABELS = {
-        ready: 'Ready', awaiting_cleaning: 'Awaiting Cleaning',
-        cleaning_in_progress: 'Cleaning In Progress',
-        awaiting_nurse_check: 'Awaiting Nurse Check',
-        blocked: 'Blocked', not_assessed: 'Not Assessed'
-    };
-    var ADM_STATE_LABELS = {
-        waiting: 'Waiting', held: 'Held', admitted: 'Admitted',
-        in_stay: 'In Stay', discharge_authorized: 'Discharge Auth.',
-        discharged: 'Discharged', cancelled: 'Cancelled'
-    };
+    var svc = new x_2307780_sentin_0.CapacityService();
+    var act = (input && input.action) ? String(input.action) : 'snapshot';
+    var dId = (input && input.dept_id) ? String(input.dept_id) : '';
+    var wId = (input && input.ward_id) ? String(input.ward_id) : '';
+    var rId = (input && input.room_id) ? String(input.room_id) : '';
+    var sFl = (input && input.state_filter) ? String(input.state_filter) : '';
 
-    /* ── Handler actions ───────────────────────────────────────────────────── */
-    if (input && input.action === 'acknowledge_escalation') {
-        data.actionResult = { success: true, message: 'Escalation acknowledged.' };
+    if (act === 'bed_drawer') {
+        data.bed_drawer = svc.getBedDrawer((input && input.bed_id) ? String(input.bed_id) : '');
+        return;
+    }
+    if (act === 'ai_summary') {
+        data.ai_result = svc.summarizeBottlenecks(dId, wId, rId);
         return;
     }
 
-    /* ── Build department & ward structures ────────────────────────────────── */
-    var deptMap = {};
-    var wardMap = {};
-    var nowDT = new GlideDateTime();
-
-    /* Load departments */
-    var grDept = new GlideRecord('x_2307780_sentin_0_dept');
-    grDept.addQuery('active', true);
-    grDept.orderBy('display_order');
-    grDept.setLimit(50);
-    grDept.query();
-    while (grDept.next()) {
-        deptMap[grDept.getUniqueValue()] = {
-            sys_id: grDept.getUniqueValue(),
-            name: grDept.getValue('name'),
-            total: 0, occupied: 0, available: 0, held: 0, cleaning: 0, blocked: 0,
-            waiting: 0,
-            wards: []
-        };
+    var snap = svc.getDashboardSnapshot(dId, wId, rId, sFl);
+    data.authorized = snap.authorized;
+    data.message = snap.message || '';
+    if (snap.authorized) {
+        data.as_of = snap.as_of;
+        data.departments = snap.departments || [];
+        data.wards = snap.wards || [];
+        data.rooms = snap.rooms || [];
+        data.scoped_wards = snap.scoped_wards || [];
+        data.counts = snap.counts || {};
+        data.utilization_pct = snap.utilization_pct || 0;
+        data.utilization_label = snap.utilization_label || '';
+        data.demand = snap.demand || [];
+        data.delays = snap.delays || [];
     }
-
-    /* Load wards */
-    var grWard = new GlideRecord('x_2307780_sentin_0_ward');
-    grWard.addQuery('active', true);
-    grWard.setLimit(200);
-    grWard.query();
-    while (grWard.next()) {
-        var deptId = grWard.getValue('department');
-        wardMap[grWard.getUniqueValue()] = {
-            sys_id: grWard.getUniqueValue(),
-            name: grWard.getValue('name'),
-            department_id: deptId,
-            total: 0, occupied: 0, available: 0, held: 0, cleaning: 0, blocked: 0
-        };
-    }
-
-    /* Build room → ward lookup */
-    var roomWardMap = {};
-    var grRoom = new GlideRecord('x_2307780_sentin_0_room');
-    grRoom.addQuery('active', true);
-    grRoom.setLimit(500);
-    grRoom.query();
-    while (grRoom.next()) {
-        roomWardMap[grRoom.getUniqueValue()] = grRoom.getValue('ward');
-    }
-
-    /* ── Count beds ───────────────────────────────────────────────────────── */
-    var totalBeds = 0;
-    var totalOccupied = 0;
-    var totalAvailable = 0;
-    var totalHeld = 0;
-    var totalBlocked = 0;
-
-    var grBed = new GlideRecord('x_2307780_sentin_0_bed');
-    grBed.addQuery('in_service', true);
-    grBed.setLimit(2000);
-    grBed.query();
-    while (grBed.next()) {
-        var roomRef = grBed.getValue('room');
-        var wardId = roomWardMap[roomRef] || '';
-        var ward = wardMap[wardId];
-        var dept = ward ? deptMap[ward.department_id] : null;
-
-        var occ = grBed.getValue('occupancy') || 'vacant';
-        var rdy = grBed.getValue('readiness') || 'not_assessed';
-
-        totalBeds++;
-        if (ward) ward.total++;
-        if (dept) dept.total++;
-
-        if (occ === 'occupied') {
-            totalOccupied++;
-            if (ward) ward.occupied++;
-            if (dept) dept.occupied++;
-        } else if (occ === 'held') {
-            totalHeld++;
-            if (ward) ward.held++;
-            if (dept) dept.held++;
-        } else {
-            /* vacant */
-            if (rdy === 'ready') {
-                totalAvailable++;
-                if (ward) ward.available++;
-                if (dept) dept.available++;
-            } else if (rdy === 'blocked') {
-                totalBlocked++;
-                if (ward) ward.blocked++;
-                if (dept) dept.blocked++;
-            } else if (rdy === 'awaiting_cleaning' || rdy === 'cleaning_in_progress') {
-                if (ward) ward.cleaning++;
-                if (dept) dept.cleaning++;
-            }
-        }
-    }
-
-    /* ── Waiting demand per department ─────────────────────────────────────── */
-    var totalWaiting = 0;
-    var grAdm = new GlideRecord('x_2307780_sentin_0_adm');
-    grAdm.addQuery('admission_state', 'waiting');
-    grAdm.setLimit(500);
-    grAdm.query();
-    while (grAdm.next()) {
-        totalWaiting++;
-        var admDept = grAdm.getValue('department');
-        if (admDept && deptMap[admDept]) {
-            deptMap[admDept].waiting++;
-        }
-    }
-
-    /* ── Assemble department array with ward children ─────────────────────── */
-    data.departments = [];
-    for (var dId in deptMap) {
-        var d = deptMap[dId];
-        d.utilization = d.total > 0 ? Math.round((d.occupied / d.total) * 100) : 0;
-        d.wards = [];
-        for (var wId in wardMap) {
-            var w = wardMap[wId];
-            if (w.department_id === dId) {
-                w.utilization = w.total > 0 ? Math.round((w.occupied / w.total) * 100) : 0;
-                d.wards.push(w);
-            }
-        }
-        data.departments.push(d);
-    }
-
-    /* ── Delay / escalation list ──────────────────────────────────────────── */
-    data.delays = [];
-
-    /* Unclaimed tasks > 30 min */
-    var threshold30 = new GlideDateTime();
-    threshold30.addSeconds(-1800);
-    var grUnclaimed = new GlideRecord('x_2307780_sentin_0_bed_work');
-    grUnclaimed.addQuery('state', '1');
-    grUnclaimed.addNullQuery('assigned_to');
-    grUnclaimed.addQuery('sys_created_on', '<=', threshold30.getValue());
-    grUnclaimed.setLimit(50);
-    grUnclaimed.query();
-    while (grUnclaimed.next()) {
-        var cDT = new GlideDateTime(grUnclaimed.getValue('sys_created_on'));
-        var durU = GlideDateTime.subtract(cDT, nowDT);
-        var minsU = Math.floor(durU.getNumericValue() / 60000);
-        var elapsedU = minsU < 60 ? minsU + 'm' : Math.floor(minsU / 60) + 'h ' + (minsU % 60) + 'm';
-
-        var bedInfo = '';
-        var wardInfo = '';
-        var bedRefD = grUnclaimed.getValue('bed');
-        if (bedRefD) {
-            var grBd = new GlideRecord('x_2307780_sentin_0_bed');
-            if (grBd.get(bedRefD)) {
-                bedInfo = grBd.getValue('bed_code') || '';
-                wardInfo = grBd.getValue('ward_label') || '';
-            }
-        }
-
-        data.delays.push({
-            sys_id: grUnclaimed.getUniqueValue(),
-            what: 'Unclaimed Task ' + (grUnclaimed.getValue('number') || ''),
-            type: grUnclaimed.getDisplayValue('work_type'),
-            elapsed: elapsedU,
-            target: '30m',
-            ward: wardInfo,
-            bed: bedInfo,
-            responsible: grUnclaimed.getDisplayValue('assignment_group') || 'Unassigned',
-            severity: 'warning'
-        });
-    }
-
-    /* Blocked beds > 2 hours */
-    var threshold2h = new GlideDateTime();
-    threshold2h.addSeconds(-7200);
-    var grBlocked = new GlideRecord('x_2307780_sentin_0_bed');
-    grBlocked.addQuery('readiness', 'blocked');
-    grBlocked.addQuery('in_service', true);
-    grBlocked.addQuery('readiness_since', '<=', threshold2h.getValue());
-    grBlocked.setLimit(50);
-    grBlocked.query();
-    while (grBlocked.next()) {
-        var bDT = new GlideDateTime(grBlocked.getValue('readiness_since'));
-        var durB = GlideDateTime.subtract(bDT, nowDT);
-        var minsB = Math.floor(durB.getNumericValue() / 60000);
-        var elapsedB = minsB < 60 ? minsB + 'm' : Math.floor(minsB / 60) + 'h ' + (minsB % 60) + 'm';
-
-        data.delays.push({
-            sys_id: grBlocked.getUniqueValue(),
-            what: 'Blocked Bed ' + (grBlocked.getValue('bed_code') || ''),
-            type: 'Blocked',
-            elapsed: elapsedB,
-            target: '2h',
-            ward: grBlocked.getValue('ward_label') || '',
-            bed: grBlocked.getValue('bed_code') || '',
-            responsible: grBlocked.getValue('block_reason') || 'Unknown',
-            severity: 'danger'
-        });
-    }
-
-    /* ── Hospital KPIs ────────────────────────────────────────────────────── */
-    var occupancyRate = totalBeds > 0 ? Math.round((totalOccupied / totalBeds) * 100) : 0;
-    data.kpi = {
-        totalBeds: totalBeds,
-        occupancyRate: occupancyRate,
-        available: totalAvailable,
-        waiting: totalWaiting,
-        held: totalHeld,
-        blocked: totalBlocked
-    };
-})();
-]]></script>
+})();]]></script>
         <servicenow>false</servicenow>
         <sys_class_name>sp_widget</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-11-26 08:07:21</sys_created_on>
         <sys_id>d96d6042c5f7408b961d5963882859a1</sys_id>
-        <sys_mod_count>0</sys_mod_count>
+        <sys_mod_count>1</sys_mod_count>
         <sys_name>Capacity Dashboard</sys_name>
         <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
         <sys_policy/>
         <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
         <sys_update_name>sp_widget_d96d6042c5f7408b961d5963882859a1</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-11-26 08:07:21</sys_updated_on>
-        <template><![CDATA[<div class="cap-container">
-  <!-- Header -->
-  <div class="cap-header">
-    <h2 class="cap-title"><i class="fa fa-bar-chart"></i> Capacity Management</h2>
-    <button type="button" class="btn btn-default cap-refresh-btn" ng-click="c.refresh()" ng-disabled="c.submitting">
-      <i class="fa fa-refresh"></i> Refresh
-    </button>
+        <sys_updated_on>2026-12-02 20:05:00</sys_updated_on>
+        <template><![CDATA[<div class="cap-shell">
+  <div class="cap-surface" ng-if="c.data.authorized === false" style="max-width:520px;margin:40px auto;">
+    <h2 style="margin:0 0 8px;color:#991B1B;">Access Restricted</h2>
+    <p style="margin:0;">{{c.data.message || 'Capacity Manager role required.'}}</p>
   </div>
 
-  <!-- Alert -->
-  <div class="alert cap-alert" ng-class="'alert-' + c.alertType" ng-if="c.alertMessage">
-    <button type="button" class="close" ng-click="c.alertMessage = ''"><span>&times;</span></button>
-    {{c.alertMessage}}
-  </div>
+  <div ng-if="c.data.authorized !== false">
+    <header class="cap-top">
+      <div>
+        <h1 class="cap-title">Hospital Capacity Manager</h1>
+        <p class="cap-sub">As of {{c.data.as_of}} · {{c.data.utilization_label}} <span ng-if="c.data.counts.out_of_service > 0">({{c.data.counts.out_of_service}} out-of-service excluded)</span></p>
+      </div>
+      <div class="cap-actions">
+        <button type="button" class="cap-btn-sec" ng-click="c.clearFilters()">Clear filters</button>
+        <button type="button" class="cap-btn-sec" ng-click="c.runAiSummary()" ng-disabled="c.aiLoading">
+          {{c.aiLoading ? 'Summarizing...' : 'Summarize bottlenecks'}}
+        </button>
+        <button type="button" class="cap-btn" ng-click="c.refresh()" ng-disabled="c.loading">
+          {{c.loading ? 'Refreshing...' : 'Refresh'}}
+        </button>
+      </div>
+    </header>
 
-  <!-- Hospital KPI Cards -->
-  <div class="row cap-kpi-row">
-    <div class="col-md-2 col-sm-4 col-xs-6">
-      <div class="cap-kpi-card cap-kpi-total">
-        <span class="cap-kpi-count">{{c.data.kpi.totalBeds}}</span>
-        <span class="cap-kpi-label">Total Beds</span>
-      </div>
-    </div>
-    <div class="col-md-2 col-sm-4 col-xs-6">
-      <div class="cap-kpi-card cap-kpi-occupancy">
-        <span class="cap-kpi-count">{{c.data.kpi.occupancyRate}}%</span>
-        <span class="cap-kpi-label">Occupancy Rate</span>
-      </div>
-    </div>
-    <div class="col-md-2 col-sm-4 col-xs-6">
-      <div class="cap-kpi-card cap-kpi-available">
-        <span class="cap-kpi-count">{{c.data.kpi.available}}</span>
-        <span class="cap-kpi-label">Available Now</span>
-      </div>
-    </div>
-    <div class="col-md-2 col-sm-4 col-xs-6">
-      <div class="cap-kpi-card cap-kpi-waiting">
-        <span class="cap-kpi-count">{{c.data.kpi.waiting}}</span>
-        <span class="cap-kpi-label">Waiting Demand</span>
-      </div>
-    </div>
-    <div class="col-md-2 col-sm-4 col-xs-6">
-      <div class="cap-kpi-card cap-kpi-held">
-        <span class="cap-kpi-count">{{c.data.kpi.held}}</span>
-        <span class="cap-kpi-label">Active Holds</span>
-      </div>
-    </div>
-    <div class="col-md-2 col-sm-4 col-xs-6">
-      <div class="cap-kpi-card cap-kpi-blocked">
-        <span class="cap-kpi-count">{{c.data.kpi.blocked}}</span>
-        <span class="cap-kpi-label">Blocked Beds</span>
-      </div>
-    </div>
-  </div>
+    <div class="cap-err" ng-if="c.errorMsg" role="alert">{{c.errorMsg}}</div>
 
-  <!-- Department Table -->
-  <div class="cap-panel">
-    <div class="cap-panel-header">
-      <h3 class="cap-panel-title"><i class="fa fa-building"></i> Department Overview</h3>
+    <!-- Optional AI Bottleneck Summary -->
+    <div class="cap-surface" ng-if="c.aiResult">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>Bottleneck Summary (Aggregate Only)</strong>
+        <button type="button" class="cap-btn-sec" style="min-height:34px;padding:4px 12px;" ng-click="c.aiResult = null">Dismiss</button>
+      </div>
+      <div ng-if="!c.aiResult.success" style="margin-top:8px;color:#92400E;">{{c.aiResult.message}}</div>
+      <ul ng-if="c.aiResult.success" style="margin:8px 0 0;padding-left:18px;">
+        <li ng-repeat="line in c.aiResult.summary track by $index">{{line}}</li>
+      </ul>
     </div>
-    <table class="table cap-table">
-      <thead>
-        <tr>
-          <th></th>
-          <th>Department</th>
-          <th>Total</th>
-          <th>Occupied</th>
-          <th>Available</th>
-          <th>Held</th>
-          <th>Waiting</th>
-          <th>Utilization</th>
-        </tr>
-      </thead>
-      <tbody ng-repeat="dept in c.data.departments track by dept.sys_id">
-        <tr class="cap-dept-row" ng-click="c.toggleDept(dept)">
-          <td class="cap-expand-cell">
-            <i class="fa" ng-class="{'fa-chevron-down': c.isDeptExpanded(dept), 'fa-chevron-right': !c.isDeptExpanded(dept)}"></i>
-          </td>
-          <td><strong>{{dept.name}}</strong></td>
-          <td>{{dept.total}}</td>
-          <td>{{dept.occupied}}</td>
-          <td class="cap-cell-available">{{dept.available}}</td>
-          <td>{{dept.held}}</td>
-          <td class="cap-cell-waiting">{{dept.waiting}}</td>
-          <td>
-            <span class="cap-util-badge" ng-class="c.getUtilizationClass(dept.utilization)">{{dept.utilization}}%</span>
-          </td>
-        </tr>
-        <!-- Ward detail rows -->
-        <tr ng-repeat="ward in dept.wards track by ward.sys_id" ng-if="c.isDeptExpanded(dept)" class="cap-ward-row">
-          <td></td>
-          <td class="cap-ward-name">&nbsp;&nbsp;&nbsp;<i class="fa fa-caret-right"></i> {{ward.name}}</td>
-          <td>{{ward.total}}</td>
-          <td>{{ward.occupied}}</td>
-          <td class="cap-cell-available">{{ward.available}}</td>
-          <td>{{ward.held}}</td>
-          <td>&mdash;</td>
-          <td>
-            <span class="cap-util-badge" ng-class="c.getUtilizationClass(ward.utilization)">{{ward.utilization}}%</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <div class="cap-empty" ng-if="!c.data.departments.length">
-      <i class="fa fa-building fa-3x"></i>
-      <p>No departments configured.</p>
-    </div>
-  </div>
 
-  <!-- Delays & Escalations -->
-  <div class="cap-panel" ng-if="c.data.delays.length">
-    <div class="cap-panel-header cap-panel-header-warn">
-      <h3 class="cap-panel-title"><i class="fa fa-exclamation-triangle"></i> Delays &amp; Escalations</h3>
-    </div>
-    <table class="table cap-table">
-      <thead>
-        <tr>
-          <th>What</th>
-          <th>Type</th>
-          <th>Elapsed</th>
-          <th>Target</th>
-          <th>Ward</th>
-          <th>Responsible</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr ng-repeat="delay in c.data.delays track by delay.sys_id" ng-class="{'cap-row-danger': delay.severity === 'danger', 'cap-row-warning': delay.severity === 'warning'}">
-          <td><strong>{{delay.what}}</strong></td>
-          <td>{{delay.type}}</td>
-          <td class="cap-cell-elapsed">{{delay.elapsed}}</td>
-          <td>{{delay.target}}</td>
-          <td>{{delay.ward}}</td>
-          <td>{{delay.responsible}}</td>
-          <td>
-            <button type="button" class="btn btn-xs btn-default cap-ack-btn" ng-click="c.acknowledgeEscalation(delay)" ng-disabled="c.submitting">
-              <i class="fa fa-check"></i> Ack
+    <!-- Filters & State Bucket Pills -->
+    <section class="cap-surface">
+      <div class="cap-filters">
+        <div>
+          <label class="cap-lbl" for="capDept">Department</label>
+          <select id="capDept" class="cap-sel" ng-model="c.deptFilter" ng-change="c.onDeptChange()">
+            <option value="">All departments</option>
+            <option ng-repeat="d in c.data.departments track by d.sys_id" value="{{d.sys_id}}">{{d.name}}</option>
+          </select>
+        </div>
+        <div>
+          <label class="cap-lbl" for="capWard">Ward</label>
+          <select id="capWard" class="cap-sel" ng-model="c.wardFilter" ng-change="c.onWardChange()">
+            <option value="">All wards</option>
+            <option ng-repeat="w in c.data.wards track by w.sys_id" value="{{w.sys_id}}">{{w.name}}</option>
+          </select>
+        </div>
+        <div>
+          <label class="cap-lbl" for="capRoom">Room</label>
+          <select id="capRoom" class="cap-sel" ng-model="c.roomFilter" ng-change="c.onRoomChange()">
+            <option value="">All rooms</option>
+            <option ng-repeat="r in c.data.rooms track by r.sys_id" value="{{r.sys_id}}">{{r.label_name}}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="cap-pills">
+        <button type="button" class="cap-pill" ng-class="{active: c.stateFilter === ''}" ng-click="c.toggleState('')">Total {{c.data.counts.total_inventory}}</button>
+        <button type="button" class="cap-pill" ng-class="{active: c.stateFilter === 'available'}" ng-click="c.toggleState('available')">Available {{c.data.counts.available}}</button>
+        <button type="button" class="cap-pill" ng-class="{active: c.stateFilter === 'reserved'}" ng-click="c.toggleState('reserved')">Reserved {{c.data.counts.reserved}}</button>
+        <button type="button" class="cap-pill" ng-class="{active: c.stateFilter === 'occupied'}" ng-click="c.toggleState('occupied')">Occupied {{c.data.counts.occupied}}</button>
+        <button type="button" class="cap-pill" ng-class="{active: c.stateFilter === 'awaiting_cleaning'}" ng-click="c.toggleState('awaiting_cleaning')">Waiting for cleaning {{c.data.counts.awaiting_cleaning}}</button>
+        <button type="button" class="cap-pill" ng-class="{active: c.stateFilter === 'cleaning_in_progress'}" ng-click="c.toggleState('cleaning_in_progress')">Cleaning in progress {{c.data.counts.cleaning_in_progress}}</button>
+        <button type="button" class="cap-pill" ng-class="{active: c.stateFilter === 'awaiting_nurse_check'}" ng-click="c.toggleState('awaiting_nurse_check')">Awaiting nurse check {{c.data.counts.awaiting_nurse_check}}</button>
+        <button type="button" class="cap-pill" ng-class="{active: c.stateFilter === 'out_of_use'}" ng-click="c.toggleState('out_of_use')">Out of use {{c.data.counts.out_of_use}}</button>
+      </div>
+    </section>
+
+    <!-- Physical Bed Map -->
+    <section class="cap-surface">
+      <h2 style="margin:0 0 12px;font-size:17px;">Physical Bed Map</h2>
+      <div ng-if="c.data.scoped_wards.length === 0" style="color:#42474C;">No wards match the current filter.</div>
+      <div class="cap-ward" ng-repeat="w in c.data.scoped_wards track by w.sys_id">
+        <div><strong>{{w.name}}</strong> · <span style="color:#42474C;">{{w.department_name}} · {{w.care_level}} · {{w.placement_status}}</span></div>
+        <div ng-if="w.rooms.length === 0" style="margin-top:6px;font-size:13px;color:#42474C;">No beds match the selected state filter in this ward.</div>
+        <div class="cap-room" ng-repeat="r in w.rooms track by r.sys_id">
+          <div><strong>{{r.label_name}}</strong> <span style="font-size:12px;color:#42474C;">({{r.tier_display}})</span></div>
+          <div class="cap-bed-grid">
+            <button type="button" class="cap-bed" ng-class="'cap-bed-' + b.state_key" ng-repeat="b in r.beds track by b.sys_id" ng-click="c.openBed(b.sys_id)">
+              {{b.bed_code}} · {{b.state_label}}
             </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Waiting Demand -->
+    <section class="cap-surface">
+      <h2 style="margin:0 0 8px;font-size:17px;">Waiting Demand ({{c.data.demand.length}})</h2>
+      <div ng-if="c.data.demand.length === 0" style="color:#42474C;">No waiting admissions in the selected scope.</div>
+      <div class="cap-row" ng-repeat="dm in c.data.demand track by dm.adm_number">
+        <div>
+          <strong>{{dm.adm_number}}</strong> · {{dm.priority_label}} · {{dm.department_name}}
+          <div style="font-size:13px;color:#42474C;">{{dm.scope_label}} · Queued: {{dm.queue_entered_at}}</div>
+        </div>
+        <div style="font-size:13px;font-weight:600;color:#032D42;">{{dm.compatibility_note}}</div>
+      </div>
+    </section>
+
+    <!-- Actionable Delays -->
+    <section class="cap-surface">
+      <h2 style="margin:0 0 8px;font-size:17px;">Actionable Delays &amp; Open Bed Work ({{c.data.delays.length}})</h2>
+      <div ng-if="c.data.delays.length === 0" style="color:#42474C;">No open bed delays or turnover tasks in the selected scope.</div>
+      <div class="cap-row" ng-repeat="dl in c.data.delays track by dl.number">
+        <div>
+          <strong>{{dl.bed_code}}</strong> ({{dl.ward_name}}) · {{dl.category}} · {{dl.cause}}
+          <div style="font-size:13px;color:#42474C;">Owner: {{dl.owner}} · Since: {{dl.since}} · {{dl.elapsed_label}}</div>
+        </div>
+        <button type="button" class="cap-btn-sec" ng-click="c.openBed(dl.bed_id)">Inspect bed</button>
+      </div>
+    </section>
   </div>
-</div>
-]]></template>
+
+  <!-- Bed Drawer Modal -->
+  <div class="cap-backdrop" ng-if="c.drawerBed || c.drawerLoading">
+    <div class="cap-dialog" role="dialog" aria-modal="true">
+      <div ng-if="c.drawerLoading">Loading bed details...</div>
+      <div ng-if="c.drawerBed && c.drawerBed.bed">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h3 style="margin:0;">Bed {{c.drawerBed.bed.bed_code}}</h3>
+          <button type="button" class="cap-btn-sec" ng-click="c.closeDrawer()">Close</button>
+        </div>
+        <div style="display:grid;gap:6px;font-size:14px;">
+          <div><strong>State:</strong> {{c.drawerBed.bed.state_label}}</div>
+          <div><strong>Location:</strong> {{c.drawerBed.bed.department_name}} · {{c.drawerBed.bed.ward_name}} · {{c.drawerBed.bed.room_name}}</div>
+          <div><strong>Owning team:</strong> {{c.drawerBed.bed.owner}}</div>
+          <div><strong>Next step:</strong> {{c.drawerBed.bed.next_step}}</div>
+          <div><strong>Last updated:</strong> {{c.drawerBed.bed.last_updated}}</div>
+          <div ng-if="c.drawerBed.bed.block_reason" style="color:#991B1B;"><strong>Block reason:</strong> {{c.drawerBed.bed.block_reason}}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>]]></template>
     </sp_widget>
 </record_update>

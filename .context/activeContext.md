@@ -70,3 +70,8 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 ## [2026-12-02 19:53] Lab Verification Complete
 - Latest lab rollback `sys_id`: `b09417d309b413107f44934f6b36be31`
 - All 10 beds `vacant / ready / in_service=true`; pre-existing patient preserved. Ready for Phase B (Family & Capacity).
+
+
+## [2026-12-02 20:46] Phase B Complete on sentinels-lab
+- Latest lab rollback `sys_id`: `7eb854ab093853107f44934f6b36be45`
+- Both `/sentinels-family` and `/sentinels-capacity` verified live with non-admin accounts; lab returned to `10 available, 0 waiting, 0 delays`.

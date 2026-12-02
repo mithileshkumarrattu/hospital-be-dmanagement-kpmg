@@ -1,0 +1,412 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.FamilyPortalService</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description>Authoritative server-side projection for /sentinels-family (4 shareable facts only) and staff consent-backed Attendant access management.</description>
+        <name>FamilyPortalService</name>
+        <script><![CDATA[var FamilyPortalService = Class.create();
+FamilyPortalService.prototype = {
+    initialize: function() {},
+
+    _isGrantStaffAuthorized: function() {
+        return gs.hasRole('x_2307780_sentin_0.reception') ||
+               gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+               gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+               gs.hasRole('admin');
+    },
+
+    /**
+     * Read-only attendant projection for the current session user.
+     * Never trusts client-supplied admission/patient IDs and never performs mutations.
+     */
+    getAttendantView: function(requestedGrantId) {
+        var uid = gs.getUserID();
+        if (!uid || !gs.isLoggedIn()) {
+            return { authorized: false, has_grants: false, choices: [], stay: null, message: 'Please sign in to view stay updates.' };
+        }
+
+        var nowDT = new GlideDateTime();
+        var nowMs = nowDT.getNumericValue();
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+
+        var gr = new GlideRecord('x_2307780_sentin_0_acc_grant');
+        gr.addQuery('portal_user', uid);
+        gr.addQuery('access_status', 'active');
+        gr.orderByDesc('sys_created_on');
+        gr.setLimit(25);
+        gr.query();
+
+        var seenAdm = {};
+        var validGrants = [];
+        while (gr.next()) {
+            if (gr.getValue('revoked_at')) continue;
+            var vf = gr.getValue('valid_from') || '';
+            if (vf && nowMs < new GlideDateTime(vf).getNumericValue()) continue;
+            var vu = gr.getValue('valid_until') || '';
+            if (vu && nowMs > new GlideDateTime(vu).getNumericValue()) continue;
+
+            var admId = gr.getValue('admission') || '';
+            if (!admId || seenAdm[admId]) continue;
+
+            var adm = new GlideRecord('x_2307780_sentin_0_adm');
+            if (!adm.get(admId)) continue;
+            var admState = adm.getValue('admission_state') || '';
+            if (admState !== 'pending' && admState !== 'waiting' && admState !== 'held' &&
+                admState !== 'admitted' && admState !== 'in_stay' && admState !== 'discharge_authorized') {
+                continue;
+            }
+
+            seenAdm[admId] = true;
+            validGrants.push({
+                grant_id: gr.getUniqueValue(),
+                adm_id: admId,
+                adm_number: adm.getValue('number') || 'Active stay',
+                adm_state: admState,
+                arrived_at: adm.getDisplayValue('arrived_at') || '',
+                queue_entered_at: adm.getDisplayValue('queue_entered_at') || '',
+                can_view_location: gr.getValue('can_view_location') === '1' || gr.getValue('can_view_location') === 'true'
+            });
+        }
+
+        if (validGrants.length === 0) {
+            return {
+                authorized: true,
+                has_grants: false,
+                choices: [],
+                stay: null,
+                message: 'No stay updates are available for this account.'
+            };
+        }
+
+        var selected = validGrants[0];
+        if (requestedGrantId) {
+            for (var i = 0; i < validGrants.length; i++) {
+                if (validGrants[i].grant_id === requestedGrantId) {
+                    selected = validGrants[i];
+                    break;
+                }
+            }
+        }
+
+        var choices = [];
+        if (validGrants.length > 1) {
+            for (var c = 0; c < validGrants.length; c++) {
+                choices.push({
+                    grant_id: validGrants[c].grant_id,
+                    label: 'Stay ' + (c + 1) + ' (' + validGrants[c].adm_number + ')'
+                });
+            }
+        }
+
+        var stay = this._projectFourFacts(selected, nowMs, resolver);
+        return {
+            authorized: true,
+            has_grants: true,
+            selected_grant_id: selected.grant_id,
+            choices: choices,
+            stay: stay,
+            message: ''
+        };
+    },
+
+    _projectFourFacts: function(sel, nowMs, resolver) {
+        var admId = sel.adm_id;
+        var st = sel.adm_state;
+        var statusLabel = 'Waiting for a suitable bed.';
+        var statusTone = 'waiting';
+        var locLabel = sel.can_view_location ? 'Bed not assigned yet' : 'Location not shared.';
+        var estLabel = 'Estimate not available.';
+
+        // Resolve live allocations in-memory (no mutations on external read)
+        var occBedLoc = null;
+        var heldBedLoc = null;
+        var al = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+        al.addQuery('admission', admId);
+        al.addQuery('status', 'IN', 'occupied,held');
+        al.orderByDesc('sys_created_on');
+        al.setLimit(5);
+        al.query();
+        while (al.next()) {
+            var aSt = al.getValue('status');
+            if (aSt === 'occupied' && !occBedLoc) {
+                occBedLoc = resolver.getBedLocationInfo(al.bed.getRefRecord());
+                occBedLoc.bed_code = al.bed.getRefRecord().getValue('bed_code') || '';
+            } else if (aSt === 'held' && !heldBedLoc) {
+                var exp = al.getValue('expires_at') || '';
+                if (!exp || nowMs <= new GlideDateTime(exp).getNumericValue()) {
+                    heldBedLoc = resolver.getBedLocationInfo(al.bed.getRefRecord());
+                    heldBedLoc.bed_code = al.bed.getRefRecord().getValue('bed_code') || '';
+                }
+            }
+        }
+
+        // Check active transfer
+        var trState = '';
+        var tr = new GlideRecord('x_2307780_sentin_0_transfer');
+        tr.addQuery('admission', admId);
+        tr.addQuery('transfer_state', 'IN', 'requested,dest_held,departed_source');
+        tr.orderByDesc('sys_created_on');
+        tr.setLimit(1);
+        tr.query();
+        if (tr.next()) {
+            trState = tr.getValue('transfer_state') || '';
+        }
+
+        if (st === 'waiting' || st === 'pending') {
+            statusLabel = 'Waiting for a suitable bed.';
+            statusTone = 'waiting';
+            if (sel.can_view_location) locLabel = 'Bed not assigned yet';
+            estLabel = 'Estimate not available.';
+        } else if (st === 'held') {
+            if (heldBedLoc && heldBedLoc.bed_code) {
+                statusLabel = 'Bed reserved — awaiting arrival.';
+                statusTone = 'reserved';
+                if (sel.can_view_location) {
+                    locLabel = (heldBedLoc.ward_name ? heldBedLoc.ward_name + ' · ' : '') + heldBedLoc.bed_code;
+                }
+            } else {
+                // Hold expired on server clock even if batch reconciliation hasn't run yet
+                statusLabel = 'Waiting for a suitable bed.';
+                statusTone = 'waiting';
+                if (sel.can_view_location) locLabel = 'Bed not assigned yet';
+            }
+            estLabel = 'Estimate not available.';
+        } else if (st === 'admitted' || st === 'in_stay' || st === 'discharge_authorized') {
+            if (trState === 'departed_source') {
+                statusLabel = 'Transfer in progress.';
+                statusTone = 'transfer';
+                if (sel.can_view_location) locLabel = 'Between wards';
+                estLabel = 'Estimate not available.';
+            } else if (trState === 'dest_held') {
+                statusLabel = 'Transfer being arranged.';
+                statusTone = 'transfer';
+                if (sel.can_view_location) {
+                    locLabel = (occBedLoc && occBedLoc.bed_code)
+                        ? ((occBedLoc.ward_name ? occBedLoc.ward_name + ' · ' : '') + occBedLoc.bed_code)
+                        : 'In current ward';
+                }
+                estLabel = 'Already in the ward.';
+            } else {
+                statusLabel = 'In the ward.';
+                statusTone = 'in_ward';
+                if (sel.can_view_location) {
+                    locLabel = (occBedLoc && occBedLoc.bed_code)
+                        ? ((occBedLoc.ward_name ? occBedLoc.ward_name + ' · ' : '') + occBedLoc.bed_code)
+                        : 'In current ward';
+                }
+                estLabel = 'Already in the ward.';
+            }
+        }
+
+        // Last meaningful update (most recent location/status transition event)
+        var lastUpdate = '';
+        var ev = new GlideRecord('x_2307780_sentin_0_op_event');
+        ev.addQuery('admission', admId);
+        ev.addQuery('event_type', 'IN', 'admission_created,queue_entered,bed_held,arrival_confirmed,hold_expired,hold_cancelled,transfer_requested,transfer_departed,transfer_arrived');
+        ev.orderByDesc('sys_created_on');
+        ev.setLimit(1);
+        ev.query();
+        if (ev.next()) {
+            lastUpdate = ev.getDisplayValue('sys_created_on') || '';
+        }
+        if (!lastUpdate) {
+            lastUpdate = sel.arrived_at || sel.queue_entered_at || 'Update time unavailable.';
+        }
+
+        return {
+            status_label: statusLabel,
+            status_tone: statusTone,
+            location_label: locLabel,
+            estimate_label: estLabel,
+            last_update: lastUpdate
+        };
+    },
+
+    // ── Staff Consent-Backed Access Management ──────────────────────────────
+    listAttendantUsers: function() {
+        if (!this._isGrantStaffAuthorized()) return { success: false, message: 'Access denied.' };
+        var roleUsers = {};
+        var hr = new GlideRecord('sys_user_has_role');
+        hr.addQuery('role.name', 'x_2307780_sentin_0.family');
+        hr.addQuery('user.active', true);
+        hr.query();
+        while (hr.next()) {
+            var uid = hr.getValue('user');
+            if (uid) roleUsers[uid] = true;
+        }
+        var ids = [];
+        for (var k in roleUsers) if (Object.prototype.hasOwnProperty.call(roleUsers, k)) ids.push(k);
+        var users = [];
+        if (ids.length > 0) {
+            var u = new GlideRecord('sys_user');
+            u.addQuery('sys_id', 'IN', ids.join(','));
+            u.addQuery('active', true);
+            u.orderBy('name');
+            u.query();
+            while (u.next()) {
+                users.push({ sys_id: u.getUniqueValue(), name: u.getValue('name'), user_name: u.getValue('user_name') });
+            }
+        }
+        return { success: true, users: users };
+    },
+
+    listStayGrants: function(admId) {
+        if (!this._isGrantStaffAuthorized()) return { success: false, message: 'Access denied.' };
+        if (!admId) return { success: false, message: 'Admission is required.' };
+        var list = [];
+        var gr = new GlideRecord('x_2307780_sentin_0_acc_grant');
+        gr.addQuery('admission', admId);
+        gr.orderByDesc('sys_created_on');
+        gr.setLimit(25);
+        gr.query();
+        while (gr.next()) {
+            list.push({
+                sys_id: gr.getUniqueValue(),
+                portal_user_id: gr.getValue('portal_user') || '',
+                portal_user_name: gr.getDisplayValue('portal_user') || '',
+                grant_type: gr.getValue('grant_type') || 'designated_attendant',
+                access_status: gr.getValue('access_status') || '',
+                can_view_location: gr.getValue('can_view_location') == '1',
+                valid_from: gr.getDisplayValue('valid_from') || '',
+                valid_until: gr.getDisplayValue('valid_until') || '',
+                revoked_at: gr.getDisplayValue('revoked_at') || '',
+                revocation_reason: gr.getValue('revocation_reason') || ''
+            });
+        }
+        return { success: true, grants: list };
+    },
+
+    issueAttendantGrant: function(admId, portalUserId, grantType, validHours, canViewLocation, consentNote) {
+        if (!this._isGrantStaffAuthorized()) return { success: false, message: 'Access denied.' };
+        if (!admId || !portalUserId) return { success: false, message: 'Admission and attendant account are required.' };
+        var note = (consentNote || '').trim();
+        if (!note) return { success: false, message: 'Recorded consent note is required.' };
+        var hrs = parseInt(validHours || '72', 10);
+        if (isNaN(hrs) || hrs <= 0 || hrs > 720) return { success: false, message: 'Valid window hours must be between 1 and 720.' };
+
+        var adm = new GlideRecord('x_2307780_sentin_0_adm');
+        if (!adm.get(admId)) return { success: false, message: 'Admission not found.' };
+        var st = adm.getValue('admission_state');
+        if (st === 'departed' || st === 'discharged' || st === 'cancelled' || st === 'expired') {
+            return { success: false, message: 'Cannot issue attendant access for a closed stay.' };
+        }
+
+        // Check existing equivalent active grant
+        var ex = new GlideRecord('x_2307780_sentin_0_acc_grant');
+        ex.addQuery('admission', admId);
+        ex.addQuery('portal_user', portalUserId);
+        ex.addQuery('access_status', 'active');
+        ex.setLimit(1);
+        ex.query();
+        if (ex.next()) {
+            ex.setValue('can_view_location', !!canViewLocation);
+            ex.setValue('grant_type', grantType || 'designated_attendant');
+            ex.update();
+            return { success: true, reused: true, grant_id: ex.getUniqueValue(), message: 'Updated existing active attendant access grant.' };
+        }
+
+        var nowDT = new GlideDateTime();
+        var expDT = new GlideDateTime(nowDT);
+        expDT.addSeconds(hrs * 3600);
+
+        var gr = new GlideRecord('x_2307780_sentin_0_acc_grant');
+        gr.initialize();
+        gr.setValue('admission', admId);
+        gr.setValue('portal_user', portalUserId);
+        gr.setValue('grant_type', grantType || 'designated_attendant');
+        gr.setValue('access_status', 'active');
+        gr.setValue('can_view_location', !!canViewLocation);
+        gr.setValue('can_view_discharge_est', false);
+        gr.setValue('can_view_transfer', false);
+        gr.setValue('can_view_service', false);
+        gr.setValue('can_request_linen', false);
+        gr.setValue('valid_from', nowDT.getValue());
+        gr.setValue('valid_until', expDT.getValue());
+        gr.setValue('authorized_by', gs.getUserID());
+        var gid = gr.insert();
+        if (!gid) return { success: false, message: 'Failed to create access grant.' };
+
+        new x_2307780_sentin_0.BedOpsCommandHandler()._logEvent({
+            event_type: 'grant_issued',
+            admission: admId,
+            new_state: 'active',
+            summary: 'Attendant access granted (' + note + ')'
+        });
+        return { success: true, grant_id: gid, message: 'Attendant access issued.' };
+    },
+
+    revokeAttendantGrant: function(grantId, reason) {
+        if (!this._isGrantStaffAuthorized()) return { success: false, message: 'Access denied.' };
+        if (!grantId) return { success: false, message: 'Grant ID is required.' };
+        var gr = new GlideRecord('x_2307780_sentin_0_acc_grant');
+        if (!gr.get(grantId)) return { success: false, message: 'Grant not found.' };
+        if (gr.getValue('access_status') === 'revoked') {
+            return { success: true, message: 'Grant is already revoked.' };
+        }
+        gr.setValue('access_status', 'revoked');
+        gr.setValue('revoked_at', new GlideDateTime().getValue());
+        gr.setValue('revoked_by', gs.getUserID());
+        gr.setValue('revocation_reason', (reason || '').trim() || 'Revoked by staff');
+        gr.update();
+
+        new x_2307780_sentin_0.BedOpsCommandHandler()._logEvent({
+            event_type: 'grant_revoked',
+            admission: gr.getValue('admission'),
+            previous_state: 'active',
+            new_state: 'revoked',
+            summary: 'Attendant access revoked'
+        });
+        return { success: true, message: 'Attendant access revoked.' };
+    },
+
+    restoreAttendantGrant: function(grantId) {
+        if (!this._isGrantStaffAuthorized()) return { success: false, message: 'Access denied.' };
+        if (!grantId) return { success: false, message: 'Grant ID is required.' };
+        var gr = new GlideRecord('x_2307780_sentin_0_acc_grant');
+        if (!gr.get(grantId)) return { success: false, message: 'Grant not found.' };
+
+        var adm = new GlideRecord('x_2307780_sentin_0_adm');
+        if (!adm.get(gr.getValue('admission'))) return { success: false, message: 'Stay not found.' };
+        var st = adm.getValue('admission_state');
+        if (st === 'departed' || st === 'discharged' || st === 'cancelled' || st === 'expired') {
+            return { success: false, message: 'Cannot restore access for a closed stay.' };
+        }
+        var vu = gr.getValue('valid_until') || '';
+        if (vu && new GlideDateTime().getNumericValue() > new GlideDateTime(vu).getNumericValue()) {
+            return { success: false, message: 'Cannot restore an expired grant. Issue a new grant instead.' };
+        }
+
+        gr.setValue('access_status', 'active');
+        gr.setValue('revoked_at', '');
+        gr.setValue('revoked_by', '');
+        gr.update();
+
+        new x_2307780_sentin_0.BedOpsCommandHandler()._logEvent({
+            event_type: 'grant_restored',
+            admission: gr.getValue('admission'),
+            previous_state: 'revoked',
+            new_state: 'active',
+            summary: 'Attendant access restored'
+        });
+        return { success: true, message: 'Attendant access restored.' };
+    },
+
+    type: 'FamilyPortalService'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-02 20:05:00</sys_created_on>
+        <sys_id>d10000101b30db50b87da8a5624bcb10</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>FamilyPortalService</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy>read</sys_policy>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_d10000101b30db50b87da8a5624bcb10</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-02 20:05:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

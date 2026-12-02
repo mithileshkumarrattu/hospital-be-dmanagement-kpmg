@@ -126,3 +126,16 @@
 - **Connected Non-Admin Journey (`ADM0100001` / `TRF0100001` / `BWK0100001`–`BWK0100004`) + Auto-Assign Transfer Check (`ADM0100002` / `TRF0100002` / `BWK0100005`–`BWK0100008`)**:
   - Verified & DB-confirmed across `hsp_manager_lab`, `hsp_reception_lab`, `hsp_nurse_a_lab`, `hsp_nurse_a2_lab`, `hsp_nurse_b_lab`, and `hsp_hk_lab1`: `10 -> 9 -> 9 -> 8 -> 8 -> 8 -> 8 -> 8 -> 9 -> 10`.
   - Pre-existing patient (`hhss`) preserved (`patient: 2`); all 10 beds `in_service=true, occupancy=vacant, readiness=ready`.
+
+
+## [2026-12-02 20:46] Phase B (/sentinels-family & /sentinels-capacity) Built, Deployed & Verified on Lab
+- **New/Updated Artifacts**:
+  - `FamilyPortalService` (`d1000010...`): read-only 4-fact attendant projection (`getAttendantView`), validity-window + open-stay + revocation enforcement, and staff `issueAttendantGrant` / `revokeAttendantGrant` / `restoreAttendantGrant`.
+  - `CapacityService` (`d2000010...`): `BedStateResolver`-backed snapshot (`getDashboardSnapshot`), zero-PII bed drawer (`getBedDrawer`), and `summarizeBottlenecks`.
+  - `Family Dashboard` (`sp_widget_f9f5afcf918d47a2a4ddc2ab33430532`) & `Capacity Dashboard` (`sp_widget_d96d6042c5f7408b961d5963882859a1`).
+  - `ReceptionAjax` (`a1000010...`) & `hsp_reception.do` (`a1000020...`): added `Attendant access` modal (`Reserved beds`, `Waiting list`, `Occupied bed` drawer) and fixed `loadCompatibleBeds` (`computeBedState` instead of `computeBedEffectiveState`).
+- **Deployment**: `sentinels-lab` rollback `sys_id=7eb854ab093853107f44934f6b36be45`.
+- **Integrated Acceptance (`ADM0100003`, `PAT0100002`, grant `68e65ca7093853107f44934f6b36be97`, `TRF0100003`, `BWK0100009`–`BWK0100010`)**:
+  - Verified `/sentinels-family` at `1280x800` and `390x844` across Waiting -> Reserved (`MED-01`) -> In ward (`MED-01`) -> Transfer arranged -> Transfer in progress (`Between wards`) -> In ward (`MED-03`) -> Revoke/Restore -> Hospital departure (cleared), plus `hsp_attendant_b` zero-access isolation.
+  - Verified `/sentinels-capacity` (`hsp_manager_lab`) across `10 -> 9 -> 8 -> 10` available, demand, delays, bed drawer, and `hsp_attendant_a` denial.
+  - Verified `Summarize bottlenecks` graceful fallback (`"AI bottleneck skill is not yet published in Now Assist Skill Kit for x_2307780_sentin_0. Core capacity dashboard remains active."`).
