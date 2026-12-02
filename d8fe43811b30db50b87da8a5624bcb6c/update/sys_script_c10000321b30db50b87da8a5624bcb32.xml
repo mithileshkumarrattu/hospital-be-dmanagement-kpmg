@@ -33,18 +33,80 @@
                     gs.hasRole('admin');
     if (isManager) return;
 
-    // Ordinary nurses cannot insert new assignments directly or modify assignments not currently owned by them
+    var uid = gs.getUserID();
     if (current.isNewRecord()) {
-        gs.addErrorMessage('Only a Ward Manager or system assignment workflow can create new patient nursing assignments.');
-        current.setAbortAction(true);
+        // Allow NurseAjax handover (outgoing nurse uid just ended their active row on this admission)
+        // or arrival auto-assignment (stay has no active assignment and target nurse has an active shift in that ward)
+        var admId = current.getValue('admission');
+        var wardId = current.getValue('ward');
+        var targetNurse = current.getValue('nurse');
+        var allowWorkflow = false;
+
+        var prevOwn = new GlideRecord('x_2307780_sentin_0_nurse_assign');
+        prevOwn.addQuery('admission', admId);
+        prevOwn.addQuery('nurse', uid);
+        prevOwn.addQuery('assignment_state', 'ended');
+        prevOwn.orderByDesc('sys_updated_on');
+        prevOwn.setLimit(1);
+        prevOwn.query();
+        if (prevOwn.next()) {
+            var updMs = new GlideDateTime(prevOwn.getValue('sys_updated_on')).getNumericValue();
+            if (Math.abs(new GlideDateTime().getNumericValue() - updMs) <= 15000) {
+                allowWorkflow = true;
+            }
+        }
+        if (!allowWorkflow && targetNurse && wardId) {
+            var actEx = new GlideRecord('x_2307780_sentin_0_nurse_assign');
+            actEx.addQuery('admission', admId);
+            actEx.addQuery('assignment_state', 'IN', 'active,handover_pending');
+            actEx.setLimit(1);
+            actEx.query();
+            if (!actEx.next()) {
+                var sh = new GlideRecord('x_2307780_sentin_0_nurse_shift');
+                sh.addQuery('nurse', targetNurse);
+                sh.addQuery('ward', wardId);
+                sh.addQuery('coverage_status', 'IN', 'on_duty,covering');
+                sh.setLimit(1);
+                sh.query();
+                if (sh.next()) allowWorkflow = true;
+            }
+        }
+        if (!allowWorkflow) {
+            gs.addErrorMessage('Only a Ward Manager or system assignment workflow can create new patient nursing assignments.');
+            current.setAbortAction(true);
+        }
         return;
     }
 
-    var uid = gs.getUserID();
     var prevNurse = previous.getValue('nurse');
     if (prevNurse !== uid) {
-        gs.addErrorMessage('You can only hand over patients currently assigned to you.');
-        current.setAbortAction(true);
+        // Allow receiving-ward nurse to close source-ward assignment on transfer arrival
+        var allowTransferClose = false;
+        if (current.getValue('assignment_state') === 'ended') {
+            var tAdm = current.getValue('admission');
+            var tr = new GlideRecord('x_2307780_sentin_0_transfer');
+            tr.addQuery('admission', tAdm);
+            tr.addQuery('transfer_state', 'IN', 'departed_source,completed');
+            tr.orderByDesc('sys_updated_on');
+            tr.setLimit(1);
+            tr.query();
+            if (tr.next()) {
+                var dstW = tr.getValue('dest_ward');
+                if (dstW) {
+                    var sh2 = new GlideRecord('x_2307780_sentin_0_nurse_shift');
+                    sh2.addQuery('nurse', uid);
+                    sh2.addQuery('ward', dstW);
+                    sh2.addQuery('coverage_status', 'IN', 'on_duty,covering');
+                    sh2.setLimit(1);
+                    sh2.query();
+                    if (sh2.next()) allowTransferClose = true;
+                }
+            }
+        }
+        if (!allowTransferClose) {
+            gs.addErrorMessage('You can only hand over patients currently assigned to you.');
+            current.setAbortAction(true);
+        }
     }
 })(current, previous);]]></script>
         <sys_class_name>sys_script</sys_class_name>

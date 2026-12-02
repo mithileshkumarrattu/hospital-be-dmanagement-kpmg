@@ -61,8 +61,8 @@ BedOpsCommandHandler.prototype = {
         if (displayName.length > 200) {
             return { success: false, field: "display_name", message: "Patient name must be 200 characters or fewer." };
         }
-        if (!/^[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F\s'\-\.]*$/.test(displayName)) {
-            return { success: false, field: "display_name", message: "Patient name may contain letters, spaces, hyphens, apostrophes, and periods only." };
+        if (!/[A-Za-z\u00C0-\u024F]/.test(displayName) || !/^[A-Za-z0-9\u00C0-\u024F\s'\-\.]+$/.test(displayName)) {
+            return { success: false, field: "display_name", message: "Patient name must include letters and may contain spaces, digits, hyphens, apostrophes, and periods only." };
         }
         if (data.birth_date) {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(data.birth_date)) {

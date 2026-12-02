@@ -34,7 +34,7 @@
     },
     contact: {
       contact_name: '', relationship: 'spouse', phone: '', email: '',
-      preferred_channel: 'phone', same_guarantor: true, guarantor_name: '',
+      preferred_channel: 'phone', same_guarantor: false, guarantor_name: '',
       guarantor_phone: '', guarantor_reference: '', payer_type: 'self_pay'
     },
     visit: {
@@ -789,8 +789,8 @@
     var errEl = el('srPatErr');
     var nm = (state.newPatient.display_name || '').trim();
     if (!nm) { focusErr(errEl, 'Patient name is required.', 'npDisplayName'); return; }
-    if (!/^[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F\s'\-\.]*$/.test(nm)) {
-      focusErr(errEl, 'Patient name may contain letters, spaces, hyphens, apostrophes, and periods only.', 'npDisplayName'); return;
+    if (!/[A-Za-z\u00C0-\u024F]/.test(nm) || !/^[A-Za-z0-9\u00C0-\u024F\s'\-\.]+$/.test(nm)) {
+      focusErr(errEl, 'Patient name must include letters and may contain spaces, digits, hyphens, apostrophes, and periods only.', 'npDisplayName'); return;
     }
     var dob = (state.newPatient.birth_date || '').trim();
     if (dob) {

@@ -1158,6 +1158,25 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         if (curState === 'active' && curNurse === toNurseId) {
             return this._json({ success: true, already_assigned: true, assignment_id: na.getUniqueValue(), version: curVer, message: 'Selected nurse is already assigned to this stay.' });
         }
+        if (curState === 'active' && na.getValue('ward') !== wardId) {
+            // Prior assignment belongs to a different ward (e.g. post-transfer): close it and create new ward assignment
+            na.setValue('assignment_state', 'ended');
+            na.setValue('effective_end', nowStr);
+            na.update();
+            var trIns = new GlideRecord('x_2307780_sentin_0_nurse_assign');
+            trIns.initialize();
+            trIns.setValue('admission', admId);
+            trIns.setValue('nurse', toNurseId);
+            trIns.setValue('ward', wardId);
+            trIns.setValue('assignment_state', 'active');
+            trIns.setValue('assigned_by', ctx.user_id);
+            trIns.setValue('effective_start', nowStr);
+            trIns.setValue('handover_reason', reason);
+            trIns.setValue('version', curVer + 1);
+            var trNewId = trIns.insert();
+            if (!trNewId) return this._json({ success: false, message: 'Failed to create receiving ward assignment.' });
+            return this._json({ success: true, assignment_id: trNewId, version: curVer + 1, message: 'Nurse assigned to stay.' });
+        }
         if (curState === 'active' && curNurse !== toNurseId) {
             if ((expectedAssignId && na.getUniqueValue() !== expectedAssignId) || (expectedVer && curVer !== parseInt(expectedVer, 10)) || !expectedAssignId) {
                 return this._json({ success: false, code: 'already_assigned', message: 'This stay was already assigned to ' + na.getDisplayValue('nurse') + '. Use handover if you want to transfer ownership.' });
@@ -1223,7 +1242,13 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             nxt.setValue('assigned_by', ctx.user_id);
             nxt.setValue('effective_start', nowStr);
             nxt.setValue('version', ver);
-            nxt.insert();
+            var nxtId = nxt.insert();
+            if (!nxtId) {
+                na.setValue('assignment_state', 'active');
+                na.setValue('effective_end', '');
+                na.update();
+                return this._json({ success: false, message: 'Handover failed: unable to create receiving nurse assignment.' });
+            }
         } else {
             na.setValue('nurse', toNurseId);
             if (wardId) na.setValue('ward', wardId);

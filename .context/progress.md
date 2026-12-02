@@ -117,3 +117,12 @@
   - `sys_scope`: `d8fe43811b30db50b87da8a5624bcb6c` (`x_2307780_sentin_0`, `Sentinels Bed Operations Pilot`, `1.0.0`, `Can Edit Application in Studio: true`, `1080` application files).
   - All 15 custom tables (`dept`, `ward`, `room`, `bed`, `patient`, `policy`, `adm`, `adm_cntct`, `acc_grant`, `bed_alloc`, `transfer`, `bed_work`, `op_event`, `nurse_shift`, `nurse_assign`) verified at **0** rows.
   - All 4 UI Pages (`hsp_reception.do`, `hsp_nurse_manager.do`, `hsp_nurse.do`, `hsp_housekeeping.do`) and `sys_app.do` verified rendering cleanly with 0 console/JS errors and empty states.
+
+
+## [2026-12-02 19:53] Lab Non-Admin E2E Journey Verified & DB-Confirmed
+- **Deployment on `sentinels-lab`**:
+  - `d650971b093413107f44934f6b36bee6`: Fixed `Restrict Nurse Assign Writes` (`isNewRecord` handover/arrival workflow), `NurseAjax.handoverCase` rollback guard, `BedOpsCommandHandler.createPatient` alphanumeric names, and `hsp_reception.do` `same_guarantor: false` default.
+  - `b09417d309b413107f44934f6b36be31`: Fixed `Restrict Nurse Assign Writes` (`assignment_state='ended'` by receiving-ward nurse on transfer arrival) and `NurseAjax.assignNurseToStay` cross-ward reconciliation.
+- **Connected Non-Admin Journey (`ADM0100001` / `TRF0100001` / `BWK0100001`–`BWK0100004`) + Auto-Assign Transfer Check (`ADM0100002` / `TRF0100002` / `BWK0100005`–`BWK0100008`)**:
+  - Verified & DB-confirmed across `hsp_manager_lab`, `hsp_reception_lab`, `hsp_nurse_a_lab`, `hsp_nurse_a2_lab`, `hsp_nurse_b_lab`, and `hsp_hk_lab1`: `10 -> 9 -> 9 -> 8 -> 8 -> 8 -> 8 -> 8 -> 9 -> 10`.
+  - Pre-existing patient (`hhss`) preserved (`patient: 2`); all 10 beds `in_service=true, occupancy=vacant, readiness=ready`.

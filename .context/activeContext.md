@@ -65,3 +65,8 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 - Lab host: `https://sya-nov-1768-0003.lab.service-now.com/` (`sentinels-lab`, rollback `a1127d83b0b813107f44867b2bb411a5`)
 - PDI host: `https://dev475475.service-now.com` (`sentinels-dev`, default, 10-bed baseline untouched)
 - Status: Complete & verified clean (0 rows across all 15 tables).
+
+
+## [2026-12-02 19:53] Lab Verification Complete
+- Latest lab rollback `sys_id`: `b09417d309b413107f44934f6b36be31`
+- All 10 beds `vacant / ready / in_service=true`; pre-existing patient preserved. Ready for Phase B (Family & Capacity).
