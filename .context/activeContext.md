@@ -75,3 +75,12 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 ## [2026-12-02 20:46] Phase B Complete on sentinels-lab
 - Latest lab rollback `sys_id`: `7eb854ab093853107f44934f6b36be45`
 - Both `/sentinels-family` and `/sentinels-capacity` verified live with non-admin accounts; lab returned to `10 available, 0 waiting, 0 delays`.
+
+
+## [2026-12-03 00:35] Mobile Family & Maintenance Administration Deployed to sentinels-lab
+- **Target**: `https://sya-nov-1768-0003.lab.service-now.com` (`sentinels-lab`), rollback `sys_id=38b0d1eb09fc53107f44934f6b36be10`.
+- **New/Updated Entry Points**:
+  - `/x_2307780_sentin_0_hsp_family.do` (short route `/sentinels-family`)
+  - `/x_2307780_sentin_0_hsp_maintenance.do` (short route `/sentinels-maintenance`)
+  - `/x_2307780_sentin_0_hsp_nurse_manager.do` (read-only ward maintenance issues added)
+- **Status**: Deployed cleanly; runtime verification awaiting user manual check.

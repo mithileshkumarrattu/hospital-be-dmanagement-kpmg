@@ -347,8 +347,10 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         var gType = this.getParameter('sysparm_grant_type') || 'designated_attendant';
         var hrs = this.getParameter('sysparm_valid_hours') || '72';
         var canLoc = this.getParameter('sysparm_can_view_location') === 'true';
+        var canTrans = this.getParameter('sysparm_can_view_transfer') === 'true';
+        var canSheet = this.getParameter('sysparm_can_request_linen') === 'true';
         var note = this.getParameter('sysparm_consent_note') || '';
-        return this._json(new x_2307780_sentin_0.FamilyPortalService().issueAttendantGrant(admId, userId, gType, hrs, canLoc, note));
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().issueAttendantGrant(admId, userId, gType, hrs, canLoc, note, canTrans, canSheet));
     },
 
     revokeAttendantGrant: function() {

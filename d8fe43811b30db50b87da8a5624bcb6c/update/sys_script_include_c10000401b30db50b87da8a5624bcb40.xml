@@ -640,6 +640,34 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             if (authorizedWards[ai].sys_id === selectedWardId) activeWardObj = authorizedWards[ai];
         }
 
+        // Read-only active maintenance issues for the selected ward (for Ward Manager visibility)
+        var wardMaintenanceIssues = [];
+        if (selectedWardId) {
+            var mwGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+            mwGr.addQuery('work_type', 'maintenance_repair');
+            mwGr.addQuery('state', 'IN', '-5,1,2');
+            mwGr.orderByDesc('sys_updated_on');
+            mwGr.setLimit(50);
+            mwGr.query();
+            while (mwGr.next()) {
+                var mbGr = mwGr.bed.getRefRecord();
+                if (!mbGr || !mbGr.isValidRecord()) continue;
+                var mLoc = resolver.getBedLocationInfo(mbGr);
+                if (mLoc.ward_id !== selectedWardId) continue;
+                var mSt = mwGr.getValue('state');
+                wardMaintenanceIssues.push({
+                    sys_id: mwGr.getUniqueValue(),
+                    number: mwGr.getValue('number') || '',
+                    bed_code: mbGr.getValue('bed_code') || mbGr.getDisplayValue(),
+                    state_label: mSt === '2' ? 'In Progress' : 'Open',
+                    fault_category: mwGr.getDisplayValue('fault_category') || mwGr.getValue('fault_category') || 'Other',
+                    owner: mwGr.getDisplayValue('assigned_to') || 'Unassigned',
+                    updated_at: mwGr.getDisplayValue('sys_updated_on') || '',
+                    issue_description: mwGr.getValue('issue_description') || mwGr.getValue('short_description') || ''
+                });
+            }
+        }
+
         return this._json({
             success: true,
             staffName: ctx.user_name,
@@ -659,7 +687,8 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             ward_map: wardMap,
             departments: departments,
             ward_nurses: wardNurses,
-            eligible_ward_nurses: eligibleWardNurses
+            eligible_ward_nurses: eligibleWardNurses,
+            ward_maintenance_issues: wardMaintenanceIssues
         });
     },
 

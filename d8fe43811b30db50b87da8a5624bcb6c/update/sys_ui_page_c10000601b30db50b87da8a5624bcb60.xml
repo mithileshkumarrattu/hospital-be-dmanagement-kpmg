@@ -108,6 +108,23 @@
     }
     html += '</div>';
 
+    var maintIssues = state.data.ward_maintenance_issues || [];
+    html += '<div class="sr-panel"><div class="sr-section-head"><div><h2 style="margin:0;">Active maintenance issues in this ward</h2><div class="sr-meta">Read-only view of open bed faults affecting ' + esc(activeWard ? activeWard.ward_name : 'this ward') + '.</div></div><span class="sr-pill sr-pill-blue">' + maintIssues.length + ' open</span></div>';
+    if (maintIssues.length === 0) {
+      html += '<div class="sr-card sr-empty">No active maintenance issues reported in this ward.</div>';
+    } else {
+      html += '<div class="sr-stack">';
+      for (var mi = 0; mi < maintIssues.length; mi++) {
+        var mItem = maintIssues[mi];
+        html += '<div class="sr-card"><div class="sr-row-card"><div><strong>Bed ' + esc(mItem.bed_code) + '</strong> <span class="sr-mono-id">(' + esc(mItem.number) + ')</span> <span class="sr-pill sr-pill-amber">' + esc(mItem.state_label) + '</span>' +
+          '<div class="sr-meta">' + esc(mItem.fault_category) + ' &middot; Owner: ' + esc(mItem.owner) + ' &middot; Updated: ' + esc(mItem.updated_at) + '</div>' +
+          (mItem.issue_description ? '<div style="margin-top:4px;font-size:13px;">' + esc(mItem.issue_description) + '</div>' : '') +
+          '</div></div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+
     host.innerHTML = html;
   }
 

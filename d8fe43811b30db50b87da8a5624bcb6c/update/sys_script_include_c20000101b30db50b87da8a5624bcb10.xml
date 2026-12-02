@@ -101,7 +101,7 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
                 var dispStr = tGr.getValue('planned_at') || tGr.getValue('sys_created_on');
                 var ageMin = dispStr ? Math.max(0, Math.floor((nowMs - new GlideDateTime(dispStr).getNumericValue()) / 60000)) : 0;
                 var wt = tGr.getValue('work_type');
-                var wtLabels = { turnover_cleaning: 'Turnover cleaning', re_cleaning: 'Re-cleaning required', routine_linen: 'Routine linen' };
+                var wtLabels = { turnover_cleaning: 'Turnover cleaning', re_cleaning: 'Re-cleaning required', routine_linen: 'Bed sheet change' };
 
                 var job = {
                     sys_id: tGr.getUniqueValue(),

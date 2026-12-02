@@ -1,0 +1,789 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.MaintenanceAjax</api_name>
+        <caller_access/>
+        <client_callable>true</client_callable>
+        <description>GlideAjax controller for Maintenance Administration workspace (complaints, faults, assignment, escalation, verified resolution).</description>
+        <mobile_callable>false</mobile_callable>
+        <name>MaintenanceAjax</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var MaintenanceAjax = Class.create();
+MaintenanceAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
+
+    _json: function(obj) {
+        return JSON.stringify(obj);
+    },
+
+    _requireAuth: function() {
+        if (!gs.isLoggedIn()) return { ok: false, message: 'Session expired. Please sign in again.' };
+        var allowed = gs.hasRole('x_2307780_sentin_0.maintenance') ||
+            gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+            gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+            gs.hasRole('x_2307780_sentin_0.bed_admin') ||
+            gs.hasRole('admin');
+        if (!allowed) {
+            return { ok: false, message: 'Maintenance Administration role required.' };
+        }
+        return {
+            ok: true,
+            user_id: gs.getUserID(),
+            user_name: gs.getUserDisplayName()
+        };
+    },
+
+    _checkModCount: function(gr, expectedMod) {
+        if (expectedMod === '' || expectedMod === null || typeof expectedMod === 'undefined') return true;
+        var cur = parseInt(gr.getValue('sys_mod_count') || '0', 10);
+        return cur === parseInt(expectedMod, 10);
+    },
+
+    _stateLabel: function(st) {
+        var map = {
+            '-5': 'Pending',
+            '1': 'Open',
+            '2': 'In Progress',
+            '3': 'Closed Complete',
+            '4': 'Closed Incomplete',
+            '7': 'Cancelled'
+        };
+        return map[st] || st || 'Open';
+    },
+
+    _priorityLabel: function(p) {
+        var map = { '1': '1 - Critical', '2': '2 - High', '3': '3 - Moderate', '4': '4 - Low', '5': '5 - Planning' };
+        return map[p] || p || '3 - Moderate';
+    },
+
+    _faultCatLabel: function(c) {
+        var map = {
+            electrical: 'Electrical',
+            equipment: 'Equipment',
+            plumbing: 'Plumbing',
+            structural: 'Structural',
+            biohazard: 'Biohazard',
+            other: 'Other'
+        };
+        return map[c] || c || 'Other';
+    },
+
+    getDashboardData: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var nowDT = new GlideDateTime();
+        var nowMs = nowDT.getNumericValue();
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.reconcileAndGetLiveState();
+
+        var wards = [];
+        var wardMap = {};
+        var policyMap = {};
+        var polGr = new GlideRecord('x_2307780_sentin_0_ward_policy');
+        polGr.query();
+        while (polGr.next()) {
+            var pwId = polGr.getValue('ward');
+            if (pwId) {
+                policyMap[pwId] = {
+                    repair_target_min: parseInt(polGr.getValue('repair_target_min') || '120', 10) || 120
+                };
+            }
+        }
+
+        var wGr = new GlideRecord('x_2307780_sentin_0_ward');
+        wGr.orderBy('ward_name');
+        wGr.query();
+        while (wGr.next()) {
+            var wid = wGr.getUniqueValue();
+            var wObj = {
+                sys_id: wid,
+                ward_name: wGr.getValue('ward_name') || wGr.getDisplayValue(),
+                maintenance_group_id: wGr.getValue('maintenance_group') || '',
+                maintenance_group_name: wGr.getDisplayValue('maintenance_group') || '',
+                escalation_group_id: wGr.getValue('escalation_group') || '',
+                escalation_group_name: wGr.getDisplayValue('escalation_group') || '',
+                repair_target_min: (policyMap[wid] && policyMap[wid].repair_target_min) || 120
+            };
+            wards.push(wObj);
+            wardMap[wid] = wObj;
+        }
+
+        var roomWardMap = {};
+        var rGr = new GlideRecord('x_2307780_sentin_0_room');
+        rGr.query();
+        while (rGr.next()) {
+            roomWardMap[rGr.getUniqueValue()] = {
+                ward_id: rGr.getValue('ward') || '',
+                room_name: rGr.getValue('room_number') || rGr.getDisplayValue()
+            };
+        }
+
+        var beds = [];
+        var bedInfoMap = {};
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        bGr.orderBy('bed_code');
+        bGr.query();
+        while (bGr.next()) {
+            var bid = bGr.getUniqueValue();
+            var rInfo = roomWardMap[bGr.getValue('room')] || { ward_id: '', room_name: '' };
+            var wInfo = wardMap[rInfo.ward_id] || { ward_name: '', repair_target_min: 120 };
+            var eff = resolver.computeBedState(bGr, liveState, wInfo);
+            var rSince = bGr.getValue('readiness_since') || '';
+            var unavailMin = null;
+            if ((eff.readiness === 'blocked' || !eff.in_service) && rSince) {
+                unavailMin = Math.max(0, Math.floor((nowMs - new GlideDateTime(rSince).getNumericValue()) / 60000));
+            }
+            var bObj = {
+                sys_id: bid,
+                bed_code: bGr.getValue('bed_code') || bGr.getDisplayValue(),
+                ward_id: rInfo.ward_id,
+                ward_name: wInfo.ward_name,
+                room_name: rInfo.room_name,
+                effective_state: eff.effective_state,
+                readiness: eff.readiness,
+                in_service: eff.in_service,
+                occupied: eff.occupied,
+                reserved: eff.reserved,
+                out_of_service_reason: bGr.getValue('out_of_service_reason') || '',
+                bed_unavailable_min: unavailMin
+            };
+            beds.push(bObj);
+            bedInfoMap[bid] = bObj;
+        }
+
+        // Eligible maintenance staff
+        var staff = [];
+        var staffSeen = {};
+        var hrGr = new GlideRecord('sys_user_has_role');
+        hrGr.addQuery('role.name', 'x_2307780_sentin_0.maintenance');
+        hrGr.addQuery('user.active', true);
+        hrGr.query();
+        while (hrGr.next()) {
+            var uid = hrGr.getValue('user');
+            if (uid && !staffSeen[uid]) {
+                staffSeen[uid] = true;
+                staff.push({ sys_id: uid, name: hrGr.getDisplayValue('user') });
+            }
+        }
+        staff.sort(function(a, b) { return (a.name || '').localeCompare(b.name || ''); });
+
+        // Candidate escalation / maintenance groups
+        var groups = [];
+        var grpSeen = {};
+        for (var wi = 0; wi < wards.length; wi++) {
+            var wd = wards[wi];
+            if (wd.escalation_group_id && !grpSeen[wd.escalation_group_id]) {
+                grpSeen[wd.escalation_group_id] = true;
+                groups.push({ sys_id: wd.escalation_group_id, name: wd.escalation_group_name });
+            }
+            if (wd.maintenance_group_id && !grpSeen[wd.maintenance_group_id]) {
+                grpSeen[wd.maintenance_group_id] = true;
+                groups.push({ sys_id: wd.maintenance_group_id, name: wd.maintenance_group_name });
+            }
+        }
+        if (groups.length === 0) {
+            var gGr = new GlideRecord('sys_user_group');
+            gGr.addActiveQuery();
+            gGr.orderBy('name');
+            gGr.setLimit(25);
+            gGr.query();
+            while (gGr.next()) {
+                groups.push({ sys_id: gGr.getUniqueValue(), name: gGr.getValue('name') });
+            }
+        }
+
+        // Maintenance work tickets (open + recent closed)
+        var tickets = [];
+        var openAffectedBeds = {};
+        var kpiNew = 0;
+        var kpiActive = 0;
+        var kpiOverdue = 0;
+
+        var queries = [
+            { open: true, limit: 200 },
+            { open: false, limit: 40 }
+        ];
+        for (var qi = 0; qi < queries.length; qi++) {
+            var qSpec = queries[qi];
+            var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+            tGr.addQuery('work_type', 'maintenance_repair');
+            if (qSpec.open) {
+                tGr.addQuery('state', 'IN', '-5,1,2');
+                tGr.orderBy('priority');
+                tGr.orderBy('sys_created_on');
+            } else {
+                tGr.addQuery('state', 'IN', '3,4,7');
+                tGr.orderByDesc('sys_updated_on');
+            }
+            tGr.setLimit(qSpec.limit);
+            tGr.query();
+            while (tGr.next()) {
+                var bedId = tGr.getValue('bed') || '';
+                var bInfo = bedInfoMap[bedId] || {
+                    bed_code: tGr.getDisplayValue('bed') || 'Unknown',
+                    ward_id: '',
+                    ward_name: 'Unassigned Ward',
+                    room_name: '',
+                    effective_state: 'unknown',
+                    readiness: '',
+                    in_service: true,
+                    occupied: false,
+                    reserved: false,
+                    out_of_service_reason: '',
+                    bed_unavailable_min: null
+                };
+                var st = tGr.getValue('state') || '1';
+                var isOpen = (st === '-5' || st === '1' || st === '2');
+                var acceptedAt = tGr.getValue('accepted_at') || '';
+                var openedStr = tGr.getValue('opened_at') || tGr.getValue('sys_created_on') || '';
+                var ageMin = openedStr ? Math.max(0, Math.floor((nowMs - new GlideDateTime(openedStr).getNumericValue()) / 60000)) : 0;
+                var targetMin = (wardMap[bInfo.ward_id] && wardMap[bInfo.ward_id].repair_target_min) || 120;
+                var isOverdue = isOpen && ageMin > targetMin;
+                var isNewUnacked = isOpen && st === '1' && !acceptedAt;
+                var isAssignedOrActive = isOpen && (st === '2' || !!acceptedAt);
+
+                if (isOpen) {
+                    if (isNewUnacked) kpiNew++;
+                    if (isAssignedOrActive) kpiActive++;
+                    if (isOverdue) kpiOverdue++;
+                    if (bedId) openAffectedBeds[bedId] = true;
+                }
+
+                var escVal = tGr.getValue('escalation') || '0';
+                var priVal = tGr.getValue('priority') || '3';
+                var fcVal = tGr.getValue('fault_category') || 'other';
+
+                tickets.push({
+                    sys_id: tGr.getUniqueValue(),
+                    mod_count: parseInt(tGr.getValue('sys_mod_count') || '0', 10),
+                    number: tGr.getValue('number') || '',
+                    state: st,
+                    state_label: this._stateLabel(st),
+                    is_open: isOpen,
+                    priority: priVal,
+                    priority_label: this._priorityLabel(priVal),
+                    fault_category: fcVal,
+                    fault_category_label: this._faultCatLabel(fcVal),
+                    issue_description: tGr.getValue('issue_description') || tGr.getValue('short_description') || '',
+                    short_description: tGr.getValue('short_description') || '',
+                    description: tGr.getValue('description') || '',
+                    bed_id: bedId,
+                    bed_code: bInfo.bed_code,
+                    ward_id: bInfo.ward_id,
+                    ward_name: bInfo.ward_name,
+                    room_name: bInfo.room_name,
+                    bed_effective_state: bInfo.effective_state,
+                    bed_readiness: bInfo.readiness,
+                    bed_in_service: bInfo.in_service,
+                    bed_occupied: bInfo.occupied,
+                    bed_reserved: bInfo.reserved,
+                    bed_out_of_service_reason: bInfo.out_of_service_reason,
+                    bed_unavailable_min: bInfo.bed_unavailable_min,
+                    assigned_to_id: tGr.getValue('assigned_to') || '',
+                    assigned_to_name: tGr.getDisplayValue('assigned_to') || 'Unassigned',
+                    assignment_group_id: tGr.getValue('assignment_group') || '',
+                    assignment_group_name: tGr.getDisplayValue('assignment_group') || '',
+                    escalation: escVal,
+                    is_escalated: parseInt(escVal || '0', 10) > 0,
+                    opened_by_name: tGr.getDisplayValue('opened_by') || tGr.getValue('sys_created_by') || '',
+                    opened_at: tGr.getDisplayValue('opened_at') || tGr.getDisplayValue('sys_created_on') || '',
+                    accepted_at: tGr.getDisplayValue('accepted_at') || '',
+                    started_at: tGr.getDisplayValue('started_at') || '',
+                    completed_at: tGr.getDisplayValue('completed_at') || '',
+                    due_date: tGr.getDisplayValue('due_date') || '',
+                    due_date_raw: tGr.getValue('due_date') || '',
+                    resolution_note: tGr.getValue('resolution_note') || '',
+                    result: tGr.getValue('result') || '',
+                    ticket_age_min: ageMin,
+                    repair_target_min: targetMin,
+                    is_overdue: isOverdue,
+                    is_new_unacked: isNewUnacked,
+                    is_assigned_or_active: isAssignedOrActive,
+                    work_notes_log: tGr.work_notes.getJournalEntry(5) || '',
+                    comments_log: tGr.comments.getJournalEntry(5) || ''
+                });
+            }
+        }
+
+        return this._json({
+            success: true,
+            staffName: auth.user_name,
+            user_id: auth.user_id,
+            freshness: nowDT.getDisplayValue(),
+            kpis: {
+                new_unacked: kpiNew,
+                assigned_or_in_progress: kpiActive,
+                overdue: kpiOverdue,
+                beds_affected: Object.keys(openAffectedBeds).length
+            },
+            wards: wards,
+            beds: beds,
+            staff: staff,
+            groups: groups,
+            tickets: tickets
+        });
+    },
+
+    acknowledgeComplaint: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var modCount = this.getParameter('sysparm_mod_count');
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId) || tGr.getValue('work_type') !== 'maintenance_repair') {
+            return this._json({ success: false, message: 'Maintenance ticket not found.' });
+        }
+        if (!this._checkModCount(tGr, modCount)) {
+            return this._json({ success: false, conflict: true, message: 'Ticket was updated by another user. Refreshing...' });
+        }
+        var st = tGr.getValue('state');
+        if (st === '3' || st === '4' || st === '7') {
+            return this._json({ success: false, message: 'Closed tickets cannot be acknowledged.' });
+        }
+        var nowUtc = new GlideDateTime().getValue();
+        if (!tGr.getValue('accepted_at')) tGr.setValue('accepted_at', nowUtc);
+        if (!tGr.getValue('assigned_to') && (gs.hasRole('x_2307780_sentin_0.maintenance') || gs.hasRole('admin'))) {
+            tGr.setValue('assigned_to', auth.user_id);
+        }
+        tGr.work_notes = 'Complaint acknowledged by ' + auth.user_name + '.';
+        tGr.update();
+        return this._json({ success: true, message: 'Complaint acknowledged.' });
+    },
+
+    assignWork: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var assigneeId = this.getParameter('sysparm_assignee_id') || '';
+        var modCount = this.getParameter('sysparm_mod_count');
+        if (!assigneeId) return this._json({ success: false, message: 'Select a technician to assign.' });
+
+        var uGr = new GlideRecord('sys_user');
+        if (!uGr.get(assigneeId) || !uGr.active) {
+            return this._json({ success: false, message: 'Selected technician is inactive or not found.' });
+        }
+        var hrGr = new GlideRecord('sys_user_has_role');
+        hrGr.addQuery('user', assigneeId);
+        hrGr.addQuery('role.name', 'IN', 'x_2307780_sentin_0.maintenance,admin');
+        hrGr.setLimit(1);
+        hrGr.query();
+        if (!hrGr.hasNext()) {
+            return this._json({ success: false, message: 'Selected user does not hold the maintenance role.' });
+        }
+
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId) || tGr.getValue('work_type') !== 'maintenance_repair') {
+            return this._json({ success: false, message: 'Maintenance ticket not found.' });
+        }
+        if (!this._checkModCount(tGr, modCount)) {
+            return this._json({ success: false, conflict: true, message: 'Ticket was updated by another user. Refreshing...' });
+        }
+
+        var nowUtc = new GlideDateTime().getValue();
+        tGr.setValue('assigned_to', assigneeId);
+        if (!tGr.getValue('accepted_at')) tGr.setValue('accepted_at', nowUtc);
+        if (!tGr.getValue('assignment_group')) {
+            var resolver = new x_2307780_sentin_0.BedStateResolver();
+            var bGr = tGr.bed.getRefRecord();
+            if (bGr && bGr.isValidRecord()) {
+                var loc = resolver.getBedLocationInfo(bGr);
+                if (loc.ward_id) {
+                    var wGr = new GlideRecord('x_2307780_sentin_0_ward');
+                    if (wGr.get(loc.ward_id) && wGr.getValue('maintenance_group')) {
+                        tGr.setValue('assignment_group', wGr.getValue('maintenance_group'));
+                    }
+                }
+            }
+        }
+        tGr.work_notes = 'Assigned to ' + uGr.getDisplayValue() + ' by ' + auth.user_name + '.';
+        tGr.update();
+        return this._json({ success: true, message: 'Ticket assigned to ' + uGr.getDisplayValue() + '.' });
+    },
+
+    startWork: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var modCount = this.getParameter('sysparm_mod_count');
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId) || tGr.getValue('work_type') !== 'maintenance_repair') {
+            return this._json({ success: false, message: 'Maintenance ticket not found.' });
+        }
+        if (!this._checkModCount(tGr, modCount)) {
+            return this._json({ success: false, conflict: true, message: 'Ticket was updated by another user. Refreshing...' });
+        }
+        var st = tGr.getValue('state');
+        if (st === '3' || st === '4' || st === '7') {
+            return this._json({ success: false, message: 'Ticket is already closed.' });
+        }
+        var nowUtc = new GlideDateTime().getValue();
+        tGr.setValue('state', '2');
+        if (!tGr.getValue('accepted_at')) tGr.setValue('accepted_at', nowUtc);
+        if (!tGr.getValue('started_at')) tGr.setValue('started_at', nowUtc);
+        if (!tGr.getValue('assigned_to')) tGr.setValue('assigned_to', auth.user_id);
+        tGr.work_notes = 'Work started by ' + auth.user_name + '.';
+        tGr.update();
+        return this._json({ success: true, message: 'Repair work started.' });
+    },
+
+    recordFaultImpact: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var impact = this.getParameter('sysparm_impact') || ''; // 'reported' | 'restricted' | 'out_of_use'
+        var reason = (this.getParameter('sysparm_reason') || '').trim();
+        var modCount = this.getParameter('sysparm_mod_count');
+
+        if (impact !== 'reported' && impact !== 'restricted' && impact !== 'out_of_use') {
+            return this._json({ success: false, message: 'Select a valid bed impact level.' });
+        }
+
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId) || tGr.getValue('work_type') !== 'maintenance_repair') {
+            return this._json({ success: false, message: 'Maintenance ticket not found.' });
+        }
+        if (!this._checkModCount(tGr, modCount)) {
+            return this._json({ success: false, conflict: true, message: 'Ticket was updated by another user. Refreshing...' });
+        }
+
+        var bedId = tGr.getValue('bed');
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        if (!bedId || !bGr.get(bedId)) {
+            return this._json({ success: false, message: 'Linked bed record not found.' });
+        }
+
+        var nowUtc = new GlideDateTime().getValue();
+        var noteText = reason || tGr.getValue('issue_description') || tGr.getValue('short_description') || 'Maintenance impact updated';
+
+        if (impact === 'out_of_use') {
+            bGr.setValue('in_service', false);
+            bGr.setValue('readiness', 'blocked');
+            bGr.setValue('readiness_since', nowUtc);
+            bGr.setValue('out_of_service_reason', noteText);
+            bGr.update();
+            tGr.work_notes = 'Bed marked OUT OF USE by ' + auth.user_name + ': ' + noteText + ' (occupied stay preserved if present).';
+            tGr.update();
+            return this._json({ success: true, message: 'Bed marked Out of use.' });
+        }
+
+        if (impact === 'restricted') {
+            bGr.setValue('in_service', true);
+            bGr.setValue('readiness', 'blocked');
+            bGr.setValue('readiness_since', nowUtc);
+            bGr.setValue('out_of_service_reason', noteText);
+            bGr.update();
+            tGr.work_notes = 'Confirmed service restriction by ' + auth.user_name + ': ' + noteText + '.';
+            tGr.update();
+            return this._json({ success: true, message: 'Bed marked with service restriction (Blocked).' });
+        }
+
+        // 'reported' -> clear bed block only if no other open maintenance ticket holds it
+        var otherOpen = new GlideRecord('x_2307780_sentin_0_bed_work');
+        otherOpen.addQuery('bed', bedId);
+        otherOpen.addQuery('work_type', 'maintenance_repair');
+        otherOpen.addQuery('state', 'IN', '-5,1,2');
+        otherOpen.addQuery('sys_id', '!=', workId);
+        otherOpen.setLimit(1);
+        otherOpen.query();
+        if (otherOpen.hasNext()) {
+            return this._json({ success: false, message: 'Another open maintenance ticket still affects this bed.' });
+        }
+
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.reconcileAndGetLiveState();
+        bGr.setValue('in_service', true);
+        bGr.setValue('out_of_service_reason', '');
+        if (liveState.occupiedBedIds[bedId]) bGr.setValue('readiness', 'occupied');
+        else if (liveState.reservedBedIds[bedId]) bGr.setValue('readiness', 'reserved');
+        else bGr.setValue('readiness', 'available');
+        bGr.setValue('readiness_since', nowUtc);
+        bGr.update();
+
+        tGr.work_notes = 'Bed impact cleared to Reported-only by ' + auth.user_name + '.';
+        tGr.update();
+        return this._json({ success: true, message: 'Bed restriction cleared (fault remains reported).' });
+    },
+
+    updateEtaAndNote: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var dueInput = (this.getParameter('sysparm_due_date') || '').trim();
+        var workNote = (this.getParameter('sysparm_work_note') || '').trim();
+        var comment = (this.getParameter('sysparm_comment') || '').trim();
+        var modCount = this.getParameter('sysparm_mod_count');
+
+        if (!dueInput && !workNote && !comment) {
+            return this._json({ success: false, message: 'Enter an ETA, internal note, or ward update comment.' });
+        }
+
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId) || tGr.getValue('work_type') !== 'maintenance_repair') {
+            return this._json({ success: false, message: 'Maintenance ticket not found.' });
+        }
+        if (!this._checkModCount(tGr, modCount)) {
+            return this._json({ success: false, conflict: true, message: 'Ticket was updated by another user. Refreshing...' });
+        }
+
+        if (dueInput) {
+            var norm = dueInput.replace('T', ' ');
+            if (norm.length === 16) norm += ':00';
+            var gdt = new GlideDateTime();
+            gdt.setDisplayValue(norm);
+            if (!gdt.isValid()) {
+                return this._json({ success: false, message: 'Invalid ETA date/time format.' });
+            }
+            tGr.setValue('due_date', gdt.getValue());
+        }
+        var noteParts = [];
+        if (dueInput) noteParts.push('ETA updated to ' + dueInput + ' by ' + auth.user_name + '.');
+        if (workNote) noteParts.push(workNote);
+        if (noteParts.length > 0) tGr.work_notes = noteParts.join(' ');
+        if (comment) tGr.comments = comment;
+
+        tGr.update();
+        return this._json({ success: true, message: 'ETA / notes saved.' });
+    },
+
+    escalateWork: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var groupId = this.getParameter('sysparm_group_id') || '';
+        var reason = (this.getParameter('sysparm_reason') || '').trim();
+        var modCount = this.getParameter('sysparm_mod_count');
+
+        if (!reason) return this._json({ success: false, message: 'Escalation reason is required.' });
+
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId) || tGr.getValue('work_type') !== 'maintenance_repair') {
+            return this._json({ success: false, message: 'Maintenance ticket not found.' });
+        }
+        if (!this._checkModCount(tGr, modCount)) {
+            return this._json({ success: false, conflict: true, message: 'Ticket was updated by another user. Refreshing...' });
+        }
+        var st = tGr.getValue('state');
+        if (st === '3' || st === '4' || st === '7') {
+            return this._json({ success: false, message: 'Closed tickets cannot be escalated.' });
+        }
+
+        var curEsc = parseInt(tGr.getValue('escalation') || '0', 10);
+        var curGrp = tGr.getValue('assignment_group') || '';
+        if (curEsc >= 1 && (!groupId || groupId === curGrp)) {
+            tGr.work_notes = 'Escalation follow-up by ' + auth.user_name + ': ' + reason;
+            tGr.update();
+            return this._json({ success: true, message: 'Escalation note added (ticket already escalated).' });
+        }
+
+        if (groupId) {
+            var gGr = new GlideRecord('sys_user_group');
+            if (!gGr.get(groupId) || !gGr.active) {
+                return this._json({ success: false, message: 'Selected escalation group not found or inactive.' });
+            }
+            tGr.setValue('assignment_group', groupId);
+        }
+        var nextEsc = Math.min(3, curEsc + 1);
+        tGr.setValue('escalation', String(nextEsc));
+        var curPri = parseInt(tGr.getValue('priority') || '3', 10);
+        if (curPri > 1) tGr.setValue('priority', '1');
+        tGr.work_notes = 'ESCALATED (Level ' + nextEsc + ') by ' + auth.user_name + ': ' + reason;
+        tGr.update();
+        return this._json({ success: true, message: 'Ticket escalated (Level ' + nextEsc + ').' });
+    },
+
+    completeRepair: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var result = this.getParameter('sysparm_result') || 'passed';
+        var resNote = (this.getParameter('sysparm_resolution_note') || '').trim();
+        var recleanNeeded = this.getParameter('sysparm_reclean_needed') === 'true';
+        var modCount = this.getParameter('sysparm_mod_count');
+
+        if (!resNote) return this._json({ success: false, message: 'Resolution note is required to complete repair.' });
+
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId) || tGr.getValue('work_type') !== 'maintenance_repair') {
+            return this._json({ success: false, message: 'Maintenance ticket not found.' });
+        }
+        if (!this._checkModCount(tGr, modCount)) {
+            return this._json({ success: false, conflict: true, message: 'Ticket was updated by another user. Refreshing...' });
+        }
+        var st = tGr.getValue('state');
+        if (st === '3' || st === '4' || st === '7') {
+            return this._json({ success: false, message: 'Ticket is already closed.' });
+        }
+
+        var nowUtc = new GlideDateTime().getValue();
+        tGr.setValue('state', '3');
+        tGr.setValue('completed_at', nowUtc);
+        tGr.setValue('result', result);
+        tGr.setValue('resolution_note', resNote);
+        tGr.work_notes = 'Repair completed by ' + auth.user_name + ' (result: ' + result + '): ' + resNote;
+        tGr.update();
+
+        var bedId = tGr.getValue('bed');
+        var bedOutcome = 'Ticket closed.';
+        if (bedId) {
+            var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+            if (bGr.get(bedId)) {
+                var resolver = new x_2307780_sentin_0.BedStateResolver();
+                var liveState = resolver.reconcileAndGetLiveState();
+
+                // Check for any other open maintenance ticket on this bed
+                var otherMaint = new GlideRecord('x_2307780_sentin_0_bed_work');
+                otherMaint.addQuery('bed', bedId);
+                otherMaint.addQuery('work_type', 'maintenance_repair');
+                otherMaint.addQuery('state', 'IN', '-5,1,2');
+                otherMaint.addQuery('sys_id', '!=', workId);
+                otherMaint.setLimit(1);
+                otherMaint.query();
+
+                if (otherMaint.hasNext()) {
+                    bedOutcome = 'Bed remains blocked by another open maintenance ticket.';
+                } else if (liveState.occupiedBedIds[bedId]) {
+                    bGr.setValue('in_service', true);
+                    bGr.setValue('out_of_service_reason', '');
+                    bGr.setValue('readiness', 'occupied');
+                    bGr.setValue('readiness_since', nowUtc);
+                    bGr.update();
+                    bedOutcome = 'Bed restored to active Occupied state.';
+                } else if (liveState.reservedBedIds[bedId]) {
+                    bGr.setValue('in_service', true);
+                    bGr.setValue('out_of_service_reason', '');
+                    bGr.setValue('readiness', 'reserved');
+                    bGr.setValue('readiness_since', nowUtc);
+                    bGr.update();
+                    bedOutcome = 'Bed restored to active Reserved state.';
+                } else {
+                    // Check open cleaning / inspection work
+                    var cleanGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+                    cleanGr.addQuery('bed', bedId);
+                    cleanGr.addQuery('work_type', 'IN', 'turnover_cleaning,re_cleaning,enhanced_clean');
+                    cleanGr.addQuery('state', 'IN', '-5,1,2');
+                    cleanGr.setLimit(1);
+                    cleanGr.query();
+
+                    var inspGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+                    inspGr.addQuery('bed', bedId);
+                    inspGr.addQuery('work_type', 'readiness_inspection');
+                    inspGr.addQuery('state', 'IN', '-5,1,2');
+                    inspGr.setLimit(1);
+                    inspGr.query();
+
+                    bGr.setValue('in_service', true);
+                    bGr.setValue('out_of_service_reason', '');
+                    bGr.setValue('readiness_since', nowUtc);
+
+                    if (cleanGr.hasNext() || recleanNeeded) {
+                        bGr.setValue('readiness', 'dirty');
+                        bGr.update();
+                        if (!cleanGr.hasNext() && recleanNeeded) {
+                            var newClean = new GlideRecord('x_2307780_sentin_0_bed_work');
+                            newClean.initialize();
+                            newClean.setValue('bed', bedId);
+                            newClean.setValue('work_type', 'turnover_cleaning');
+                            newClean.setValue('state', '1');
+                            newClean.setValue('priority', '2');
+                            newClean.setValue('planned_at', nowUtc);
+                            newClean.setValue('opened_by', auth.user_id);
+                            newClean.setValue('short_description', 'Post-repair cleaning - ' + (bGr.getValue('bed_code') || ''));
+                            newClean.insert();
+                        }
+                        bedOutcome = 'Bed routed to Housekeeping for cleaning before becoming available.';
+                    } else if (inspGr.hasNext()) {
+                        bGr.setValue('readiness', 'inspecting');
+                        bGr.update();
+                        bedOutcome = 'Bed routed to Nursing readiness inspection.';
+                    } else {
+                        bGr.setValue('readiness', 'available');
+                        bGr.update();
+                        bedOutcome = 'Bed marked Available.';
+                    }
+                }
+            }
+        }
+        return this._json({ success: true, message: 'Repair completed. ' + bedOutcome });
+    },
+
+    reopenWork: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var workId = this.getParameter('sysparm_work_id') || '';
+        var reason = (this.getParameter('sysparm_reason') || '').trim();
+        var modCount = this.getParameter('sysparm_mod_count');
+
+        if (!reason) return this._json({ success: false, message: 'Reason is required to reopen a ticket.' });
+
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId) || tGr.getValue('work_type') !== 'maintenance_repair') {
+            return this._json({ success: false, message: 'Maintenance ticket not found.' });
+        }
+        if (!this._checkModCount(tGr, modCount)) {
+            return this._json({ success: false, conflict: true, message: 'Ticket was updated by another user. Refreshing...' });
+        }
+
+        tGr.setValue('state', '1');
+        tGr.setValue('completed_at', '');
+        tGr.setValue('verified_at', '');
+        tGr.setValue('verified_by', '');
+        tGr.setValue('result', '');
+        tGr.work_notes = 'Reopened by ' + auth.user_name + ': ' + reason;
+        tGr.update();
+        return this._json({ success: true, message: 'Maintenance ticket reopened.' });
+    },
+
+    reportFault: function() {
+        var auth = this._requireAuth();
+        if (!auth.ok) return this._json({ success: false, message: auth.message });
+
+        var bedId = this.getParameter('sysparm_bed_id') || '';
+        var category = this.getParameter('sysparm_fault_category') || 'other';
+        var desc = (this.getParameter('sysparm_issue_description') || '').trim();
+        var impact = this.getParameter('sysparm_impact') || 'reported';
+
+        if (!bedId || !desc) {
+            return this._json({ success: false, message: 'Bed and fault description are required.' });
+        }
+
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        var markOut = (impact === 'out_of_use');
+        var res = handler.reportFault(bedId, desc, markOut, category);
+        if (res && res.success && impact === 'restricted') {
+            var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+            if (bGr.get(bedId)) {
+                bGr.setValue('in_service', true);
+                bGr.setValue('readiness', 'blocked');
+                bGr.setValue('readiness_since', new GlideDateTime().getValue());
+                bGr.setValue('out_of_service_reason', desc);
+                bGr.update();
+            }
+        }
+        return this._json(res || { success: false, message: 'Unable to report fault.' });
+    },
+
+    type: 'MaintenanceAjax'
+});]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 00:25:00</sys_created_on>
+        <sys_id>d30000101b30db50b87da8a5624bcb10</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>MaintenanceAjax</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_d30000101b30db50b87da8a5624bcb10</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 00:25:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

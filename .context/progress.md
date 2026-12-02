@@ -139,3 +139,20 @@
   - Verified `/sentinels-family` at `1280x800` and `390x844` across Waiting -> Reserved (`MED-01`) -> In ward (`MED-01`) -> Transfer arranged -> Transfer in progress (`Between wards`) -> In ward (`MED-03`) -> Revoke/Restore -> Hospital departure (cleared), plus `hsp_attendant_b` zero-access isolation.
   - Verified `/sentinels-capacity` (`hsp_manager_lab`) across `10 -> 9 -> 8 -> 10` available, demand, delays, bed drawer, and `hsp_attendant_a` denial.
   - Verified `Summarize bottlenecks` graceful fallback (`"AI bottleneck skill is not yet published in Now Assist Skill Kit for x_2307780_sentin_0. Core capacity dashboard remains active."`).
+
+
+## [2026-12-03 00:35] Mobile Family & Maintenance Administration Deployed to sentinels-lab
+- **Family / Attendant Experience (`hsp_family.do`, `FamilyAjax`, `FamilyPortalService`)**:
+  - Built mobile-app-style responsive UI Page `/x_2307780_sentin_0_hsp_family.do` (`d10000301b30db50b87da8a5624bcb30`) with 4 destinations (`Bed & Stay`, `Updates`, `Requests`, `My Access`), stay switcher for multi-grant attendants, and `/sentinels-family` (`f9f5afcf918d47a2a4ddc2ab33430532`) converted to one-way full-tab redirector.
+  - Added `x_2307780_sentin_0_bed_work.admission` reference field (`sys_dictionary_x_2307780_sentin_0_bed_work_admission.xml`), `BedOpsCommandHandler.requestLinen(bedId, opts)` (`"Bed sheet change - " + bedCode`), and `FamilyPortalService.requestBedSheetChange` / `cancelBedSheetRequest` / `issueAttendantGrant(..., canViewTransfer, canRequestLinen)`.
+  - Updated `ReceptionAjax` & `hsp_reception.do` (`Attendant access`) with `Share transfer updates` and `Allow bed sheet change requests` checkboxes.
+  - Updated `HousekeepingAjax` (`c2000010...`) `routine_linen` display label from `'Routine linen'` to `'Bed sheet change'`.
+  - Omitted "Report a room or bed problem" from Family (`acc_grant` has no fault-reporting flag; `family` role has no `bed_work` create ACL).
+- **Maintenance Administration (`hsp_maintenance.do`, `MaintenanceAjax`)**:
+  - Built `/x_2307780_sentin_0_hsp_maintenance.do` (`d30000201b30db50b87da8a5624bcb20`) and `MaintenanceAjax` (`d30000101b30db50b87da8a5624bcb10`) with clickable KPIs (`New / unacknowledged`, `Assigned or in progress`, `Overdue`, `Beds affected`), dual clocks (ticket age vs ward `repair_target_min` + bed unavailable duration), persistent filters, `+ Report fault` modal, and full workflow controls (`acknowledgeComplaint`, `assignWork`, `startWork`, `recordFaultImpact`, `updateEtaAndNote`, `escalateWork`, `completeRepair` with occupied/reserved/cleaning/inspection reconciliation, `reopenWork`).
+  - Converted `/sentinels-maintenance` (`c500986e10dd4f49b9968015855f3fed`) to one-way full-tab redirector.
+  - Added read-only `ward_maintenance_issues` section to `NurseAjax` (`c1000040...`) & `hsp_nurse_manager.do` (`c1000060...`).
+- **Lab Deployment**:
+  - Validated all 14 modified/new XML files (outer XML, Jelly `LoadXml()`, `node --check`: 0 errors).
+  - Built & installed to `sentinels-lab` (`https://sya-nov-1768-0003.lab.service-now.com`), rollback `sys_id=38b0d1eb09fc53107f44934f6b36be10`.
+  - Runtime behavior awaiting user's manual check (note: `0` users currently hold `x_2307780_sentin_0.maintenance` on `sentinels-lab`).

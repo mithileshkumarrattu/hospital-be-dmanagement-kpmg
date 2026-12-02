@@ -814,7 +814,8 @@ BedOpsCommandHandler.prototype = {
         return { success: true, message: "Arrival confirmed" };
     },
 
-    requestLinen: function(bedId) {
+    requestLinen: function(bedId, opts) {
+        opts = opts || {};
         var bed = new GlideRecord("x_2307780_sentin_0_bed");
         if (!bed.get(bedId)) return { success: false, message: "Bed not found" };
         var existing = new GlideRecord("x_2307780_sentin_0_bed_work");
@@ -823,15 +824,20 @@ BedOpsCommandHandler.prototype = {
         existing.addQuery("state", "IN", "1,2");
         existing.query();
         if (existing.next()) {
-            return { success: true, message: "Linen request open: " + existing.getValue("number"), data: { number: existing.getValue("number") } };
+            return { success: true, message: "Bed sheet change request open: " + existing.getValue("number"), data: { number: existing.getValue("number") } };
         }
-        var num = this._createWorkTask(bedId, "routine_linen", bed);
+        var num = this._createWorkTask(bedId, "routine_linen", bed, {
+            admission: opts.admission || "",
+            opened_by: opts.opened_by || "",
+            issue_description: opts.note || ""
+        });
         this._logEvent({
             event_type: "linen_service",
+            admission: opts.admission || "",
             bed: bedId,
-            summary: "Routine linen requested for " + bed.getValue("bed_code")
+            summary: "Bed sheet change requested for " + bed.getValue("bed_code")
         });
-        return { success: true, message: "Linen request created", data: { number: num } };
+        return { success: true, message: "Bed sheet change request created", data: { number: num } };
     },
 
     _validateBedForPlacement: function(bedId, req) {
@@ -926,9 +932,13 @@ BedOpsCommandHandler.prototype = {
         task.initialize();
         task.setValue("bed", bedId);
         task.setValue("work_type", workType);
-        task.setValue("short_description", workType + " - " + bed.getValue("bed_code"));
+        var descTitle = (workType === "routine_linen" ? "Bed sheet change" : workType) + " - " + bed.getValue("bed_code");
+        task.setValue("short_description", descTitle);
         task.setValue("state", opts.state || "1");
-        task.setValue("planned_at", new GlideDateTime().getDisplayValue());
+        task.setValue("planned_at", new GlideDateTime().getValue());
+        if (opts.admission) task.setValue("admission", opts.admission);
+        if (opts.opened_by) task.setValue("opened_by", opts.opened_by);
+        if (opts.fault_category) task.setValue("fault_category", opts.fault_category);
         if (opts.accepted_at) task.setValue("accepted_at", opts.accepted_at);
         if (opts.started_at) task.setValue("started_at", opts.started_at);
         if (opts.assigned_to) task.setValue("assigned_to", opts.assigned_to);

@@ -1148,7 +1148,11 @@
               '<div><label class="sr-lbl" for="attHours">Valid window (hours)</label><input id="attHours" type="number" min="1" max="720" value="72" class="sr-input" /></div>' +
               '<div><label class="sr-lbl" for="attConsent">Recorded consent note *</label><input id="attConsent" type="text" class="sr-input" placeholder="Signed consent / verbal check" /></div>' +
             '</div>' +
-            '<label style="display:flex;align-items:center;gap:8px;font-weight:500;"><input type="checkbox" id="attLoc" checked /> Share bed/ward location</label>' +
+            '<div class="sr-actions-row">' +
+              '<label style="display:flex;align-items:center;gap:8px;font-weight:500;"><input type="checkbox" id="attLoc" checked /> Share bed/ward location</label>' +
+              '<label style="display:flex;align-items:center;gap:8px;font-weight:500;"><input type="checkbox" id="attTrans" checked /> Share transfer updates</label>' +
+              '<label style="display:flex;align-items:center;gap:8px;font-weight:500;"><input type="checkbox" id="attSheet" checked /> Allow bed sheet change requests</label>' +
+            '</div>' +
             '<div><button type="button" class="hr-btn-primary" onclick="window.srIssueGrant(\'' + esc(admId) + '\')">Issue access</button></div>' +
           '</div>';
         h += '<div><strong>Existing grants (' + grants.length + ')</strong></div>';
@@ -1184,6 +1188,8 @@
       sysparm_grant_type: el('attType').value,
       sysparm_valid_hours: el('attHours').value,
       sysparm_can_view_location: String(el('attLoc').checked),
+      sysparm_can_view_transfer: String(el('attTrans').checked),
+      sysparm_can_request_linen: String(el('attSheet').checked),
       sysparm_consent_note: note
     }, function(res) {
       if (res && res.success) { showToast('Attendant Access', res.message); window.srReloadAttendantModal(admId); }

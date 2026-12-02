@@ -1,0 +1,595 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_ui_page">
+    <sys_ui_page action="INSERT_OR_UPDATE">
+        <category>general</category>
+        <client_script><![CDATA[(function() {
+  if (typeof window.__MAINT_ALLOWED__ !== 'undefined' && !window.__MAINT_ALLOWED__) return;
+
+  var state = {
+    data: null,
+    loading: false,
+    busy: false,
+    errorMsg: '',
+    bannerMsg: '',
+    bannerErr: false,
+    selectedId: '',
+    showReportModal: false,
+    filters: {
+      search: '',
+      ward: '',
+      category: '',
+      status: 'open',
+      owner: 'all',
+      overdueOnly: false
+    }
+  };
+  var reqSeq = 0;
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function fmtMins(m) {
+    if (m === null || m === undefined) return '—';
+    m = parseInt(m, 10);
+    if (isNaN(m)) return '—';
+    if (m < 60) return m + 'm';
+    var h = Math.floor(m / 60);
+    var r = m % 60;
+    return r > 0 ? (h + 'h ' + r + 'm') : (h + 'h');
+  }
+
+  function callAjax(method, params, cb) {
+    var ga = new GlideAjax('x_2307780_sentin_0.MaintenanceAjax');
+    ga.addParam('sysparm_name', method);
+    if (params) {
+      for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) ga.addParam(k, params[k]);
+    }
+    ga.getXMLAnswer(function(ans) {
+      if (!ans) { cb({ success: false, _networkErr: true, message: 'No response from server. Please retry.' }); return; }
+      try { cb(JSON.parse(ans)); } catch (e) { cb({ success: false, _networkErr: true, message: 'Unable to parse server response.' }); }
+    });
+  }
+
+  function fetchDashboard(silent) {
+    var mySeq = ++reqSeq;
+    if (!silent) state.loading = true;
+    state.errorMsg = '';
+    render();
+    callAjax('getDashboardData', {}, function(res) {
+      if (mySeq !== reqSeq) return;
+      state.loading = false;
+      if (!res || !res.success) {
+        state.errorMsg = (res && res.message) || 'Unable to load Maintenance Administration data.';
+        render();
+        return;
+      }
+      state.data = res;
+      render();
+    });
+  }
+
+  function getSelectedTicket() {
+    if (!state.data || !state.selectedId) return null;
+    var list = state.data.tickets || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].sys_id === state.selectedId) return list[i];
+    }
+    return null;
+  }
+
+  function getFilteredTickets() {
+    if (!state.data) return [];
+    var list = state.data.tickets || [];
+    var f = state.filters;
+    var q = (f.search || '').trim().toLowerCase();
+    var myId = state.data.user_id || '';
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (f.status === 'open' && !t.is_open) continue;
+      if (f.status === 'new' && !t.is_new_unacked) continue;
+      if (f.status === 'in_progress' && !t.is_assigned_or_active) continue;
+      if (f.status === 'closed' && t.is_open) continue;
+      if (f.ward && t.ward_id !== f.ward) continue;
+      if (f.category && t.fault_category !== f.category) continue;
+      if (f.overdueOnly && !t.is_overdue) continue;
+      if (f.owner === 'unassigned' && t.assigned_to_id) continue;
+      if (f.owner === 'mine' && t.assigned_to_id !== myId) continue;
+      if (f.owner !== 'all' && f.owner !== 'unassigned' && f.owner !== 'mine' && t.assigned_to_id !== f.owner) continue;
+      if (q) {
+        var hay = ((t.number || '') + ' ' + (t.bed_code || '') + ' ' + (t.issue_description || '') + ' ' + (t.ward_name || '')).toLowerCase();
+        if (hay.indexOf(q) === -1) continue;
+      }
+      out.push(t);
+    }
+    return out;
+  }
+
+  function bedBadgeHtml(t) {
+    var st = (t.bed_effective_state || '').toLowerCase();
+    var cls = 'mt-pill-neutral';
+    var lbl = st || 'Unknown';
+    if (!t.bed_in_service || st === 'out_of_service') { cls = 'mt-pill-red'; lbl = 'Out of use'; }
+    else if (t.bed_readiness === 'blocked' || st === 'blocked') { cls = 'mt-pill-amber'; lbl = 'Service restricted'; }
+    else if (t.bed_occupied || st === 'occupied') { cls = 'mt-pill-blue'; lbl = 'Occupied'; }
+    else if (t.bed_reserved || st === 'reserved') { cls = 'mt-pill-blue'; lbl = 'Reserved'; }
+    else if (st === 'available') { cls = 'mt-pill-green'; lbl = 'Available'; }
+    else if (st === 'dirty') { cls = 'mt-pill-amber'; lbl = 'Cleaning needed'; }
+    else if (st === 'inspecting') { cls = 'mt-pill-purple'; lbl = 'Nurse check'; }
+    return '<span class="mt-pill ' + cls + '">Bed: ' + esc(lbl) + '</span>';
+  }
+
+  function render() {
+    var host = el('mtMain');
+    if (!host) return;
+
+    var refBtn = el('mtRefreshBtn');
+    if (refBtn) {
+      refBtn.disabled = state.loading || state.busy;
+      refBtn.textContent = state.loading ? 'Refreshing...' : 'Refresh';
+    }
+
+    var html = '';
+    if (state.errorMsg) html += '<div class="mt-alert-err">' + esc(state.errorMsg) + '</div>';
+    if (state.bannerMsg) {
+      html += '<div class="' + (state.bannerErr ? 'mt-alert-err' : 'mt-alert-ok') + '">' + esc(state.bannerMsg) + '</div>';
+    }
+
+    if (!state.data) {
+      html += '<div class="mt-card mt-empty">Loading maintenance queue and bed status...</div>';
+      host.innerHTML = html;
+      return;
+    }
+
+    var d = state.data;
+    var k = d.kpis || { new_unacked: 0, assigned_or_in_progress: 0, overdue: 0, beds_affected: 0 };
+
+    // Freshness bar
+    html += '<div class="mt-meta-bar"><span>Signed in as <strong>' + esc(d.staffName || '') + '</strong></span><span>Updated ' + esc(d.freshness || '') + '</span></div>';
+
+    // KPI Cards
+    html += '<div class="mt-kpi-grid">';
+    html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'new' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'new\')">' +
+      '<div class="mt-kpi-lbl">New / unacknowledged</div><div class="mt-kpi-val">' + esc(k.new_unacked) + '</div><div class="mt-kpi-sub">Click to filter</div></button>';
+    html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'in_progress' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'in_progress\')">' +
+      '<div class="mt-kpi-lbl">Assigned or in progress</div><div class="mt-kpi-val">' + esc(k.assigned_or_in_progress) + '</div><div class="mt-kpi-sub">Click to filter</div></button>';
+    html += '<button type="button" class="mt-kpi-card mt-kpi-warn' + (state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'overdue\')">' +
+      '<div class="mt-kpi-lbl">Overdue</div><div class="mt-kpi-val">' + esc(k.overdue) + '</div><div class="mt-kpi-sub">Past ward target</div></button>';
+    html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'open' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'open\')">' +
+      '<div class="mt-kpi-lbl">Beds affected</div><div class="mt-kpi-val">' + esc(k.beds_affected) + '</div><div class="mt-kpi-sub">Open maintenance beds</div></button>';
+    html += '</div>';
+
+    // Filter bar
+    var f = state.filters;
+    var wardOpts = '<option value="">All wards</option>';
+    for (var wi = 0; wi < (d.wards || []).length; wi++) {
+      var w = d.wards[wi];
+      wardOpts += '<option value="' + esc(w.sys_id) + '"' + (f.ward === w.sys_id ? ' selected' : '') + '>' + esc(w.ward_name) + '</option>';
+    }
+    var ownerOpts = '<option value="all"' + (f.owner === 'all' ? ' selected' : '') + '>All owners</option>' +
+      '<option value="unassigned"' + (f.owner === 'unassigned' ? ' selected' : '') + '>Unassigned</option>' +
+      '<option value="mine"' + (f.owner === 'mine' ? ' selected' : '') + '>Assigned to me</option>';
+    for (var si = 0; si < (d.staff || []).length; si++) {
+      var stf = d.staff[si];
+      ownerOpts += '<option value="' + esc(stf.sys_id) + '"' + (f.owner === stf.sys_id ? ' selected' : '') + '>' + esc(stf.name) + '</option>';
+    }
+
+    html += '<div class="mt-card mt-filter-bar">' +
+      '<input id="mtSearch" class="mt-input" type="text" placeholder="Search work # or bed code..." value="' + esc(f.search) + '" oninput="window.mtFilter(\'search\', this.value)" />' +
+      '<select class="mt-select" onchange="window.mtFilter(\'ward\', this.value)">' + wardOpts + '</select>' +
+      '<select class="mt-select" onchange="window.mtFilter(\'category\', this.value)">' +
+        '<option value=""' + (f.category === '' ? ' selected' : '') + '>All categories</option>' +
+        '<option value="electrical"' + (f.category === 'electrical' ? ' selected' : '') + '>Electrical</option>' +
+        '<option value="equipment"' + (f.category === 'equipment' ? ' selected' : '') + '>Equipment</option>' +
+        '<option value="plumbing"' + (f.category === 'plumbing' ? ' selected' : '') + '>Plumbing</option>' +
+        '<option value="structural"' + (f.category === 'structural' ? ' selected' : '') + '>Structural</option>' +
+        '<option value="biohazard"' + (f.category === 'biohazard' ? ' selected' : '') + '>Biohazard</option>' +
+        '<option value="other"' + (f.category === 'other' ? ' selected' : '') + '>Other</option>' +
+      '</select>' +
+      '<select class="mt-select" onchange="window.mtFilter(\'status\', this.value)">' +
+        '<option value="open"' + (f.status === 'open' ? ' selected' : '') + '>Open queue</option>' +
+        '<option value="new"' + (f.status === 'new' ? ' selected' : '') + '>New / unacked</option>' +
+        '<option value="in_progress"' + (f.status === 'in_progress' ? ' selected' : '') + '>Assigned / in progress</option>' +
+        '<option value="closed"' + (f.status === 'closed' ? ' selected' : '') + '>Closed / resolved</option>' +
+        '<option value="all"' + (f.status === 'all' ? ' selected' : '') + '>All tickets</option>' +
+      '</select>' +
+      '<select class="mt-select" onchange="window.mtFilter(\'owner\', this.value)">' + ownerOpts + '</select>' +
+      '<label class="mt-chk"><input type="checkbox"' + (f.overdueOnly ? ' checked' : '') + ' onchange="window.mtFilter(\'overdueOnly\', this.checked)" /> Overdue only</label>' +
+      '<button type="button" class="mt-btn-sec" onclick="window.mtClearFilters()">Reset</button>' +
+    '</div>';
+
+    // Ticket list
+    var filtered = getFilteredTickets();
+    html += '<div class="mt-list-head"><span>Showing <strong>' + filtered.length + '</strong> maintenance ticket' + (filtered.length === 1 ? '' : 's') + '</span></div>';
+
+    if (filtered.length === 0) {
+      html += '<div class="mt-card mt-empty">No maintenance tickets match the current filters.</div>';
+    } else {
+      html += '<div class="mt-stack">';
+      for (var ti = 0; ti < filtered.length; ti++) {
+        var t = filtered[ti];
+        var isSel = (t.sys_id === state.selectedId);
+        html += '<div class="mt-card mt-ticket-card' + (isSel ? ' selected' : '') + '">' +
+          '<div class="mt-ticket-top">' +
+            '<div class="mt-badges">' +
+              '<span class="mt-mono">' + esc(t.number) + '</span>' +
+              '<span class="mt-pill ' + (t.state === '2' ? 'mt-pill-blue' : (t.is_open ? 'mt-pill-amber' : 'mt-pill-green')) + '">' + esc(t.state_label) + '</span>' +
+              '<span class="mt-pill mt-pill-neutral">' + esc(t.priority_label) + '</span>' +
+              '<span class="mt-pill mt-pill-neutral">' + esc(t.fault_category_label) + '</span>' +
+              bedBadgeHtml(t) +
+              (t.is_overdue ? '<span class="mt-pill mt-pill-red">Overdue</span>' : '') +
+              (t.is_escalated ? '<span class="mt-pill mt-pill-purple">Escalated L' + esc(t.escalation) + '</span>' : '') +
+            '</div>' +
+            '<div class="mt-actions-inline">' +
+              (t.is_open && !t.accepted_at ? '<button type="button" class="mt-btn-sec mt-btn-sm"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtAck(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Acknowledge</button>' : '') +
+              (t.is_open && t.state !== '2' ? '<button type="button" class="mt-btn-sec mt-btn-sm"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtStart(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Start work</button>' : '') +
+              '<button type="button" class="mt-btn-primary mt-btn-sm" onclick="window.mtOpenDrawer(\'' + esc(t.sys_id) + '\')">Manage</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="mt-ticket-body">' +
+            '<div class="mt-ticket-title">Bed ' + esc(t.bed_code) + ' <span class="mt-muted">&middot; ' + esc(t.ward_name) + (t.room_name ? ' &middot; ' + esc(t.room_name) : '') + '</span></div>' +
+            '<div class="mt-ticket-desc">' + esc(t.issue_description || 'No description provided') + '</div>' +
+            '<div class="mt-ticket-meta">' +
+              '<span><strong>Ticket age:</strong> ' + fmtMins(t.ticket_age_min) + ' (target ' + fmtMins(t.repair_target_min) + ')</span>' +
+              '<span><strong>Bed unavailable:</strong> ' + (t.bed_unavailable_min !== null ? fmtMins(t.bed_unavailable_min) : 'In service') + '</span>' +
+              '<span><strong>Owner:</strong> ' + esc(t.assigned_to_name) + (t.assignment_group_name ? ' (' + esc(t.assignment_group_name) + ')' : '') + '</span>' +
+              (t.due_date ? '<span><strong>ETA:</strong> ' + esc(t.due_date) + '</span>' : '') +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }
+      html += '</div>';
+    }
+
+    host.innerHTML = html;
+    renderDrawer();
+    renderReportModal();
+  }
+
+  function renderDrawer() {
+    var wrap = el('mtDrawerWrap');
+    if (!wrap) return;
+    var t = getSelectedTicket();
+    if (!t) {
+      wrap.innerHTML = '';
+      wrap.style.display = 'none';
+      return;
+    }
+    wrap.style.display = 'flex';
+    var d = state.data || {};
+
+    var staffOpts = '<option value="">-- Select technician --</option>';
+    for (var si = 0; si < (d.staff || []).length; si++) {
+      var s = d.staff[si];
+      staffOpts += '<option value="' + esc(s.sys_id) + '"' + (t.assigned_to_id === s.sys_id ? ' selected' : '') + '>' + esc(s.name) + '</option>';
+    }
+    var grpOpts = '<option value="">-- Keep / use ward default --</option>';
+    for (var gi = 0; gi < (d.groups || []).length; gi++) {
+      var g = d.groups[gi];
+      grpOpts += '<option value="' + esc(g.sys_id) + '"' + (t.assignment_group_id === g.sys_id ? ' selected' : '') + '>' + esc(g.name) + '</option>';
+    }
+
+    var curImpact = 'reported';
+    if (!t.bed_in_service) curImpact = 'out_of_use';
+    else if (t.bed_readiness === 'blocked') curImpact = 'restricted';
+
+    var h = '<div class="mt-drawer" onclick="event.stopPropagation()">' +
+      '<div class="mt-drawer-head">' +
+        '<div><div class="mt-mono">' + esc(t.number) + ' &middot; ' + esc(t.state_label) + '</div><h2 style="margin:4px 0 0;font-size:18px;">Bed ' + esc(t.bed_code) + ' &mdash; ' + esc(t.ward_name) + '</h2></div>' +
+        '<button type="button" class="mt-btn-sec mt-btn-sm" onclick="window.mtCloseDrawer()">Close</button>' +
+      '</div>' +
+      '<div class="mt-drawer-body">' +
+        '<div class="mt-sec">' +
+          '<div class="mt-badges" style="margin-bottom:8px;">' + bedBadgeHtml(t) + '<span class="mt-pill mt-pill-neutral">' + esc(t.fault_category_label) + '</span>' + (t.is_overdue ? '<span class="mt-pill mt-pill-red">Overdue</span>' : '') + '</div>' +
+          '<div style="font-weight:600;margin-bottom:4px;">' + esc(t.issue_description) + '</div>' +
+          '<div class="mt-muted" style="font-size:12px;">Reported by ' + esc(t.opened_by_name || 'Staff') + ' at ' + esc(t.opened_at) + ' &middot; Age: ' + fmtMins(t.ticket_age_min) + ' &middot; Bed unavailable: ' + (t.bed_unavailable_min !== null ? fmtMins(t.bed_unavailable_min) : 'In service') + '</div>' +
+        '</div>';
+
+    if (t.is_open) {
+      h += '<div class="mt-sec"><div class="mt-sec-title">Quick workflow</div><div class="mt-actions-inline">' +
+        '<button type="button" class="mt-btn-sec"' + (state.busy || t.accepted_at ? ' disabled' : '') + ' onclick="window.mtAck(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">' + (t.accepted_at ? 'Acknowledged' : 'Acknowledge complaint') + '</button>' +
+        '<button type="button" class="mt-btn-primary"' + (state.busy || t.state === '2' ? ' disabled' : '') + ' onclick="window.mtStart(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">' + (t.state === '2' ? 'In progress' : 'Start repair work') + '</button>' +
+      '</div></div>';
+
+      h += '<div class="mt-sec"><div class="mt-sec-title">Assign technician</div>' +
+        '<div class="mt-form-row"><select id="mtAssignSel" class="mt-select">' + staffOpts + '</select>' +
+        '<button type="button" class="mt-btn-sec"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtAssign(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Assign</button></div>' +
+        ((d.staff || []).length === 0 ? '<div class="mt-muted" style="font-size:12px;margin-top:6px;">No active users currently hold the x_2307780_sentin_0.maintenance role.</div>' : '') +
+      '</div>';
+
+      h += '<div class="mt-sec"><div class="mt-sec-title">Bed impact</div>' +
+        '<div class="mt-muted" style="font-size:12px;margin-bottom:6px;">Occupied stays remain protected even when a bed is marked Out of use.</div>' +
+        '<select id="mtImpactSel" class="mt-select" style="margin-bottom:8px;">' +
+          '<option value="reported"' + (curImpact === 'reported' ? ' selected' : '') + '>Reported only (bed stays in service)</option>' +
+          '<option value="restricted"' + (curImpact === 'restricted' ? ' selected' : '') + '>Confirmed service restriction (Blocked)</option>' +
+          '<option value="out_of_use"' + (curImpact === 'out_of_use' ? ' selected' : '') + '>Out of use (remove from bookings)</option>' +
+        '</select>' +
+        '<input id="mtImpactReason" class="mt-input" type="text" placeholder="Impact reason..." value="' + esc(t.bed_out_of_service_reason || '') + '" style="margin-bottom:8px;" />' +
+        '<button type="button" class="mt-btn-sec"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtSaveImpact(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Update bed impact</button>' +
+      '</div>';
+
+      h += '<div class="mt-sec"><div class="mt-sec-title">ETA &amp; notes</div>' +
+        '<label class="mt-lbl">Estimated completion (ETA)</label>' +
+        '<input id="mtEtaInput" class="mt-input" type="datetime-local" style="margin-bottom:8px;" />' +
+        '<label class="mt-lbl">Internal maintenance work note</label>' +
+        '<textarea id="mtWorkNote" class="mt-input" rows="2" placeholder="Diagnosis, parts, safety check..." style="margin-bottom:8px;"></textarea>' +
+        '<label class="mt-lbl">Ward-visible update comment</label>' +
+        '<textarea id="mtWardComment" class="mt-input" rows="2" placeholder="Update visible to ward nursing..." style="margin-bottom:8px;"></textarea>' +
+        '<button type="button" class="mt-btn-sec"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtSaveEta(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Save ETA &amp; notes</button>' +
+      '</div>';
+
+      h += '<div class="mt-sec"><div class="mt-sec-title">Escalate</div>' +
+        '<select id="mtEscGrp" class="mt-select" style="margin-bottom:8px;">' + grpOpts + '</select>' +
+        '<input id="mtEscReason" class="mt-input" type="text" placeholder="Escalation reason (required)..." style="margin-bottom:8px;" />' +
+        '<button type="button" class="mt-btn-warn"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtEscalate(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Escalate ticket</button>' +
+      '</div>';
+
+      h += '<div class="mt-sec"><div class="mt-sec-title">Complete repair</div>' +
+        '<select id="mtResultSel" class="mt-select" style="margin-bottom:8px;">' +
+          '<option value="passed">Passed - repair verified</option>' +
+          '<option value="partial">Partial / temporary fix</option>' +
+          '<option value="deferred">Deferred</option>' +
+        '</select>' +
+        '<label class="mt-chk" style="margin-bottom:8px;"><input id="mtRecleanChk" type="checkbox" /> Route to Housekeeping for cleaning before bed becomes available</label>' +
+        '<textarea id="mtResNote" class="mt-input" rows="2" placeholder="Resolution summary (required)..." style="margin-bottom:8px;"></textarea>' +
+        '<button type="button" class="mt-btn-primary"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtComplete(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Complete repair</button>' +
+      '</div>';
+    } else {
+      h += '<div class="mt-sec"><div class="mt-sec-title">Resolution</div>' +
+        '<div style="margin-bottom:8px;"><strong>Result:</strong> ' + esc(t.result || 'passed') + '</div>' +
+        '<div style="margin-bottom:10px;">' + esc(t.resolution_note || 'No resolution note.') + '</div>' +
+        '<input id="mtReopenReason" class="mt-input" type="text" placeholder="Reason to reopen (required)..." style="margin-bottom:8px;" />' +
+        '<button type="button" class="mt-btn-warn"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtReopen(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Reopen ticket</button>' +
+      '</div>';
+    }
+
+    if (t.work_notes_log || t.comments_log) {
+      h += '<div class="mt-sec"><div class="mt-sec-title">Recent activity</div>' +
+        (t.work_notes_log ? '<pre class="mt-log">' + esc(t.work_notes_log) + '</pre>' : '') +
+        (t.comments_log ? '<pre class="mt-log">' + esc(t.comments_log) + '</pre>' : '') +
+      '</div>';
+    }
+
+    h += '</div></div>';
+    wrap.innerHTML = h;
+  }
+
+  function renderReportModal() {
+    var wrap = el('mtModalWrap');
+    if (!wrap) return;
+    if (!state.showReportModal) {
+      wrap.innerHTML = '';
+      wrap.style.display = 'none';
+      return;
+    }
+    wrap.style.display = 'flex';
+    var beds = (state.data && state.data.beds) || [];
+    var bedOpts = '<option value="">-- Select bed --</option>';
+    for (var i = 0; i < beds.length; i++) {
+      var b = beds[i];
+      bedOpts += '<option value="' + esc(b.sys_id) + '">' + esc(b.bed_code) + ' - ' + esc(b.ward_name) + ' (' + esc(b.effective_state) + ')</option>';
+    }
+    wrap.innerHTML = '<div class="mt-modal" onclick="event.stopPropagation()">' +
+      '<div class="mt-drawer-head"><h2 style="margin:0;font-size:18px;">Report maintenance fault</h2><button type="button" class="mt-btn-sec mt-btn-sm" onclick="window.mtCloseReport()">Close</button></div>' +
+      '<div class="mt-drawer-body">' +
+        '<label class="mt-lbl">Bed</label><select id="mtRepBed" class="mt-select" style="margin-bottom:10px;">' + bedOpts + '</select>' +
+        '<label class="mt-lbl">Fault category</label><select id="mtRepCat" class="mt-select" style="margin-bottom:10px;">' +
+          '<option value="equipment">Equipment</option><option value="electrical">Electrical</option><option value="plumbing">Plumbing</option>' +
+          '<option value="structural">Structural</option><option value="biohazard">Biohazard</option><option value="other">Other</option>' +
+        '</select>' +
+        '<label class="mt-lbl">Initial bed impact</label><select id="mtRepImpact" class="mt-select" style="margin-bottom:10px;">' +
+          '<option value="reported">Reported only</option><option value="restricted">Service restricted (Blocked)</option><option value="out_of_use">Out of use</option>' +
+        '</select>' +
+        '<label class="mt-lbl">Description</label><textarea id="mtRepDesc" class="mt-input" rows="3" placeholder="Describe the fault or complaint..." style="margin-bottom:12px;"></textarea>' +
+        '<button type="button" class="mt-btn-primary"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtSubmitReport()">Submit fault</button>' +
+      '</div></div>';
+  }
+
+  function runAction(method, params) {
+    if (state.busy) return;
+    state.busy = true;
+    state.bannerMsg = '';
+    render();
+    callAjax(method, params, function(res) {
+      state.busy = false;
+      state.bannerMsg = (res && res.message) || (res && res.success ? 'Updated.' : 'Action failed.');
+      state.bannerErr = !(res && res.success);
+      fetchDashboard(true);
+    });
+  }
+
+  window.mtRefresh = function() { fetchDashboard(false); };
+  window.mtKpi = function(kind) {
+    if (kind === 'overdue') { state.filters.status = 'open'; state.filters.overdueOnly = true; }
+    else { state.filters.status = kind; state.filters.overdueOnly = false; }
+    render();
+  };
+  window.mtFilter = function(key, val) { state.filters[key] = val; render(); };
+  window.mtClearFilters = function() {
+    state.filters = { search: '', ward: '', category: '', status: 'open', owner: 'all', overdueOnly: false };
+    render();
+  };
+  window.mtOpenDrawer = function(id) { state.selectedId = id; renderDrawer(); };
+  window.mtCloseDrawer = function() { state.selectedId = ''; renderDrawer(); };
+  window.mtOpenReport = function() { state.showReportModal = true; renderReportModal(); };
+  window.mtCloseReport = function() { state.showReportModal = false; renderReportModal(); };
+
+  window.mtAck = function(id, mod) { runAction('acknowledgeComplaint', { sysparm_work_id: id, sysparm_mod_count: mod }); };
+  window.mtStart = function(id, mod) { runAction('startWork', { sysparm_work_id: id, sysparm_mod_count: mod }); };
+  window.mtAssign = function(id, mod) {
+    var v = el('mtAssignSel') ? el('mtAssignSel').value : '';
+    runAction('assignWork', { sysparm_work_id: id, sysparm_assignee_id: v, sysparm_mod_count: mod });
+  };
+  window.mtSaveImpact = function(id, mod) {
+    var imp = el('mtImpactSel') ? el('mtImpactSel').value : 'reported';
+    var rsn = el('mtImpactReason') ? el('mtImpactReason').value : '';
+    runAction('recordFaultImpact', { sysparm_work_id: id, sysparm_impact: imp, sysparm_reason: rsn, sysparm_mod_count: mod });
+  };
+  window.mtSaveEta = function(id, mod) {
+    var eta = el('mtEtaInput') ? el('mtEtaInput').value : '';
+    var wn = el('mtWorkNote') ? el('mtWorkNote').value : '';
+    var cm = el('mtWardComment') ? el('mtWardComment').value : '';
+    runAction('updateEtaAndNote', { sysparm_work_id: id, sysparm_due_date: eta, sysparm_work_note: wn, sysparm_comment: cm, sysparm_mod_count: mod });
+  };
+  window.mtEscalate = function(id, mod) {
+    var grp = el('mtEscGrp') ? el('mtEscGrp').value : '';
+    var rsn = el('mtEscReason') ? el('mtEscReason').value : '';
+    runAction('escalateWork', { sysparm_work_id: id, sysparm_group_id: grp, sysparm_reason: rsn, sysparm_mod_count: mod });
+  };
+  window.mtComplete = function(id, mod) {
+    var res = el('mtResultSel') ? el('mtResultSel').value : 'passed';
+    var note = el('mtResNote') ? el('mtResNote').value : '';
+    var reclean = (el('mtRecleanChk') && el('mtRecleanChk').checked) ? 'true' : 'false';
+    runAction('completeRepair', { sysparm_work_id: id, sysparm_result: res, sysparm_resolution_note: note, sysparm_reclean_needed: reclean, sysparm_mod_count: mod });
+  };
+  window.mtReopen = function(id, mod) {
+    var rsn = el('mtReopenReason') ? el('mtReopenReason').value : '';
+    runAction('reopenWork', { sysparm_work_id: id, sysparm_reason: rsn, sysparm_mod_count: mod });
+  };
+  window.mtSubmitReport = function() {
+    var bedId = el('mtRepBed') ? el('mtRepBed').value : '';
+    var cat = el('mtRepCat') ? el('mtRepCat').value : 'other';
+    var imp = el('mtRepImpact') ? el('mtRepImpact').value : 'reported';
+    var desc = el('mtRepDesc') ? el('mtRepDesc').value : '';
+    if (!bedId || !desc.trim()) {
+      state.bannerMsg = 'Select a bed and enter a fault description.';
+      state.bannerErr = true;
+      render();
+      return;
+    }
+    state.showReportModal = false;
+    runAction('reportFault', { sysparm_bed_id: bedId, sysparm_fault_category: cat, sysparm_impact: imp, sysparm_issue_description: desc });
+  };
+
+  document.title = 'Maintenance Administration';
+  fetchDashboard(false);
+})();]]></client_script>
+        <description>Maintenance Administration workspace for complaints, faults, assignment, escalation, and verified resolution.</description>
+        <direct>false</direct>
+        <endpoint>x_2307780_sentin_0_hsp_maintenance.do</endpoint>
+        <html><![CDATA[<?xml version="1.0" encoding="utf-8" ?>
+<j:jelly trim="false" xmlns:j="jelly:core" xmlns:g="glide" xmlns:j2="null" xmlns:g2="null">
+<g:evaluate var="jvar_maint_allowed" jelly="true">
+  var ok = gs.isLoggedIn() &amp;&amp; (
+    gs.hasRole('x_2307780_sentin_0.maintenance') ||
+    gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+    gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+    gs.hasRole('x_2307780_sentin_0.bed_admin') ||
+    gs.hasRole('admin')
+  );
+  ok;
+</g:evaluate>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; padding: 0; background: #F4FAFE !important; color: #032D42; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 14px !important; }
+  #hspMaintRoot { min-height: 100vh; background: #F4FAFE; }
+  #hspMaintRoot * { box-sizing: border-box; }
+  .mt-wrap { max-width: 1280px; margin: 0 auto; padding: 18px 20px 40px; }
+  .mt-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 20px; padding: 14px 20px; margin-bottom: 14px; }
+  .mt-title { margin: 0; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 20px; font-weight: 700; color: #032D42; }
+  .mt-sub { font-size: 12px; color: #42474C; margin-top: 2px; }
+  .mt-meta-bar { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #42474C; margin-bottom: 12px; padding: 0 4px; }
+  .mt-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .mt-kpi-card { text-align: left; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 18px; padding: 14px 16px; cursor: pointer; transition: border-color .15s; }
+  .mt-kpi-card.active { border-color: #032D42; box-shadow: 0 0 0 2px rgba(3,45,66,0.12); }
+  .mt-kpi-lbl { font-size: 12px; font-weight: 700; color: #42474C; text-transform: uppercase; letter-spacing: 0.03em; }
+  .mt-kpi-val { font-size: 28px; font-weight: 700; color: #032D42; margin: 4px 0 2px; }
+  .mt-kpi-warn .mt-kpi-val { color: #B91C1C; }
+  .mt-kpi-sub { font-size: 12px; color: #5B646B; }
+  .mt-card { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
+  .mt-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .mt-input, .mt-select { border: 1.5px solid #C2C7CD; border-radius: 12px; padding: 8px 12px; font-size: 13px; color: #032D42; background: #FFFFFF; font-family: inherit; }
+  .mt-filter-bar .mt-input { flex: 1 1 200px; }
+  .mt-filter-bar .mt-select { flex: 0 1 170px; }
+  .mt-drawer-body .mt-input, .mt-drawer-body .mt-select { width: 100%; }
+  .mt-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #032D42; cursor: pointer; }
+  .mt-list-head { font-size: 13px; color: #42474C; margin: 0 0 10px 4px; }
+  .mt-stack { display: grid; gap: 10px; }
+  .mt-ticket-card.selected { border-color: #032D42; box-shadow: 0 0 0 2px rgba(3,45,66,0.12); }
+  .mt-ticket-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .mt-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .mt-mono { font-family: monospace; font-weight: 700; font-size: 13px; color: #032D42; }
+  .mt-pill { display: inline-flex; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; }
+  .mt-pill-neutral { background: #EEF4F8; color: #032D42; }
+  .mt-pill-blue { background: #E0F2FE; color: #075985; }
+  .mt-pill-green { background: #EAFBE7; color: #046E00; }
+  .mt-pill-amber { background: #FEF3C7; color: #92400E; }
+  .mt-pill-red { background: #FEE2E2; color: #991B1B; }
+  .mt-pill-purple { background: #EDE9FE; color: #5B21B6; }
+  .mt-ticket-title { font-size: 15px; font-weight: 700; color: #032D42; margin-bottom: 4px; }
+  .mt-muted { color: #5B646B; font-weight: 500; }
+  .mt-ticket-desc { font-size: 14px; color: #1E293B; margin-bottom: 8px; }
+  .mt-ticket-meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #42474C; }
+  .mt-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .mt-btn-primary { background: #032D42; color: #FFFFFF; border: 1.5px solid #032D42; border-radius: 9999px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .mt-btn-sec { background: #FFFFFF; color: #032D42; border: 1.5px solid #C2C7CD; border-radius: 9999px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .mt-btn-warn { background: #92400E; color: #FFFFFF; border: 1.5px solid #92400E; border-radius: 9999px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .mt-btn-sm { padding: 6px 12px; font-size: 12px; }
+  .mt-btn-primary:disabled, .mt-btn-sec:disabled, .mt-btn-warn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .mt-alert-err { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
+  .mt-alert-ok { background: #EAFBE7; border: 1px solid #62D84E; color: #046E00; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
+  .mt-empty { text-align: center; padding: 32px; color: #42474C; }
+  .mt-overlay { position: fixed; inset: 0; background: rgba(3,45,66,0.45); display: none; justify-content: flex-end; align-items: stretch; z-index: 9999; }
+  .mt-modal-overlay { position: fixed; inset: 0; background: rgba(3,45,66,0.45); display: none; justify-content: center; align-items: center; padding: 16px; z-index: 10000; }
+  .mt-drawer { width: 100%; max-width: 520px; background: #FFFFFF; height: 100%; display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(3,45,66,0.18); }
+  .mt-modal { width: 100%; max-width: 500px; background: #FFFFFF; border-radius: 20px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+  .mt-drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 16px 20px; border-bottom: 1px solid #DCE5EC; }
+  .mt-drawer-body { padding: 16px 20px 28px; overflow-y: auto; flex: 1; }
+  .mt-sec { border: 1px solid #E6EEF4; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; background: #F8FBFD; }
+  .mt-sec-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #032D42; margin-bottom: 8px; }
+  .mt-form-row { display: flex; gap: 8px; align-items: center; }
+  .mt-lbl { display: block; font-size: 12px; font-weight: 600; color: #42474C; margin-bottom: 4px; }
+  .mt-log { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 10px; padding: 10px; font-size: 12px; white-space: pre-wrap; margin: 6px 0 0; }
+  @media (max-width: 820px) { .mt-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .mt-kpi-grid { grid-template-columns: 1fr; } }
+</style>
+<div id="hspMaintRoot">
+  <j:choose>
+    <j:when test="${jvar_maint_allowed}">
+      <script>window.__MAINT_ALLOWED__ = true;</script>
+      <div class="mt-wrap">
+        <div class="mt-top">
+          <div>
+            <h1 class="mt-title">Maintenance Administration</h1>
+            <div class="mt-sub">Complaints, bed faults, assignment, escalation, and verified repair resolution</div>
+          </div>
+          <div class="mt-actions-inline">
+            <button type="button" class="mt-btn-primary" onclick="window.mtOpenReport()">+ Report fault</button>
+            <button id="mtRefreshBtn" type="button" class="mt-btn-sec" onclick="window.mtRefresh()">Refresh</button>
+          </div>
+        </div>
+        <div id="mtMain"><div class="mt-card mt-empty">Loading maintenance workspace...</div></div>
+      </div>
+      <div id="mtDrawerWrap" class="mt-overlay" onclick="window.mtCloseDrawer()"></div>
+      <div id="mtModalWrap" class="mt-modal-overlay" onclick="window.mtCloseReport()"></div>
+    </j:when>
+    <j:otherwise>
+      <script>window.__MAINT_ALLOWED__ = false;</script>
+      <div class="mt-wrap">
+        <div class="mt-card mt-empty">
+          <h2 style="margin:0 0 8px;">Access Restricted</h2>
+          <p style="margin:0;color:#42474C;">This workspace requires Maintenance, Ward Manager, Hospital Admin, or Bed Admin access.</p>
+        </div>
+      </div>
+    </j:otherwise>
+  </j:choose>
+</div>
+</j:jelly>]]></html>
+        <name>hsp_maintenance</name>
+        <processing_script/>
+        <sys_class_name>sys_ui_page</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 00:25:00</sys_created_on>
+        <sys_id>d30000201b30db50b87da8a5624bcb20</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>hsp_maintenance</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_ui_page_d30000201b30db50b87da8a5624bcb20</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 00:25:00</sys_updated_on>
+    </sys_ui_page>
+</record_update>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.FamilyAjax</api_name>
+        <caller_access/>
+        <client_callable>true</client_callable>
+        <description>GlideAjax endpoint for hsp_family.do (Patient / Attendant mobile experience).</description>
+        <name>FamilyAjax</name>
+        <script><![CDATA[var FamilyAjax = Class.create();
+FamilyAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
+    _json: function(obj) { return JSON.stringify(obj); },
+
+    _hasFamilyAccess: function() {
+        return gs.isLoggedIn() && (gs.hasRole('x_2307780_sentin_0.family') || gs.hasRole('admin'));
+    },
+
+    getDashboardData: function() {
+        if (!this._hasFamilyAccess()) return this._json({ authorized: false, has_grants: false, message: 'No stay updates are available for this account.' });
+        var grantId = this.getParameter('sysparm_grant_id') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().getAttendantView(grantId));
+    },
+
+    requestBedSheetChange: function() {
+        if (!this._hasFamilyAccess()) return this._json({ success: false, message: 'Access denied.' });
+        var grantId = this.getParameter('sysparm_grant_id') || '';
+        var note = this.getParameter('sysparm_note') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().requestBedSheetChange(grantId, note));
+    },
+
+    cancelBedSheetRequest: function() {
+        if (!this._hasFamilyAccess()) return this._json({ success: false, message: 'Access denied.' });
+        var grantId = this.getParameter('sysparm_grant_id') || '';
+        var workId = this.getParameter('sysparm_work_id') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().cancelBedSheetRequest(grantId, workId));
+    },
+
+    type: 'FamilyAjax'
+});]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 00:20:00</sys_created_on>
+        <sys_id>d10000201b30db50b87da8a5624bcb20</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>FamilyAjax</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy>read</sys_policy>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_d10000201b30db50b87da8a5624bcb20</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 00:20:00</sys_updated_on>
+    </sys_script_include>
+</record_update>
