@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sysauto_script">
+    <sysauto_script action="INSERT_OR_UPDATE">
+        <active>true</active>
+        <business_calendar/>
+        <condition/>
+        <conditional>false</conditional>
+        <entered_time>1970-01-01 00:00:00</entered_time>
+        <name>Sentinels Overdue Fault Escalation &amp; Hold Sweep</name>
+        <offset/>
+        <offset_type/>
+        <run_as display_value="System Administrator">6816f79cc0a8016401c5a33be04be441</run_as>
+        <run_as_tz/>
+        <run_dayofmonth>1</run_dayofmonth>
+        <run_dayofweek>1</run_dayofweek>
+        <run_period>1970-01-01 00:15:00</run_period>
+        <run_start>2026-12-03 00:00:00</run_start>
+        <run_time/>
+        <run_type>periodically</run_type>
+        <script><![CDATA[(function() {
+    var resolver = new x_2307780_sentin_0.BedStateResolver();
+    resolver.reconcileAndGetLiveState();
+
+    var nowMs = new GlideDateTime().getNumericValue();
+    var qGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+    qGr.addQuery('work_type', 'maintenance_repair');
+    qGr.addQuery('state', 'IN', '1,2');
+    qGr.query();
+    while (qGr.next()) {
+        var workId = qGr.getUniqueValue();
+        // Re-read record to ensure fresh state
+        var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        if (!tGr.get(workId)) continue;
+        var st = tGr.getValue('state');
+        if (st !== '1' && st !== '2') continue;
+        if (parseInt(tGr.getValue('escalation') || '0', 10) >= 1) continue;
+
+        var bGr = tGr.bed.getRefRecord();
+        if (!bGr || !bGr.isValidRecord()) continue;
+        var rm = bGr.room.getRefRecord();
+        var wd = (rm && rm.isValidRecord()) ? rm.ward.getRefRecord() : null;
+        if (!wd || !wd.isValidRecord()) continue;
+
+        var pol = wd.policy.getRefRecord();
+        if (!pol || !pol.isValidRecord()) continue;
+        var targetMin = parseInt(pol.getValue('repair_target_min') || '0', 10);
+        if (!targetMin || targetMin <= 0) continue;
+
+        var openedStr = tGr.getValue('opened_at') || tGr.getValue('sys_created_on');
+        if (!openedStr) continue;
+        var ageMin = Math.floor((nowMs - new GlideDateTime(openedStr).getNumericValue()) / 60000);
+        if (ageMin <= targetMin) continue;
+
+        var dedupeKey = 'maint_auto_escalated:' + workId + ':1';
+        var evChk = new GlideRecord('x_2307780_sentin_0_op_event');
+        evChk.addQuery('correlation_key', dedupeKey);
+        evChk.setLimit(1);
+        evChk.query();
+        if (evChk.hasNext()) continue;
+
+        var escGrp = wd.getValue('escalation_group') || wd.getValue('maintenance_group') || '';
+        tGr.setValue('escalation', '1');
+        var curPri = parseInt(tGr.getValue('priority') || '3', 10);
+        if (curPri > 1) tGr.setValue('priority', '1');
+        if (escGrp && !tGr.getValue('assignment_group')) tGr.setValue('assignment_group', escGrp);
+        tGr.work_notes = 'AUTO-ESCALATED (Level 1): Ticket age (' + ageMin + 'm) exceeded ward repair target (' + targetMin + 'm).';
+        tGr.update();
+
+        var ev = new GlideRecord('x_2307780_sentin_0_op_event');
+        ev.initialize();
+        ev.setValue('event_type', 'maint_auto_escalated');
+        ev.setValue('bed', bGr.getUniqueValue());
+        ev.setValue('correlation_key', dedupeKey);
+        ev.setValue('summary', 'Auto-escalated ' + tGr.getValue('number') + ' (' + bGr.getValue('bed_code') + ') after ' + ageMin + 'm > ' + targetMin + 'm');
+        ev.insert();
+
+        gs.eventQueue('x_2307780_sentin_0.maint.overdue', tGr, bGr.getValue('bed_code') || '', wd.getValue('name') || 'Ward');
+    }
+})();]]></script>
+        <sys_class_name>sysauto_script</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 11:45:00</sys_created_on>
+        <sys_id>d40000301b30db50b87da8a5624bcb30</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>Sentinels Overdue Fault Escalation &amp; Hold Sweep</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sysauto_script_d40000301b30db50b87da8a5624bcb30</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 11:45:00</sys_updated_on>
+        <upgrade_safe>false</upgrade_safe>
+    </sysauto_script>
+</record_update>

@@ -84,3 +84,8 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
   - `/x_2307780_sentin_0_hsp_maintenance.do` (short route `/sentinels-maintenance`)
   - `/x_2307780_sentin_0_hsp_nurse_manager.do` (read-only ward maintenance issues added)
 - **Status**: Deployed cleanly; runtime verification awaiting user manual check.
+
+## [2026-12-03 11:48] Increment Deployed to sentinels-lab
+- **Execution Tracker**: `7e8ae32b7cf413107f4420271381eb5e` (99% -> completing)
+- **Canonical Routes**: `x_2307780_sentin_0_hsp_family.do`, `x_2307780_sentin_0_hsp_maintenance.do`, `x_2307780_sentin_0_hsp_capacity.do`, `x_2307780_sentin_0_hsp_reception.do`, `x_2307780_sentin_0_hsp_nurse.do`, `x_2307780_sentin_0_hsp_housekeeping.do`.
+- **Status**: Deployed; awaiting user manual acceptance check.

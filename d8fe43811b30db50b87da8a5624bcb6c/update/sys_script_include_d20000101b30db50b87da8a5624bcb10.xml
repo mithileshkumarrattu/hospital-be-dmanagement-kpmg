@@ -298,20 +298,218 @@ CapacityService.prototype = {
             var isOverdue = ageMin !== null && ageMin > targetMin;
             var owner = bwGr.getDisplayValue('assigned_to') || bwGr.getDisplayValue('assignment_group') || 'Unknown';
 
+            var workflowUrl = '/x_2307780_sentin_0_hsp_housekeeping.do';
+            if (wt === 'maintenance_repair') workflowUrl = '/x_2307780_sentin_0_hsp_maintenance.do';
+            else if (wt === 'readiness_inspection') workflowUrl = '/x_2307780_sentin_0_hsp_nurse.do';
+
             delays.push({
                 category: wt === 'maintenance_repair' ? 'Maintenance / Block' : (st === '1' ? 'Unclaimed Work' : 'Work In Progress'),
                 number: bwGr.getValue('number') || '',
                 bed_id: bId,
                 bed_code: bRec.getValue('bed_code') || '',
+                ward_id: loc.ward_id || '',
                 ward_name: loc.ward_name || 'Unknown ward',
                 cause: bwGr.getDisplayValue('work_type') + ' (' + bwGr.getDisplayValue('state') + ')',
                 since: bwGr.getDisplayValue('planned_at') || bwGr.getDisplayValue('sys_created_on') || 'Unknown',
                 age_min: ageMin,
                 elapsed_label: ageMin === null ? 'Unknown age' : (ageMin + ' min (target ' + targetMin + 'm)'),
                 overdue: isOverdue,
-                owner: owner
+                escalated: parseInt(bwGr.getValue('escalation') || '0', 10) > 0,
+                owner: owner,
+                workflow_url: workflowUrl
             });
         }
+
+        // Approaching hold expiry in delays
+        var holdGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+        holdGr.addQuery('status', 'held');
+        holdGr.orderBy('expires_at');
+        holdGr.setLimit(20);
+        holdGr.query();
+        while (holdGr.next()) {
+            var hBedId = holdGr.getValue('bed') || '';
+            if (!scopedBedIds[hBedId]) continue;
+            var hExp = holdGr.getValue('expires_at') || '';
+            if (!hExp) continue;
+            var remMin = Math.floor((new GlideDateTime(hExp).getNumericValue() - nowMs) / 60000);
+            if (remMin <= 30) {
+                var hbRec = holdGr.bed.getRefRecord();
+                var hLoc = hbRec.isValidRecord() ? resolver.getBedLocationInfo(hbRec) : { ward_id: '', ward_name: 'Ward' };
+                delays.push({
+                    category: 'Approaching Hold Expiry',
+                    number: holdGr.getDisplayValue('admission') || 'Hold',
+                    bed_id: hBedId,
+                    bed_code: hbRec.isValidRecord() ? hbRec.getValue('bed_code') : '',
+                    ward_id: hLoc.ward_id || '',
+                    ward_name: hLoc.ward_name || 'Ward',
+                    cause: remMin <= 0 ? 'Hold expired (pending release)' : ('Expires in ' + remMin + 'm'),
+                    since: holdGr.getDisplayValue('held_at') || 'Unknown',
+                    age_min: remMin,
+                    elapsed_label: remMin <= 0 ? 'Expired' : ('In ' + remMin + ' min'),
+                    overdue: remMin <= 10,
+                    escalated: false,
+                    owner: 'Reception / Ward Nursing',
+                    workflow_url: '/x_2307780_sentin_0_hsp_reception.do'
+                });
+            }
+        }
+
+        // 5. Ward comparison
+        var wardComp = [];
+        for (var wci = 0; wci < scopedWards.length; wci++) {
+            var sw = scopedWards[wci];
+            var wOcc = 0, wInSvc = 0, wReady = 0;
+            for (var rci = 0; rci < sw.rooms.length; rci++) {
+                var sr = sw.rooms[rci];
+                for (var bci = 0; bci < sr.beds.length; bci++) {
+                    var sbObj = sr.beds[bci];
+                    if (sbObj.in_service) wInSvc++;
+                    if (sbObj.state_key === 'occupied') wOcc++;
+                    if (sbObj.state_key === 'available') wReady++;
+                }
+            }
+            var wWait = 0;
+            var waitAdmGr = new GlideRecord('x_2307780_sentin_0_adm');
+            waitAdmGr.addQuery('admission_state', 'waiting');
+            waitAdmGr.addQuery('preferred_ward', sw.sys_id);
+            waitAdmGr.query();
+            while (waitAdmGr.next()) wWait++;
+
+            var oldestBlocker = null;
+            for (var dli = 0; dli < delays.length; dli++) {
+                if (delays[dli].ward_id === sw.sys_id) {
+                    if (!oldestBlocker || (delays[dli].age_min || 0) > (oldestBlocker.age_min || 0)) {
+                        oldestBlocker = delays[dli];
+                    }
+                }
+            }
+            wardComp.push({
+                sys_id: sw.sys_id,
+                name: sw.name,
+                department_name: sw.department_name,
+                occupied: wOcc,
+                in_service: wInSvc,
+                ready: wReady,
+                waiting_demand: wWait,
+                oldest_blocker: oldestBlocker ? (oldestBlocker.bed_code + ': ' + oldestBlocker.category + ' (' + oldestBlocker.elapsed_label + ')') : 'None'
+            });
+        }
+
+        // 6. Movement today (hospital day boundary)
+        var todayStart = new GlideDateTime();
+        todayStart.setDisplayValue(nowDT.getLocalDate().getDisplayValue() + ' 00:00:00');
+        var todayUtc = todayStart.getValue();
+        var mv = {
+            day_boundary: todayStart.getDisplayValue(),
+            admissions_created: 0,
+            arrivals_confirmed: 0,
+            transfers_completed: 0,
+            transfers_pending: 0,
+            discharges_authorized: 0,
+            departures_completed: 0,
+            departures_pending: 0
+        };
+        var mvAdm = new GlideRecord('x_2307780_sentin_0_adm');
+        mvAdm.addQuery('sys_created_on', '>=', todayUtc);
+        mvAdm.query();
+        while (mvAdm.next()) mv.admissions_created++;
+
+        var mvArr = new GlideRecord('x_2307780_sentin_0_adm');
+        mvArr.addQuery('arrived_at', '>=', todayUtc);
+        mvArr.query();
+        while (mvArr.next()) mv.arrivals_confirmed++;
+
+        var mvDep = new GlideRecord('x_2307780_sentin_0_adm');
+        mvDep.addQuery('departed_at', '>=', todayUtc);
+        mvDep.query();
+        while (mvDep.next()) mv.departures_completed++;
+
+        var mvDa = new GlideRecord('x_2307780_sentin_0_adm');
+        mvDa.addQuery('admission_state', 'discharge_authorized');
+        mvDa.query();
+        while (mvDa.next()) {
+            mv.discharges_authorized++;
+            mv.departures_pending++;
+        }
+
+        var mvTrDone = new GlideRecord('x_2307780_sentin_0_transfer');
+        mvTrDone.addQuery('state', 'completed');
+        mvTrDone.addQuery('arrived_at', '>=', todayUtc);
+        mvTrDone.query();
+        while (mvTrDone.next()) mv.transfers_completed++;
+
+        var mvTrPend = new GlideRecord('x_2307780_sentin_0_transfer');
+        mvTrPend.addQuery('state', 'IN', 'requested,in_transit');
+        mvTrPend.query();
+        while (mvTrPend.next()) mv.transfers_pending++;
+
+        // 7. Time & Turnaround split (with sample sizes)
+        var depToCleanSum = 0, depToCleanN = 0;
+        var cleanDurSum = 0, cleanDurN = 0;
+        var cleanToSignSum = 0, cleanToSignN = 0;
+        var turnGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+        turnGr.addQuery('work_type', 'IN', 'turnover_cleaning,re_cleaning,enhanced_clean');
+        turnGr.addQuery('state', '3');
+        turnGr.orderByDesc('completed_at');
+        turnGr.setLimit(100);
+        turnGr.query();
+        while (turnGr.next()) {
+            var pAt = turnGr.getValue('planned_at') || turnGr.getValue('sys_created_on');
+            var sAt = turnGr.getValue('started_at');
+            var cAt = turnGr.getValue('completed_at');
+            if (pAt && sAt) {
+                var d1 = Math.max(0, Math.round((new GlideDateTime(sAt).getNumericValue() - new GlideDateTime(pAt).getNumericValue()) / 60000));
+                depToCleanSum += d1; depToCleanN++;
+            }
+            if (sAt && cAt) {
+                var d2 = Math.max(0, Math.round((new GlideDateTime(cAt).getNumericValue() - new GlideDateTime(sAt).getNumericValue()) / 60000));
+                cleanDurSum += d2; cleanDurN++;
+            }
+            if (cAt) {
+                var iWork = new GlideRecord('x_2307780_sentin_0_bed_work');
+                iWork.addQuery('parent_work', turnGr.getUniqueValue());
+                iWork.addQuery('work_type', 'readiness_inspection');
+                iWork.addQuery('state', '3');
+                iWork.setLimit(1);
+                iWork.query();
+                if (iWork.next() && iWork.getValue('completed_at')) {
+                    var d3 = Math.max(0, Math.round((new GlideDateTime(iWork.getValue('completed_at')).getNumericValue() - new GlideDateTime(cAt).getNumericValue()) / 60000));
+                    cleanToSignSum += d3; cleanToSignN++;
+                }
+            }
+        }
+
+        var daToDepSum = 0, daToDepN = 0;
+        var depAdm = new GlideRecord('x_2307780_sentin_0_adm');
+        depAdm.addNotNullQuery('discharge_authorized_at');
+        depAdm.addNotNullQuery('departed_at');
+        depAdm.orderByDesc('departed_at');
+        depAdm.setLimit(50);
+        depAdm.query();
+        while (depAdm.next()) {
+            var daAt = depAdm.getValue('discharge_authorized_at');
+            var dpAt = depAdm.getValue('departed_at');
+            if (daAt && dpAt) {
+                daToDepSum += Math.max(0, Math.round((new GlideDateTime(dpAt).getNumericValue() - new GlideDateTime(daAt).getNumericValue()) / 60000));
+                daToDepN++;
+            }
+        }
+
+        // 8. Operational automations & lab email status
+        var smtpActive = gs.getProperty('glide.email.smtp.active', 'unknown');
+        var testRedirect = gs.getProperty('glide.email.test.user', '');
+        var autoEscCount = 0;
+        var evEsc = new GlideRecord('x_2307780_sentin_0_op_event');
+        evEsc.addQuery('event_type', 'maint_auto_escalated');
+        evEsc.query();
+        while (evEsc.next()) autoEscCount++;
+
+        var automations = [
+            { name: 'Reservation hold & expiry reconciliation', trigger: 'Reception commit / 15m sweep', owner: 'BedStateResolver', threshold: 'Ward hold expiry policy', duplicate_prevention: 'Single active claim_key + hold_expired:<id>', destination: 'Ward Nursing & Reception' },
+            { name: 'Physical departure -> Turnover cleaning', trigger: 'Nurse confirms departure', owner: 'BedOpsCommandHandler.dischargeAndTurnover', threshold: 'Immediate', duplicate_prevention: 'Single open turnover_cleaning rule', destination: 'Housekeeping queue' },
+            { name: 'Cleaning complete -> Nurse sign-off', trigger: 'Housekeeping completes cleaning', owner: 'BedOpsCommandHandler.completeCleaning', threshold: 'Immediate', duplicate_prevention: 'Single open readiness_inspection rule', destination: 'Ward Nursing inspection' },
+            { name: 'Overdue fault auto-escalation', trigger: 'Scheduled 15m sweep (closed-dashboard safe)', owner: 'Sentinels Overdue Fault Escalation', threshold: 'Ward repair_target_min (default 120m)', duplicate_prevention: 'Escalation stage check + maint_auto_escalated:<id>', destination: 'Ward escalation group + sysevent_email_action' }
+        ];
 
         return {
             authorized: true,
@@ -324,8 +522,126 @@ CapacityService.prototype = {
             utilization_pct: utilPct,
             utilization_label: utilLabel,
             demand: demand,
-            delays: delays
+            delays: delays,
+            ward_comparison: wardComp,
+            movement_today: mv,
+            time_and_utilization: {
+                occupancy_numerator: occupiedInService,
+                occupancy_denominator: counts.in_service,
+                utilization_pct: utilPct,
+                historical_note: 'Measured live snapshot; continuous bed-hour telemetry history is not recorded in this pilot.',
+                dep_to_clean_avg_min: depToCleanN > 0 ? Math.round(depToCleanSum / depToCleanN) : null,
+                dep_to_clean_n: depToCleanN,
+                clean_dur_avg_min: cleanDurN > 0 ? Math.round(cleanDurSum / cleanDurN) : null,
+                clean_dur_n: cleanDurN,
+                clean_to_sign_avg_min: cleanToSignN > 0 ? Math.round(cleanToSignSum / cleanToSignN) : null,
+                clean_to_sign_n: cleanToSignN,
+                da_to_dep_avg_min: daToDepN > 0 ? Math.round(daToDepSum / daToDepN) : null,
+                da_to_dep_n: daToDepN
+            },
+            automations: automations,
+            email_status: {
+                smtp_active: smtpActive,
+                test_redirect: testRedirect || 'None configured',
+                auto_escalations_logged: autoEscCount
+            }
         };
+    },
+
+    planForDate: function(targetDateStr, deptFilter, wardFilter) {
+        if (!this._isManagerAuthorized()) return { authorized: false, success: false, message: 'Access denied.' };
+        var tDate = (targetDateStr || '').trim();
+        if (!tDate) tDate = new GlideDateTime().getLocalDate().getValue();
+
+        var snap = this.getDashboardSnapshot(deptFilter, wardFilter, '', '');
+        if (!snap.authorized) return snap;
+
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var scopedWardSet = {};
+        for (var wi = 0; wi < snap.scoped_wards.length; wi++) scopedWardSet[snap.scoped_wards[wi].sys_id] = true;
+
+        var expDischarges = 0;
+        var occGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+        occGr.addQuery('status', 'occupied');
+        occGr.query();
+        while (occGr.next()) {
+            var bRec = occGr.bed.getRefRecord();
+            if (!bRec.isValidRecord()) continue;
+            var loc = resolver.getBedLocationInfo(bRec);
+            if (!scopedWardSet[loc.ward_id]) continue;
+            var admRec = occGr.admission.getRefRecord();
+            if (!admRec.isValidRecord()) continue;
+            var expDay = admRec.getValue('expected_discharge_day') || '';
+            if (expDay && expDay <= tDate) expDischarges++;
+        }
+
+        // Known incoming transfer commitments into scoped wards (avoid double-counting source)
+        var incomingTransfers = 0;
+        var trGr = new GlideRecord('x_2307780_sentin_0_transfer');
+        trGr.addQuery('state', 'IN', 'requested,in_transit');
+        trGr.query();
+        while (trGr.next()) {
+            if (scopedWardSet[trGr.getValue('to_ward')]) incomingTransfers++;
+        }
+
+        var blockedOrTurnover = snap.counts.awaiting_cleaning + snap.counts.cleaning_in_progress + snap.counts.awaiting_nurse_check + snap.counts.out_of_use;
+        var projectedReady = Math.max(0, snap.counts.available + expDischarges - incomingTransfers);
+
+        return {
+            authorized: true,
+            success: true,
+            target_date: tDate,
+            measured_ready_now: snap.counts.available,
+            estimated_discharges_by_date: expDischarges,
+            measured_incoming_transfers: incomingTransfers,
+            measured_blocked_or_turnover: blockedOrTurnover,
+            measured_waiting_demand: snap.demand.length,
+            projected_ready_estimate: projectedReady,
+            demand_forecast_note: 'Insufficient history for a demand forecast.',
+            assumptions: [
+                'Measured: Current ready beds (' + snap.counts.available + ') already exclude active reservations and blocked beds.',
+                'Estimated: Occupied beds with expected_discharge_day <= ' + tDate + ' (' + expDischarges + ') are date-only estimates; clinical fitness remains with Ward Nursing.',
+                'Measured: Pending incoming transfers (' + incomingTransfers + ') are subtracted without double-counting vacated source beds.',
+                'Separated: Waiting demand (' + snap.demand.length + ') is shown separately and not auto-subtracted.'
+            ]
+        };
+    },
+
+    updateBedInventory: function(bedId, inService, blockReason, oxy, vent, iso) {
+        if (!this._isManagerAuthorized()) return { authorized: false, success: false, message: 'Access denied.' };
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        if (!bGr.get(bedId)) return { success: false, message: 'Bed not found.' };
+
+        var nextSvc = (inService === true || inService === 'true' || inService === '1');
+        if (!nextSvc) {
+            var al = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+            al.addQuery('bed', bedId);
+            al.addQuery('status', 'IN', 'held,occupied');
+            al.setLimit(1);
+            al.query();
+            if (al.hasNext()) {
+                return { success: false, message: 'Cannot retire bed while an active reservation or occupied stay exists.' };
+            }
+            var bw = new GlideRecord('x_2307780_sentin_0_bed_work');
+            bw.addQuery('bed', bedId);
+            bw.addQuery('state', 'IN', '-5,1,2');
+            bw.setLimit(1);
+            bw.query();
+            if (bw.hasNext()) {
+                return { success: false, message: 'Complete or close open bed work tasks before retiring this bed.' };
+            }
+        }
+
+        bGr.setValue('in_service', nextSvc);
+        bGr.setValue('block_reason', nextSvc ? '' : ((blockReason || '').trim() || 'Out of service via Hospital Administration'));
+        if (!nextSvc) bGr.setValue('readiness', 'blocked');
+        else if (bGr.getValue('readiness') === 'blocked') bGr.setValue('readiness', 'available');
+        bGr.setValue('readiness_since', new GlideDateTime().getValue());
+        if (typeof oxy !== 'undefined') bGr.setValue('oxygen_available', oxy === true || oxy === 'true' || oxy === '1');
+        if (typeof vent !== 'undefined') bGr.setValue('ventilator_capable', vent === true || vent === 'true' || vent === '1');
+        if (typeof iso !== 'undefined') bGr.setValue('isolation_capable', iso === true || iso === 'true' || iso === '1');
+        bGr.update();
+        return { success: true, message: 'Bed inventory updated.' };
     },
 
     getBedDrawer: function(bedId) {
@@ -406,13 +722,28 @@ CapacityService.prototype = {
             skillGr.setLimit(1);
             skillGr.query();
             if (!skillGr.next()) {
+                var obs = [];
+                if (aggregateInput.out_of_use > 0) {
+                    obs.push({ text: aggregateInput.out_of_use + ' bed(s) blocked or out of use — review Maintenance queue.', filter_state: 'out_of_use' });
+                }
+                if (aggregateInput.cleaning_wait + aggregateInput.cleaning_active > 0) {
+                    obs.push({ text: (aggregateInput.cleaning_wait + aggregateInput.cleaning_active) + ' bed(s) in cleaning turnover.', filter_state: 'awaiting_cleaning' });
+                }
+                if (aggregateInput.nurse_check_wait > 0) {
+                    obs.push({ text: aggregateInput.nurse_check_wait + ' cleaned bed(s) awaiting Ward Nursing inspection.', filter_state: 'awaiting_nurse_check' });
+                }
+                if (obs.length === 0) {
+                    obs.push({ text: aggregateInput.available + ' ready bed(s) and ' + aggregateInput.waiting_demand + ' waiting admission(s) in scope.', filter_state: 'available' });
+                }
                 return {
                     authorized: true,
-                    success: false,
-                    unavailable: true,
+                    success: true,
+                    mode: 'template_fallback',
+                    label: 'Deterministic Template Summary (Now Assist skill not published)',
                     aggregate_input: aggregateInput,
                     as_of: snap.as_of,
-                    message: 'AI bottleneck skill is not yet published in Now Assist Skill Kit for x_2307780_sentin_0. Core capacity dashboard remains active.'
+                    observations: obs.slice(0, 3),
+                    message: 'Now Assist skill not published; showing deterministic template summary from live counts.'
                 };
             }
             var res = sn_fd.FlowAPI.getRunner()
@@ -425,18 +756,22 @@ CapacityService.prototype = {
                 authorized: true,
                 success: true,
                 mode: 'now_assist',
+                label: 'Now Assist Skill Kit',
                 aggregate_input: aggregateInput,
                 as_of: snap.as_of,
+                observations: [{ text: out && out.output ? String(out.output) : 'Skill executed with empty output.', filter_state: '' }],
                 summary: out && out.output ? [String(out.output)] : ['Skill executed with empty output.']
             };
         } catch (e) {
             return {
                 authorized: true,
-                success: false,
-                unavailable: true,
+                success: true,
+                mode: 'template_fallback',
+                label: 'Deterministic Template Summary (AI runtime unavailable)',
                 aggregate_input: aggregateInput,
                 as_of: snap.as_of,
-                message: 'AI runtime unavailable (' + e.message + '). Core capacity dashboard remains active.'
+                observations: [{ text: aggregateInput.available + ' ready, ' + aggregateInput.overdue_delays + ' overdue delay(s), ' + aggregateInput.waiting_demand + ' waiting.', filter_state: '' }],
+                message: 'AI runtime unavailable (' + e.message + '); showing deterministic template summary.'
             };
         }
     },

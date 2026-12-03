@@ -156,3 +156,18 @@
   - Validated all 14 modified/new XML files (outer XML, Jelly `LoadXml()`, `node --check`: 0 errors).
   - Built & installed to `sentinels-lab` (`https://sya-nov-1768-0003.lab.service-now.com`), rollback `sys_id=38b0d1eb09fc53107f44934f6b36be10`.
   - Runtime behavior awaiting user's manual check (note: `0` users currently hold `x_2307780_sentin_0.maintenance` on `sentinels-lab`).
+
+## [2026-12-03 11:48] Family, Maintenance, Launchers, Hospital Admin & Automations Deployed
+- **Maintenance Queue Repaired (`MaintenanceAjax`, `hsp_maintenance.do`)**:
+  - Fixed dictionary field names (`ward.name`, `wGr.policy.getRefRecord()`, `room.label_name`/`code`, `bed.block_reason`, `BedStateResolver.computeBedState(bGr, liveState, placement_status)`) and wrapped every GlideAjax method in `try/catch` so empty responses never occur.
+  - Resolved `state.loading` independently of `state.data` in `hsp_maintenance.do` so failed requests show an error + Retry button instead of `"Loading..."`.
+  - Added `Unassigned`, `In progress`, `Awaiting verification`, `Overdue / escalated`, and `Beds affected` KPIs, Ward -> Room -> Bed fault reporting with double-click guard, and Nurse readiness verification (`verifyRepair`).
+- **Family Mobile Repaired (`FamilyPortalService`, `hsp_family.do`)**:
+  - Fixed `Signed in as <name>` spacing, `#hspFamilyRoot button.fm-nav-btn` bottom bar with inline SVG icons (`Stay`, `Updates`, `Requests`, `Access`), 5-state separation (`signed_out`, `loading`, `error` + Retry, `no_access`, `authorized`), and 30s/focus reauthorization.
+- **Shared Launcher Polish**:
+  - Bounded `.sr-hero-grid` (`minmax(290px, 390px)`) and replaced oversized folder cutouts with softly rounded rectangular cards + distinct SVG icons across `hsp_reception.do`, `hsp_nurse.do`, and `hsp_housekeeping.do`.
+- **Hospital Administration (`CapacityService`, `CapacityAjax`, `hsp_capacity.do`, `/sentinels-capacity`)**:
+  - Built full-viewport `x_2307780_sentin_0_hsp_capacity.do` (with `/sentinels-capacity` redirector) featuring clickable KPIs, Ward comparison, Movement today, Delays & escalations with workflow links, Turnaround split with sample sizes, Date planning (`planForDate`), Inventory serviceability (`updateBedInventory`), Automations & Lab email status, and zero-PII AI bottleneck summary (`summarizeBottlenecks` with labeled template fallback).
+- **Scoped Automations & Email (`sysevent_register`, `sysevent_email_action`, `sysauto_script`)**:
+  - Added 15-minute `Sentinels Overdue Fault Escalation & Hold Sweep` (`d4000030...`), event `x_2307780_sentin_0.maint.overdue` (`d4000010...`), and `Sentinels Overdue Bed Fault Alert` (`d4000020...`).
+- **Deployment**: Built & installed to `sentinels-lab` (`sys_execution_tracker=7e8ae32b7cf413107f4420271381eb5e`, `glide.email.smtp.active=true`, `glide.email.test.user=""`); runtime behavior awaiting user's manual check.

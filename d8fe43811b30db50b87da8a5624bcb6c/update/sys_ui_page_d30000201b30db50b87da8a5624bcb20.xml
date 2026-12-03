@@ -88,8 +88,9 @@
     for (var i = 0; i < list.length; i++) {
       var t = list[i];
       if (f.status === 'open' && !t.is_open) continue;
-      if (f.status === 'new' && !t.is_new_unacked) continue;
-      if (f.status === 'in_progress' && !t.is_assigned_or_active) continue;
+      if (f.status === 'unassigned' && !t.is_unassigned) continue;
+      if (f.status === 'in_progress' && !t.is_in_progress) continue;
+      if (f.status === 'awaiting_verification' && !t.is_awaiting_verification) continue;
       if (f.status === 'closed' && t.is_open) continue;
       if (f.ward && t.ward_id !== f.ward) continue;
       if (f.category && t.fault_category !== f.category) continue;
@@ -136,28 +137,36 @@
       html += '<div class="' + (state.bannerErr ? 'mt-alert-err' : 'mt-alert-ok') + '">' + esc(state.bannerMsg) + '</div>';
     }
 
-    if (!state.data) {
+    if (state.loading && !state.data) {
       html += '<div class="mt-card mt-empty">Loading maintenance queue and bed status...</div>';
       host.innerHTML = html;
       return;
     }
 
+    if (!state.data) {
+      html += '<div class="mt-card mt-empty"><p style="margin:0 0 12px;">Unable to load maintenance queue.</p><button type="button" class="mt-btn-primary" onclick="window.mtRefresh()">Retry</button></div>';
+      host.innerHTML = html;
+      return;
+    }
+
     var d = state.data;
-    var k = d.kpis || { new_unacked: 0, assigned_or_in_progress: 0, overdue: 0, beds_affected: 0 };
+    var k = d.kpis || { unassigned: 0, in_progress: 0, awaiting_verification: 0, overdue_or_escalated: 0, beds_affected: 0 };
 
     // Freshness bar
     html += '<div class="mt-meta-bar"><span>Signed in as <strong>' + esc(d.staffName || '') + '</strong></span><span>Updated ' + esc(d.freshness || '') + '</span></div>';
 
     // KPI Cards
-    html += '<div class="mt-kpi-grid">';
-    html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'new' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'new\')">' +
-      '<div class="mt-kpi-lbl">New / unacknowledged</div><div class="mt-kpi-val">' + esc(k.new_unacked) + '</div><div class="mt-kpi-sub">Click to filter</div></button>';
+    html += '<div class="mt-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr));">';
+    html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'unassigned' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'unassigned\')">' +
+      '<div class="mt-kpi-lbl">Unassigned</div><div class="mt-kpi-val">' + esc(k.unassigned) + '</div><div class="mt-kpi-sub">Needs owner</div></button>';
     html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'in_progress' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'in_progress\')">' +
-      '<div class="mt-kpi-lbl">Assigned or in progress</div><div class="mt-kpi-val">' + esc(k.assigned_or_in_progress) + '</div><div class="mt-kpi-sub">Click to filter</div></button>';
+      '<div class="mt-kpi-lbl">In progress</div><div class="mt-kpi-val">' + esc(k.in_progress) + '</div><div class="mt-kpi-sub">Assigned / active</div></button>';
+    html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'awaiting_verification' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'awaiting_verification\')">' +
+      '<div class="mt-kpi-lbl">Awaiting verification</div><div class="mt-kpi-val">' + esc(k.awaiting_verification) + '</div><div class="mt-kpi-sub">Nurse readiness check</div></button>';
     html += '<button type="button" class="mt-kpi-card mt-kpi-warn' + (state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'overdue\')">' +
-      '<div class="mt-kpi-lbl">Overdue</div><div class="mt-kpi-val">' + esc(k.overdue) + '</div><div class="mt-kpi-sub">Past ward target</div></button>';
+      '<div class="mt-kpi-lbl">Overdue / escalated</div><div class="mt-kpi-val">' + esc(k.overdue_or_escalated) + '</div><div class="mt-kpi-sub">Past ward target</div></button>';
     html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'open' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'open\')">' +
-      '<div class="mt-kpi-lbl">Beds affected</div><div class="mt-kpi-val">' + esc(k.beds_affected) + '</div><div class="mt-kpi-sub">Open maintenance beds</div></button>';
+      '<div class="mt-kpi-lbl">Beds affected</div><div class="mt-kpi-val">' + esc(k.beds_affected) + '</div><div class="mt-kpi-sub">Open fault beds</div></button>';
     html += '</div>';
 
     // Filter bar
@@ -189,8 +198,9 @@
       '</select>' +
       '<select class="mt-select" onchange="window.mtFilter(\'status\', this.value)">' +
         '<option value="open"' + (f.status === 'open' ? ' selected' : '') + '>Open queue</option>' +
-        '<option value="new"' + (f.status === 'new' ? ' selected' : '') + '>New / unacked</option>' +
-        '<option value="in_progress"' + (f.status === 'in_progress' ? ' selected' : '') + '>Assigned / in progress</option>' +
+        '<option value="unassigned"' + (f.status === 'unassigned' ? ' selected' : '') + '>Unassigned</option>' +
+        '<option value="in_progress"' + (f.status === 'in_progress' ? ' selected' : '') + '>In progress</option>' +
+        '<option value="awaiting_verification"' + (f.status === 'awaiting_verification' ? ' selected' : '') + '>Awaiting verification</option>' +
         '<option value="closed"' + (f.status === 'closed' ? ' selected' : '') + '>Closed / resolved</option>' +
         '<option value="all"' + (f.status === 'all' ? ' selected' : '') + '>All tickets</option>' +
       '</select>' +
@@ -204,7 +214,7 @@
     html += '<div class="mt-list-head"><span>Showing <strong>' + filtered.length + '</strong> maintenance ticket' + (filtered.length === 1 ? '' : 's') + '</span></div>';
 
     if (filtered.length === 0) {
-      html += '<div class="mt-card mt-empty">No maintenance tickets match the current filters.</div>';
+      html += '<div class="mt-card mt-empty">' + (f.status === 'open' && !f.ward && !f.category && !f.search && !f.overdueOnly && f.owner === 'all' ? 'No open faults in your maintenance area.' : 'No maintenance tickets match the current filters.') + '</div>';
     } else {
       html += '<div class="mt-stack">';
       for (var ti = 0; ti < filtered.length; ti++) {
@@ -339,6 +349,16 @@
       h += '<div class="mt-sec"><div class="mt-sec-title">Resolution</div>' +
         '<div style="margin-bottom:8px;"><strong>Result:</strong> ' + esc(t.result || 'passed') + '</div>' +
         '<div style="margin-bottom:10px;">' + esc(t.resolution_note || 'No resolution note.') + '</div>' +
+        (d.can_verify && t.is_awaiting_verification ? (
+          '<div style="border-top:1px solid #DCE5EC;padding-top:10px;margin-bottom:10px;">' +
+            '<div class="mt-sec-title">Nurse readiness verification</div>' +
+            '<input id="mtVerifyNote" class="mt-input" type="text" placeholder="Verification note (required if returning)..." style="margin-bottom:8px;" />' +
+            '<div class="mt-actions-inline">' +
+              '<button type="button" class="mt-btn-primary"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtVerify(\'' + esc(t.sys_id) + '\', \'pass\', ' + t.mod_count + ')">Verify ready</button>' +
+              '<button type="button" class="mt-btn-warn"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtVerify(\'' + esc(t.sys_id) + '\', \'fail\', ' + t.mod_count + ')">Return for further work</button>' +
+            '</div>' +
+          '</div>'
+        ) : '') +
         '<input id="mtReopenReason" class="mt-input" type="text" placeholder="Reason to reopen (required)..." style="margin-bottom:8px;" />' +
         '<button type="button" class="mt-btn-warn"' + (state.busy ? ' disabled' : '') + ' onclick="window.mtReopen(\'' + esc(t.sys_id) + '\', ' + t.mod_count + ')">Reopen ticket</button>' +
       '</div>';
@@ -364,15 +384,32 @@
       return;
     }
     wrap.style.display = 'flex';
+    var wards = (state.data && state.data.wards) || [];
+    var rooms = (state.data && state.data.rooms) || [];
     var beds = (state.data && state.data.beds) || [];
+    if (!state.repWard && wards.length) state.repWard = wards[0].sys_id;
+
+    var wardOpts = '';
+    for (var wi = 0; wi < wards.length; wi++) {
+      wardOpts += '<option value="' + esc(wards[wi].sys_id) + '"' + (state.repWard === wards[wi].sys_id ? ' selected' : '') + '>' + esc(wards[wi].ward_name) + '</option>';
+    }
+    var roomOpts = '<option value="">-- All rooms in ward --</option>';
+    for (var ri = 0; ri < rooms.length; ri++) {
+      if (state.repWard && rooms[ri].ward_id !== state.repWard) continue;
+      roomOpts += '<option value="' + esc(rooms[ri].sys_id) + '"' + (state.repRoom === rooms[ri].sys_id ? ' selected' : '') + '>' + esc(rooms[ri].room_name) + '</option>';
+    }
     var bedOpts = '<option value="">-- Select bed --</option>';
     for (var i = 0; i < beds.length; i++) {
       var b = beds[i];
-      bedOpts += '<option value="' + esc(b.sys_id) + '">' + esc(b.bed_code) + ' - ' + esc(b.ward_name) + ' (' + esc(b.effective_state) + ')</option>';
+      if (state.repWard && b.ward_id !== state.repWard) continue;
+      if (state.repRoom && b.room_id !== state.repRoom) continue;
+      bedOpts += '<option value="' + esc(b.sys_id) + '">' + esc(b.bed_code) + ' - ' + esc(b.room_name) + ' (' + esc(b.effective_state_label || b.effective_state) + ')</option>';
     }
     wrap.innerHTML = '<div class="mt-modal" onclick="event.stopPropagation()">' +
       '<div class="mt-drawer-head"><h2 style="margin:0;font-size:18px;">Report maintenance fault</h2><button type="button" class="mt-btn-sec mt-btn-sm" onclick="window.mtCloseReport()">Close</button></div>' +
       '<div class="mt-drawer-body">' +
+        '<label class="mt-lbl">Ward</label><select id="mtRepWard" class="mt-select" style="margin-bottom:10px;" onchange="window.mtRepWardChange(this.value)">' + wardOpts + '</select>' +
+        '<label class="mt-lbl">Room</label><select id="mtRepRoom" class="mt-select" style="margin-bottom:10px;" onchange="window.mtRepRoomChange(this.value)">' + roomOpts + '</select>' +
         '<label class="mt-lbl">Bed</label><select id="mtRepBed" class="mt-select" style="margin-bottom:10px;">' + bedOpts + '</select>' +
         '<label class="mt-lbl">Fault category</label><select id="mtRepCat" class="mt-select" style="margin-bottom:10px;">' +
           '<option value="equipment">Equipment</option><option value="electrical">Electrical</option><option value="plumbing">Plumbing</option>' +
@@ -447,6 +484,12 @@
     var rsn = el('mtReopenReason') ? el('mtReopenReason').value : '';
     runAction('reopenWork', { sysparm_work_id: id, sysparm_reason: rsn, sysparm_mod_count: mod });
   };
+  window.mtVerify = function(id, outcome, mod) {
+    var note = el('mtVerifyNote') ? el('mtVerifyNote').value : '';
+    runAction('verifyRepair', { sysparm_work_id: id, sysparm_outcome: outcome, sysparm_note: note, sysparm_mod_count: mod });
+  };
+  window.mtRepWardChange = function(w) { state.repWard = w; state.repRoom = ''; renderReportModal(); };
+  window.mtRepRoomChange = function(r) { state.repRoom = r; renderReportModal(); };
   window.mtSubmitReport = function() {
     var bedId = el('mtRepBed') ? el('mtRepBed').value : '';
     var cat = el('mtRepCat') ? el('mtRepCat').value : 'other';

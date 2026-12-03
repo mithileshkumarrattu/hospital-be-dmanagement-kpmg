@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.CapacityAjax</api_name>
+        <caller_access/>
+        <client_callable>true</client_callable>
+        <description>GlideAjax controller for Hospital Administration (x_2307780_sentin_0_hsp_capacity.do).</description>
+        <mobile_callable>false</mobile_callable>
+        <name>CapacityAjax</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var CapacityAjax = Class.create();
+CapacityAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
+
+    _json: function(obj) {
+        return JSON.stringify(obj);
+    },
+
+    getSnapshot: function() {
+        try {
+            var svc = new x_2307780_sentin_0.CapacityService();
+            var res = svc.getDashboardSnapshot(
+                this.getParameter('sysparm_dept_id') || '',
+                this.getParameter('sysparm_ward_id') || '',
+                this.getParameter('sysparm_room_id') || '',
+                this.getParameter('sysparm_state_filter') || ''
+            );
+            return this._json(res);
+        } catch (ex) {
+            return this._json({ authorized: true, success: false, message: 'Capacity snapshot failed: ' + ex.message });
+        }
+    },
+
+    getBedDrawer: function() {
+        try {
+            var svc = new x_2307780_sentin_0.CapacityService();
+            return this._json(svc.getBedDrawer(this.getParameter('sysparm_bed_id') || ''));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Bed drawer failed: ' + ex.message });
+        }
+    },
+
+    planForDate: function() {
+        try {
+            var svc = new x_2307780_sentin_0.CapacityService();
+            return this._json(svc.planForDate(
+                this.getParameter('sysparm_target_date') || '',
+                this.getParameter('sysparm_dept_id') || '',
+                this.getParameter('sysparm_ward_id') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Planning calculation failed: ' + ex.message });
+        }
+    },
+
+    summarizeBottlenecks: function() {
+        try {
+            var svc = new x_2307780_sentin_0.CapacityService();
+            return this._json(svc.summarizeBottlenecks(
+                this.getParameter('sysparm_dept_id') || '',
+                this.getParameter('sysparm_ward_id') || '',
+                this.getParameter('sysparm_room_id') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Summary failed: ' + ex.message });
+        }
+    },
+
+    updateBedInventory: function() {
+        try {
+            var svc = new x_2307780_sentin_0.CapacityService();
+            return this._json(svc.updateBedInventory(
+                this.getParameter('sysparm_bed_id') || '',
+                this.getParameter('sysparm_in_service'),
+                this.getParameter('sysparm_block_reason') || '',
+                this.getParameter('sysparm_oxy'),
+                this.getParameter('sysparm_vent'),
+                this.getParameter('sysparm_iso')
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Inventory update failed: ' + ex.message });
+        }
+    },
+
+    type: 'CapacityAjax'
+});]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 11:40:00</sys_created_on>
+        <sys_id>d20000201b30db50b87da8a5624bcb20</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>CapacityAjax</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_d20000201b30db50b87da8a5624bcb20</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 11:40:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

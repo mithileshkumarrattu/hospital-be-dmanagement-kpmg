@@ -85,7 +85,7 @@ FamilyPortalService.prototype = {
                 updates: [],
                 requests: [],
                 access: null,
-                message: 'No stay updates are available for this account.'
+                message: 'No stay is shared with this account. If you expected access, ask Reception to check the account linked to your pass.'
             };
         }
 
@@ -359,7 +359,8 @@ FamilyPortalService.prototype = {
         dup.setLimit(1);
         dup.query();
         if (dup.next()) {
-            return { success: true, duplicate: true, number: dup.getValue('number'), message: 'Bed sheet change request ' + dup.getValue('number') + ' is already open.' };
+            var dupSt = dup.getValue('state') === '2' ? 'In Progress' : 'Open';
+            return { success: true, duplicate: true, number: dup.getValue('number'), status: dupSt, message: 'Bed sheet change request ' + dup.getValue('number') + ' is already ' + dupSt.toLowerCase() + '.' };
         }
 
         // Verify housekeeping routing group exists on the bed's ward

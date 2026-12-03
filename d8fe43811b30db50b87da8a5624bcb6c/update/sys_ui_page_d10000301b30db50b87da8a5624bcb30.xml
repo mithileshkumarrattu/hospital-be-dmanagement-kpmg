@@ -36,16 +36,18 @@
     });
   }
 
-  function fetchDashboard(grantId) {
+  function fetchDashboard(grantId, silent) {
     var mySeq = ++reqSeq;
-    state.loading = true;
+    if (!silent) state.loading = true;
     state.errorMsg = '';
     render();
     callAjax('getDashboardData', { sysparm_grant_id: grantId || state.selectedGrantId || '' }, function(res) {
       if (mySeq !== reqSeq) return;
       state.loading = false;
-      if (!res || res._networkErr) {
-        state.errorMsg = (res && res.message) || 'Unable to refresh stay updates. Please retry.';
+      if (!res || res._networkErr || res.authorized === false) {
+        state.data = null;
+        state.reqFormOpen = false;
+        state.errorMsg = (res && res.message) || 'Couldn\'t load stay updates. Please retry.';
         render();
         return;
       }
@@ -69,7 +71,7 @@
       btnRef.textContent = state.loading ? 'Refreshing...' : 'Refresh';
     }
 
-    var navBtns = document.querySelectorAll('.fm-nav-btn');
+    var navBtns = document.querySelectorAll('#hspFamilyRoot button.fm-nav-btn');
     for (var nb = 0; nb < navBtns.length; nb++) {
       var tKey = navBtns[nb].getAttribute('data-tab');
       if (tKey === state.tab) navBtns[nb].classList.add('active');
@@ -77,20 +79,30 @@
     }
 
     var html = '';
-    if (state.errorMsg) {
-      html += '<div class="fm-err" role="alert">' + esc(state.errorMsg) + '</div>';
-    }
-
-    if (!state.data) {
+    if (state.loading && !state.data) {
       html += '<div class="fm-card fm-empty">Loading authorized stay updates...</div>';
       host.innerHTML = html;
       return;
     }
 
-    if (!state.data.has_grants || !state.data.stay) {
+    if (state.errorMsg && !state.data) {
       html += '<div class="fm-card fm-empty">' +
-        '<h2 style="margin:0 0 8px;font-size:18px;color:#032D42;">No stay updates available</h2>' +
-        '<p style="margin:0;">' + esc(state.data.message || 'No stay updates are available for this account.') + '</p>' +
+        '<h2 style="margin:0 0 8px;font-size:17px;color:#991B1B;">Couldn\'t load stay updates</h2>' +
+        '<p style="margin:0 0 14px;color:#42474C;">' + esc(state.errorMsg) + '</p>' +
+        '<button type="button" class="fm-btn-primary" onclick="window.fmRefresh()">Retry</button>' +
+      '</div>';
+      host.innerHTML = html;
+      return;
+    }
+
+    if (state.errorMsg) {
+      html += '<div class="fm-err" role="alert">' + esc(state.errorMsg) + ' <button type="button" class="fm-link-btn" onclick="window.fmRefresh()">Retry</button></div>';
+    }
+
+    if (!state.data || !state.data.has_grants || !state.data.stay) {
+      html += '<div class="fm-card fm-empty">' +
+        '<h2 style="margin:0 0 8px;font-size:18px;color:#032D42;">No active stay access</h2>' +
+        '<p style="margin:0;color:#42474C;">' + esc((state.data && state.data.message) || 'No stay is shared with this account. If you expected access, ask Reception to check the account linked to your pass.') + '</p>' +
       '</div>';
       host.innerHTML = html;
       return;
@@ -229,8 +241,8 @@
     state.reqFormOpen = false;
     state.reqNote = '';
     state.reqFeedback = '';
-    if (state.data) state.data.stay = null;
-    fetchDashboard(gid);
+    state.data = null;
+    fetchDashboard(gid, false);
   };
   window.fmToggleReqForm = function() { state.reqFormOpen = !state.reqFormOpen; state.reqFeedback = ''; render(); };
   window.fmSetNote = function(v) { state.reqNote = v; };
@@ -246,7 +258,7 @@
         state.reqNote = '';
         state.reqFeedback = res.message;
         state.reqFeedbackErr = false;
-        fetchDashboard(state.selectedGrantId);
+        fetchDashboard(state.selectedGrantId, true);
       } else {
         state.reqFeedback = (res && res.message) || 'Could not submit request.';
         state.reqFeedbackErr = true;
@@ -262,15 +274,18 @@
       state.reqBusy = false;
       state.reqFeedback = (res && res.message) || 'Updated.';
       state.reqFeedbackErr = !(res && res.success);
-      fetchDashboard(state.selectedGrantId);
+      fetchDashboard(state.selectedGrantId, true);
     });
   };
 
   document.title = 'Family & Attendant Updates';
   document.addEventListener('visibilitychange', function() {
-    if (document.visibilityState === 'visible') fetchDashboard(state.selectedGrantId);
+    if (document.visibilityState === 'visible') fetchDashboard(state.selectedGrantId, true);
   });
-  fetchDashboard('');
+  setInterval(function() {
+    if (document.visibilityState === 'visible') fetchDashboard(state.selectedGrantId, true);
+  }, 30000);
+  fetchDashboard('', false);
 })();]]></client_script>
         <description>Mobile-first responsive Patient / Attendant workspace (Bed &amp; Stay, Updates, Requests, My Access).</description>
         <direct>false</direct>
@@ -325,17 +340,34 @@
   .fm-empty { text-align: center; color: #42474C; padding: 28px 18px; }
   .fm-desktop-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
   @media (min-width: 768px) { .fm-desktop-grid { grid-template-columns: 1fr 1fr; } }
-  .fm-bottom-nav {
+  #hspFamilyRoot .fm-bottom-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
-    background: #FFFFFF; border-top: 1px solid #DCE5EC;
-    display: grid; grid-template-columns: repeat(4, 1fr);
-    padding: 6px 8px env(safe-area-inset-bottom, 8px);
+    background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px);
+    border-top: 1px solid #DCE5EC;
+    padding: 6px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 20px rgba(3, 45, 66, 0.06);
   }
-  .fm-nav-btn {
-    background: transparent; border: 0; color: #42474C; font-size: 12px; font-weight: 600;
-    padding: 6px 4px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; min-height: 48px; justify-content: center;
+  #hspFamilyRoot .fm-nav-inner {
+    max-width: 720px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
   }
-  .fm-nav-btn.active { color: #032D42; background: #EAFBE7; font-weight: 700; }
+  #hspFamilyRoot button.fm-nav-btn {
+    appearance: none; -webkit-appearance: none;
+    background: transparent !important; border: 0 !important; box-shadow: none !important;
+    color: #42474C; font-size: 11px; font-weight: 600; font-family: inherit;
+    padding: 6px 4px; border-radius: 14px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    cursor: pointer; min-height: 50px; width: 100%;
+    transition: background-color .15s, color .15s;
+  }
+  #hspFamilyRoot button.fm-nav-btn:focus-visible { outline: 2px solid #032D42; outline-offset: 2px; }
+  #hspFamilyRoot button.fm-nav-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #hspFamilyRoot button.fm-nav-btn.active { color: #032D42 !important; background: #EAFBE7 !important; font-weight: 700; }
+  @media (max-width: 420px) {
+    #hspFamilyRoot .fm-wrap { padding: 12px 16px 24px; }
+    #hspFamilyRoot .fm-top { padding: 12px 14px; border-radius: 16px; }
+    #hspFamilyRoot .fm-title { font-size: 17px; }
+  }
 </style>
 <div id="hspFamilyRoot">
 <j:choose>
@@ -343,19 +375,33 @@
     <script>window.__FAMILY_ALLOWED__ = true;</script>
     <div class="fm-wrap">
       <header class="fm-top">
-        <div>
+        <div style="min-width:0;">
           <h1 class="fm-title">Family &amp; Attendant Updates</h1>
-          <div class="fm-sub">Signed in as <strong>${jvar_staff_name}</strong></div>
+          <div class="fm-sub">Signed in as&#160;<strong>${jvar_staff_name}</strong></div>
         </div>
         <button id="famRefreshBtn" type="button" class="fm-btn-primary" onclick="window.fmRefresh()">Refresh</button>
       </header>
       <main id="famMain"><div class="fm-card fm-empty">Loading authorized stay updates...</div></main>
     </div>
     <nav class="fm-bottom-nav" aria-label="Attendant navigation">
-      <button type="button" class="fm-nav-btn active" data-tab="stay" onclick="window.fmTab('stay')"><span>Bed &amp; Stay</span></button>
-      <button type="button" class="fm-nav-btn" data-tab="updates" onclick="window.fmTab('updates')"><span>Updates</span></button>
-      <button type="button" class="fm-nav-btn" data-tab="requests" onclick="window.fmTab('requests')"><span>Requests</span></button>
-      <button type="button" class="fm-nav-btn" data-tab="access" onclick="window.fmTab('access')"><span>My Access</span></button>
+      <div class="fm-nav-inner">
+        <button type="button" class="fm-nav-btn active" data-tab="stay" onclick="window.fmTab('stay')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v11"/><path d="M21 18v-5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v5"/><path d="M3 15h18"/><circle cx="7.5" cy="9.5" r="1.5"/></svg>
+          <span>Stay</span>
+        </button>
+        <button type="button" class="fm-nav-btn" data-tab="updates" onclick="window.fmTab('updates')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
+          <span>Updates</span>
+        </button>
+        <button type="button" class="fm-nav-btn" data-tab="requests" onclick="window.fmTab('requests')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Requests</span>
+        </button>
+        <button type="button" class="fm-nav-btn" data-tab="access" onclick="window.fmTab('access')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h4"/><path d="M7 14h8"/></svg>
+          <span>Access</span>
+        </button>
+      </div>
     </nav>
   </j:when>
   <j:otherwise>

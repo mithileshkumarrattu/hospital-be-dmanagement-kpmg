@@ -1,0 +1,484 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_ui_page">
+    <sys_ui_page action="INSERT_OR_UPDATE">
+        <category>general</category>
+        <client_script><![CDATA[(function() {
+  if (typeof window.__CAP_ALLOWED__ !== 'undefined' && !window.__CAP_ALLOWED__) return;
+
+  var state = {
+    data: null,
+    plan: null,
+    ai: null,
+    drawer: null,
+    loading: false,
+    aiBusy: false,
+    planBusy: false,
+    invBusy: false,
+    errorMsg: '',
+    bannerMsg: '',
+    bannerErr: false,
+    tab: 'overview', // 'overview' | 'planning' | 'automations' | 'demand'
+    filters: { dept: '', ward: '', room: '', stateFilter: '' },
+    planDate: ''
+  };
+  var reqSeq = 0;
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function fmtAvg(val, n) {
+    if (val === null || val === undefined || !n) return 'No data (n=0)';
+    return val + ' min (n=' + n + ')';
+  }
+
+  function callAjax(method, params, cb) {
+    var ga = new GlideAjax('x_2307780_sentin_0.CapacityAjax');
+    ga.addParam('sysparm_name', method);
+    if (params) {
+      for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) ga.addParam(k, params[k]);
+    }
+    ga.getXMLAnswer(function(ans) {
+      if (!ans) { cb({ success: false, message: 'No response from server. Please retry.' }); return; }
+      try { cb(JSON.parse(ans)); } catch (e) { cb({ success: false, message: 'Unable to parse response.' }); }
+    });
+  }
+
+  function fetchSnapshot(silent) {
+    var mySeq = ++reqSeq;
+    if (!silent) state.loading = true;
+    state.errorMsg = '';
+    render();
+    callAjax('getSnapshot', {
+      sysparm_dept_id: state.filters.dept,
+      sysparm_ward_id: state.filters.ward,
+      sysparm_room_id: state.filters.room,
+      sysparm_state_filter: state.filters.stateFilter
+    }, function(res) {
+      if (mySeq !== reqSeq) return;
+      state.loading = false;
+      if (!res || res.authorized === false || res.success === false) {
+        state.errorMsg = (res && res.message) || 'Unable to load Hospital Administration snapshot.';
+        render();
+        return;
+      }
+      state.data = res;
+      render();
+    });
+  }
+
+  function render() {
+    var host = el('capMain');
+    if (!host) return;
+    var refBtn = el('capRefreshBtn');
+    if (refBtn) { refBtn.disabled = state.loading; refBtn.textContent = state.loading ? 'Refreshing...' : 'Refresh'; }
+
+    var h = '';
+    if (state.loading && !state.data) {
+      host.innerHTML = '<div class="cp-card cp-empty">Loading hospital-wide capacity, delays, and movement...</div>';
+      return;
+    }
+    if (state.errorMsg && !state.data) {
+      host.innerHTML = '<div class="cp-card cp-empty"><div class="cp-err">' + esc(state.errorMsg) + '</div><button type="button" class="cp-btn-primary" onclick="window.cpRefresh()">Retry</button></div>';
+      return;
+    }
+    if (state.errorMsg) h += '<div class="cp-err">' + esc(state.errorMsg) + ' <button type="button" class="cp-link" onclick="window.cpRefresh()">Retry</button></div>';
+    if (state.bannerMsg) h += '<div class="' + (state.bannerErr ? 'cp-err' : 'cp-ok') + '">' + esc(state.bannerMsg) + '</div>';
+
+    var d = state.data;
+    var c = d.counts || {};
+    var mv = d.movement_today || {};
+    var tu = d.time_and_utilization || {};
+
+    // Top Meta & Filter Bar
+    var deptOpts = '<option value="">All departments</option>';
+    for (var di = 0; di < (d.departments || []).length; di++) {
+      var dp = d.departments[di];
+      deptOpts += '<option value="' + esc(dp.sys_id) + '"' + (state.filters.dept === dp.sys_id ? ' selected' : '') + '>' + esc(dp.name) + '</option>';
+    }
+    var wardOpts = '<option value="">All wards</option>';
+    for (var wi = 0; wi < (d.wards || []).length; wi++) {
+      var wd = d.wards[wi];
+      wardOpts += '<option value="' + esc(wd.sys_id) + '"' + (state.filters.ward === wd.sys_id ? ' selected' : '') + '>' + esc(wd.name) + '</option>';
+    }
+
+    h += '<div class="cp-meta-bar"><span>Snapshot: <strong>' + esc(d.as_of) + '</strong> &middot; ' + esc(d.utilization_label) + '</span>' +
+      '<div class="cp-tab-row">' +
+        '<button type="button" class="cp-tab' + (state.tab === 'overview' ? ' active' : '') + '" onclick="window.cpTab(\'overview\')">Overview &amp; Bed Map</button>' +
+        '<button type="button" class="cp-tab' + (state.tab === 'planning' ? ' active' : '') + '" onclick="window.cpTab(\'planning\')">Plan for a Date</button>' +
+        '<button type="button" class="cp-tab' + (state.tab === 'demand' ? ' active' : '') + '" onclick="window.cpTab(\'demand\')">Waiting &amp; Delays (' + (d.demand || []).length + ' / ' + (d.delays || []).length + ')</button>' +
+        '<button type="button" class="cp-tab' + (state.tab === 'automations' ? ' active' : '') + '" onclick="window.cpTab(\'automations\')">Automations &amp; Email</button>' +
+      '</div></div>';
+
+    h += '<div class="cp-card cp-filter-bar">' +
+      '<select class="cp-select" onchange="window.cpFilter(\'dept\', this.value)">' + deptOpts + '</select>' +
+      '<select class="cp-select" onchange="window.cpFilter(\'ward\', this.value)">' + wardOpts + '</select>' +
+      '<button type="button" class="cp-btn-sec" onclick="window.cpClear()">Clear filters</button>' +
+      '<button type="button" class="cp-btn-primary" onclick="window.cpAiSummary()"' + (state.aiBusy ? ' disabled' : '') + '>' + (state.aiBusy ? 'Summarizing...' : 'Explain bottlenecks') + '</button>' +
+    '</div>';
+
+    if (state.ai) {
+      h += '<div class="cp-card" style="margin-bottom:14px;border-color:#032D42;background:#F8FBFD;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+          '<strong>' + esc(state.ai.label || 'Bottleneck Summary') + ' (Zero-PII Aggregate)</strong>' +
+          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpDismissAi()">Dismiss</button>' +
+        '</div>';
+      var obs = state.ai.observations || [];
+      for (var oi = 0; oi < obs.length; oi++) {
+        h += '<button type="button" class="cp-ai-obs" onclick="window.cpToggleState(\'' + esc(obs[oi].filter_state || '') + '\')">' + esc(obs[oi].text) + '</button>';
+      }
+      h += '</div>';
+    }
+
+    if (state.tab === 'overview') {
+      // 1. Hospital Now KPI Strip (clickable badges)
+      var kpis = [
+        { k: '', l: 'Physical inventory', v: c.total_inventory || 0, sub: (c.in_service || 0) + ' in service' },
+        { k: 'available', l: 'Ready to allocate', v: c.available || 0, sub: 'Available now', cls: 'cp-k-green' },
+        { k: 'reserved', l: 'Reserved', v: c.reserved || 0, sub: 'Awaiting arrival' },
+        { k: 'occupied', l: 'Occupied', v: c.occupied || 0, sub: (tu.utilization_pct || 0) + '% of in-service' },
+        { k: 'awaiting_cleaning', l: 'Waiting cleaning', v: c.awaiting_cleaning || 0, sub: 'Housekeeping queue', cls: 'cp-k-amber' },
+        { k: 'cleaning_in_progress', l: 'Cleaning active', v: c.cleaning_in_progress || 0, sub: 'In turnover' },
+        { k: 'awaiting_nurse_check', l: 'Awaiting inspection', v: c.awaiting_nurse_check || 0, sub: 'Nurse sign-off', cls: 'cp-k-purple' },
+        { k: 'out_of_use', l: 'Blocked / out of use', v: c.out_of_use || 0, sub: 'Maintenance / hold', cls: 'cp-k-red' }
+      ];
+      h += '<div class="cp-kpi-grid">';
+      for (var ki = 0; ki < kpis.length; ki++) {
+        var kp = kpis[ki];
+        var act = (state.filters.stateFilter === kp.k && kp.k !== '');
+        h += '<button type="button" class="cp-kpi ' + (kp.cls || '') + (act ? ' active' : '') + '" onclick="window.cpToggleState(\'' + esc(kp.k) + '\')">' +
+          '<div class="cp-kpi-lbl">' + esc(kp.l) + '</div><div class="cp-kpi-val">' + esc(kp.v) + '</div><div class="cp-kpi-sub">' + esc(kp.sub) + '</div></button>';
+      }
+      h += '</div>';
+
+      // 2. Top Delays & Movement Today + Time Split (above full bed map)
+      h += '<div class="cp-two-col">';
+      h += '<div class="cp-card"><div class="cp-sec-head"><h2 style="margin:0;font-size:16px;">Top delays &amp; ownership</h2><button type="button" class="cp-link" onclick="window.cpTab(\'demand\')">View all (' + (d.delays || []).length + ')</button></div>';
+      if ((d.delays || []).length === 0) {
+        h += '<div class="cp-muted">No open operational delays in scope.</div>';
+      } else {
+        for (var dl = 0; dl < Math.min(4, d.delays.length); dl++) {
+          var dItem = d.delays[dl];
+          h += '<div class="cp-mini-row"><div><strong>' + esc(dItem.bed_code) + '</strong> (' + esc(dItem.ward_name) + ') &middot; ' + esc(dItem.category) +
+            '<div class="cp-muted">' + esc(dItem.elapsed_label) + ' &middot; Owner: ' + esc(dItem.owner) + '</div></div>' +
+            '<a class="cp-btn-sec cp-btn-sm" href="' + esc(dItem.workflow_url) + '" target="_blank">Open</a></div>';
+        }
+      }
+      h += '</div>';
+
+      h += '<div class="cp-card"><h2 style="margin:0 0 8px;font-size:16px;">Movement today &amp; turnaround split</h2>' +
+        '<div class="cp-mv-grid">' +
+          '<div><span class="cp-muted">Admissions</span><br/><strong>' + esc(mv.admissions_created || 0) + '</strong></div>' +
+          '<div><span class="cp-muted">Arrivals</span><br/><strong>' + esc(mv.arrivals_confirmed || 0) + '</strong></div>' +
+          '<div><span class="cp-muted">Transfers (done / pend)</span><br/><strong>' + esc(mv.transfers_completed || 0) + ' / ' + esc(mv.transfers_pending || 0) + '</strong></div>' +
+          '<div><span class="cp-muted">Departures (done / pend)</span><br/><strong>' + esc(mv.departures_completed || 0) + ' / ' + esc(mv.departures_pending || 0) + '</strong></div>' +
+        '</div>' +
+        '<div class="cp-turn-list">' +
+          '<div><strong>Departure &rarr; Clean start:</strong> ' + fmtAvg(tu.dep_to_clean_avg_min, tu.dep_to_clean_n) + '</div>' +
+          '<div><strong>Cleaning duration:</strong> ' + fmtAvg(tu.clean_dur_avg_min, tu.clean_dur_n) + '</div>' +
+          '<div><strong>Clean done &rarr; Nurse sign-off:</strong> ' + fmtAvg(tu.clean_to_sign_avg_min, tu.clean_to_sign_n) + '</div>' +
+          '<div><strong>Discharge auth &rarr; Departure:</strong> ' + fmtAvg(tu.da_to_dep_avg_min, tu.da_to_dep_n) + '</div>' +
+        '</div>' +
+      '</div></div>';
+
+      // 3. Ward Comparison
+      h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 10px;font-size:16px;">Ward comparison <span class="cp-muted" style="font-weight:500;">(Waiting demand total: ' + (d.demand || []).length + ', dept-wide counted once at hospital level)</span></h2>';
+      h += '<div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Ward</th><th>Occupied / In-service</th><th>Ready</th><th>Ward-specific waiting</th><th>Oldest blocker</th></tr></thead><tbody>';
+      for (var wci = 0; wci < (d.ward_comparison || []).length; wci++) {
+        var wc = d.ward_comparison[wci];
+        h += '<tr onclick="window.cpFilter(\'ward\', \'' + esc(wc.sys_id) + '\')" style="cursor:pointer;">' +
+          '<td><strong>' + esc(wc.name) + '</strong><div class="cp-muted">' + esc(wc.department_name) + '</div></td>' +
+          '<td>' + esc(wc.occupied) + ' / ' + esc(wc.in_service) + '</td>' +
+          '<td><span class="cp-pill cp-p-green">' + esc(wc.ready) + '</span></td>' +
+          '<td>' + esc(wc.waiting_demand) + '</td>' +
+          '<td>' + esc(wc.oldest_blocker) + '</td></tr>';
+      }
+      h += '</tbody></table></div></div>';
+
+      // 4. Full Bed Map
+      h += '<div class="cp-card"><h2 style="margin:0 0 12px;font-size:16px;">Live hospital bed map <span class="cp-muted" style="font-weight:500;">(Click any bed to inspect or manage inventory)</span></h2>';
+      for (var swi = 0; swi < (d.scoped_wards || []).length; swi++) {
+        var sw = d.scoped_wards[swi];
+        h += '<div class="cp-ward-blk"><div class="cp-ward-title">' + esc(sw.name) + ' <span class="cp-muted">&middot; ' + esc(sw.department_name) + '</span></div><div class="cp-room-grid">';
+        for (var rmi = 0; rmi < (sw.rooms || []).length; rmi++) {
+          var rm = sw.rooms[rmi];
+          h += '<div class="cp-room-box"><div class="cp-room-lbl">' + esc(rm.label_name) + ' (' + esc(rm.tier_display) + ')</div><div class="cp-bed-row">';
+          for (var bdi = 0; bdi < (rm.beds || []).length; bdi++) {
+            var bd = rm.beds[bdi];
+            h += '<button type="button" class="cp-bed-tile cp-st-' + esc(bd.state_key) + '" onclick="window.cpOpenBed(\'' + esc(bd.sys_id) + '\')">' +
+              '<strong>' + esc(bd.bed_code) + '</strong><span>' + esc(bd.state_label) + '</span></button>';
+          }
+          h += '</div></div>';
+        }
+        h += '</div></div>';
+      }
+      h += '</div>';
+    } else if (state.tab === 'planning') {
+      var defDate = state.planDate || (new Date().toISOString().slice(0, 10));
+      h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 10px;font-size:17px;">Plan for a date</h2>' +
+        '<div class="cp-filter-bar" style="margin-bottom:12px;">' +
+          '<input id="cpPlanDate" type="date" class="cp-input" value="' + esc(defDate) + '" />' +
+          '<button type="button" class="cp-btn-primary" onclick="window.cpRunPlan()"' + (state.planBusy ? ' disabled' : '') + '>' + (state.planBusy ? 'Calculating...' : 'Calculate capacity') + '</button>' +
+        '</div>';
+      if (state.plan) {
+        var pl = state.plan;
+        h += '<div class="cp-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">' +
+          '<div class="cp-kpi cp-k-green"><div class="cp-kpi-lbl">Ready now (measured)</div><div class="cp-kpi-val">' + esc(pl.measured_ready_now) + '</div></div>' +
+          '<div class="cp-kpi"><div class="cp-kpi-lbl">Est. discharges by ' + esc(pl.target_date) + '</div><div class="cp-kpi-val">' + esc(pl.estimated_discharges_by_date) + '</div></div>' +
+          '<div class="cp-kpi"><div class="cp-kpi-lbl">Incoming transfers (measured)</div><div class="cp-kpi-val">' + esc(pl.measured_incoming_transfers) + '</div></div>' +
+          '<div class="cp-kpi cp-k-amber"><div class="cp-kpi-lbl">Projected ready (est.)</div><div class="cp-kpi-val">' + esc(pl.projected_ready_estimate) + '</div></div>' +
+          '<div class="cp-kpi"><div class="cp-kpi-lbl">Waiting demand (separate)</div><div class="cp-kpi-val">' + esc(pl.measured_waiting_demand) + '</div></div>' +
+        '</div>' +
+        '<div class="cp-card" style="background:#F8FBFD;margin-top:10px;"><strong>Demand forecast:</strong> ' + esc(pl.demand_forecast_note) + '<ul style="margin:8px 0 0 18px;">';
+        for (var ai = 0; ai < (pl.assumptions || []).length; ai++) h += '<li>' + esc(pl.assumptions[ai]) + '</li>';
+        h += '</ul></div>';
+      } else {
+        h += '<div class="cp-muted">Select a target date and click Calculate capacity to project ready beds using expected discharge dates, incoming transfers, and current blocks.</div>';
+      }
+      h += '</div>';
+    } else if (state.tab === 'demand') {
+      h += '<div class="cp-two-col">';
+      h += '<div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Waiting demand (' + (d.demand || []).length + ')</h2>';
+      if (!(d.demand || []).length) h += '<div class="cp-muted">No waiting admissions in scope.</div>';
+      for (var dmi = 0; dmi < (d.demand || []).length; dmi++) {
+        var dm = d.demand[dmi];
+        h += '<div class="cp-mini-row"><div><strong>' + esc(dm.adm_number) + '</strong> &middot; ' + esc(dm.priority_label) + ' &middot; ' + esc(dm.department_name) +
+          '<div class="cp-muted">' + esc(dm.scope_label) + ' &middot; Queued: ' + esc(dm.queue_entered_at) + '</div></div>' +
+          '<span class="cp-pill">' + esc(dm.compatibility_note) + '</span></div>';
+      }
+      h += '</div><div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Delays &amp; escalations (' + (d.delays || []).length + ')</h2>';
+      if (!(d.delays || []).length) h += '<div class="cp-muted">No open operational delays in scope.</div>';
+      for (var dli2 = 0; dli2 < (d.delays || []).length; dli2++) {
+        var dl2 = d.delays[dli2];
+        h += '<div class="cp-mini-row"><div><strong>' + esc(dl2.bed_code) + '</strong> (' + esc(dl2.ward_name) + ') &middot; ' + esc(dl2.category) +
+          (dl2.escalated ? ' <span class="cp-pill cp-p-red">Escalated</span>' : '') +
+          '<div class="cp-muted">' + esc(dl2.cause) + ' &middot; ' + esc(dl2.elapsed_label) + ' &middot; Owner: ' + esc(dl2.owner) + '</div></div>' +
+          '<a class="cp-btn-sec cp-btn-sm" href="' + esc(dl2.workflow_url) + '" target="_blank">Open</a></div>';
+      }
+      h += '</div></div>';
+    } else if (state.tab === 'automations') {
+      var em = d.email_status || {};
+      h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 8px;font-size:16px;">Lab email &amp; escalation status</h2>' +
+        '<div><strong>SMTP outbound active:</strong> ' + esc(em.smtp_active) + ' &middot; <strong>Test redirect:</strong> ' + esc(em.test_redirect) + ' &middot; <strong>Auto-escalations logged:</strong> ' + esc(em.auto_escalations_logged) + '</div></div>';
+      h += '<div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Active operational automations</h2><div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Automation</th><th>Trigger</th><th>Owner</th><th>Threshold</th><th>Duplicate prevention</th><th>Destination</th></tr></thead><tbody>';
+      for (var aui = 0; aui < (d.automations || []).length; aui++) {
+        var au = d.automations[aui];
+        h += '<tr><td><strong>' + esc(au.name) + '</strong></td><td>' + esc(au.trigger) + '</td><td>' + esc(au.owner) + '</td><td>' + esc(au.threshold) + '</td><td>' + esc(au.duplicate_prevention) + '</td><td>' + esc(au.destination) + '</td></tr>';
+      }
+      h += '</tbody></table></div></div>';
+    }
+
+    host.innerHTML = h;
+    renderDrawer();
+  }
+
+  function renderDrawer() {
+    var wrap = el('capDrawer');
+    if (!wrap) return;
+    if (!state.drawer) { wrap.style.display = 'none'; wrap.innerHTML = ''; return; }
+    wrap.style.display = 'flex';
+    var b = state.drawer;
+    wrap.innerHTML = '<div class="cp-dialog" onclick="event.stopPropagation()">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
+        '<h3 style="margin:0;">Bed ' + esc(b.bed_code) + '</h3>' +
+        '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpCloseBed()">Close</button>' +
+      '</div>' +
+      '<div style="display:grid;gap:6px;font-size:14px;margin-bottom:14px;">' +
+        '<div><strong>State:</strong> ' + esc(b.state_label) + '</div>' +
+        '<div><strong>Location:</strong> ' + esc(b.department_name) + ' &middot; ' + esc(b.ward_name) + ' &middot; ' + esc(b.room_name) + '</div>' +
+        '<div><strong>Owning team:</strong> ' + esc(b.owner) + '</div>' +
+        '<div><strong>Next step:</strong> ' + esc(b.next_step) + '</div>' +
+        '<div><strong>Last updated:</strong> ' + esc(b.last_updated) + '</div>' +
+        (b.block_reason ? '<div style="color:#991B1B;"><strong>Block reason:</strong> ' + esc(b.block_reason) + '</div>' : '') +
+      '</div>' +
+      '<div style="border-top:1px solid #DCE5EC;padding-top:12px;">' +
+        '<div style="font-weight:700;margin-bottom:8px;">Inventory serviceability</div>' +
+        '<select id="cpInvSvc" class="cp-select" style="width:100%;margin-bottom:8px;">' +
+          '<option value="true"' + (b.in_service ? ' selected' : '') + '>In service (active inventory)</option>' +
+          '<option value="false"' + (!b.in_service ? ' selected' : '') + '>Out of service (retired / blocked)</option>' +
+        '</select>' +
+        '<input id="cpInvReason" class="cp-input" style="width:100%;margin-bottom:10px;" type="text" placeholder="Reason if out of service..." value="' + esc(b.block_reason || '') + '" />' +
+        '<button type="button" class="cp-btn-primary"' + (state.invBusy ? ' disabled' : '') + ' onclick="window.cpSaveBed(\'' + esc(b.sys_id) + '\')">Save inventory state</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  window.cpRefresh = function() { fetchSnapshot(false); };
+  window.cpTab = function(t) { state.tab = t; render(); };
+  window.cpFilter = function(k, v) {
+    state.filters[k] = v;
+    if (k === 'dept') { state.filters.ward = ''; state.filters.room = ''; }
+    if (k === 'ward') state.filters.room = '';
+    fetchSnapshot(false);
+  };
+  window.cpToggleState = function(st) {
+    state.filters.stateFilter = (state.filters.stateFilter === st) ? '' : st;
+    state.tab = 'overview';
+    fetchSnapshot(false);
+  };
+  window.cpClear = function() { state.filters = { dept: '', ward: '', room: '', stateFilter: '' }; fetchSnapshot(false); };
+  window.cpDismissAi = function() { state.ai = null; render(); };
+  window.cpAiSummary = function() {
+    state.aiBusy = true;
+    render();
+    callAjax('summarizeBottlenecks', { sysparm_dept_id: state.filters.dept, sysparm_ward_id: state.filters.ward }, function(res) {
+      state.aiBusy = false;
+      state.ai = res;
+      render();
+    });
+  };
+  window.cpRunPlan = function() {
+    var dt = el('cpPlanDate') ? el('cpPlanDate').value : '';
+    state.planDate = dt;
+    state.planBusy = true;
+    render();
+    callAjax('planForDate', { sysparm_target_date: dt, sysparm_dept_id: state.filters.dept, sysparm_ward_id: state.filters.ward }, function(res) {
+      state.planBusy = false;
+      if (res && res.success) state.plan = res;
+      else { state.bannerMsg = (res && res.message) || 'Plan calculation failed.'; state.bannerErr = true; }
+      render();
+    });
+  };
+  window.cpOpenBed = function(id) {
+    callAjax('getBedDrawer', { sysparm_bed_id: id }, function(res) {
+      if (res && res.success && res.bed) { state.drawer = res.bed; renderDrawer(); }
+    });
+  };
+  window.cpCloseBed = function() { state.drawer = null; renderDrawer(); };
+  window.cpSaveBed = function(id) {
+    var svc = el('cpInvSvc') ? el('cpInvSvc').value : 'true';
+    var rsn = el('cpInvReason') ? el('cpInvReason').value : '';
+    state.invBusy = true;
+    renderDrawer();
+    callAjax('updateBedInventory', { sysparm_bed_id: id, sysparm_in_service: svc, sysparm_block_reason: rsn }, function(res) {
+      state.invBusy = false;
+      state.bannerMsg = (res && res.message) || 'Updated.';
+      state.bannerErr = !(res && res.success);
+      if (res && res.success) state.drawer = null;
+      fetchSnapshot(true);
+    });
+  };
+
+  document.title = 'Hospital Administration';
+  fetchSnapshot(false);
+})();]]></client_script>
+        <description>Hospital Administration overview, capacity, delays, movement, turnaround split, date planning, and inventory management.</description>
+        <direct>false</direct>
+        <endpoint>x_2307780_sentin_0_hsp_capacity.do</endpoint>
+        <html><![CDATA[<?xml version="1.0" encoding="utf-8" ?>
+<j:jelly trim="false" xmlns:j="jelly:core" xmlns:g="glide" xmlns:j2="null" xmlns:g2="null">
+<g:evaluate var="jvar_cap_allowed" jelly="true">
+  var ok = gs.isLoggedIn() &amp;&amp; (
+    gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+    gs.hasRole('x_2307780_sentin_0.ward_manager') ||
+    gs.hasRole('x_2307780_sentin_0.bed_admin') ||
+    gs.hasRole('admin')
+  );
+  ok;
+</g:evaluate>
+<g:evaluate var="jvar_staff_name" jelly="true">gs.getUserDisplayName();</g:evaluate>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; padding: 0; background: #F4FAFE !important; color: #032D42; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 14px !important; }
+  #hspCapRoot { min-height: 100vh; background: #F4FAFE; }
+  #hspCapRoot * { box-sizing: border-box; }
+  .cp-wrap { max-width: 1360px; margin: 0 auto; padding: 18px 22px 48px; }
+  .cp-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 20px; padding: 14px 20px; margin-bottom: 14px; }
+  .cp-title { margin: 0; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 20px; font-weight: 700; color: #032D42; }
+  .cp-sub { font-size: 12px; color: #42474C; margin-top: 2px; }
+  .cp-meta-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; font-size: 13px; color: #42474C; }
+  .cp-tab-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cp-tab { background: #FFFFFF; border: 1.5px solid #DCE5EC; color: #032D42; border-radius: 9999px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .cp-tab.active { background: #032D42; border-color: #032D42; color: #FFFFFF; }
+  .cp-card { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
+  .cp-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .cp-select, .cp-input { border: 1.5px solid #C2C7CD; border-radius: 12px; padding: 8px 12px; font-size: 13px; color: #032D42; background: #FFFFFF; font-family: inherit; }
+  .cp-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .cp-kpi { text-align: left; background: #FFFFFF; border: 1.5px solid #DCE5EC; border-radius: 16px; padding: 12px 14px; cursor: pointer; }
+  .cp-kpi.active { border-color: #032D42; box-shadow: 0 0 0 2px rgba(3,45,66,0.14); }
+  .cp-kpi-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #42474C; }
+  .cp-kpi-val { font-size: 26px; font-weight: 700; color: #032D42; margin: 2px 0; }
+  .cp-kpi-sub { font-size: 11.5px; color: #5B646B; }
+  .cp-k-green .cp-kpi-val { color: #046E00; }
+  .cp-k-amber .cp-kpi-val { color: #92400E; }
+  .cp-k-purple .cp-kpi-val { color: #5B21B6; }
+  .cp-k-red .cp-kpi-val { color: #991B1B; }
+  .cp-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .cp-sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .cp-mini-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #EEF4F8; }
+  .cp-mini-row:last-child { border-bottom: 0; }
+  .cp-mv-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-bottom: 10px; border-bottom: 1px solid #EEF4F8; margin-bottom: 10px; }
+  .cp-turn-list { display: grid; gap: 4px; font-size: 12.5px; color: #42474C; }
+  .cp-table-wrap { overflow-x: auto; }
+  .cp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .cp-table th, .cp-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #EEF4F8; }
+  .cp-table th { font-size: 11px; text-transform: uppercase; color: #42474C; }
+  .cp-ward-blk { margin-bottom: 14px; }
+  .cp-ward-title { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+  .cp-room-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .cp-room-box { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 14px; padding: 10px 12px; }
+  .cp-room-lbl { font-size: 12px; font-weight: 600; color: #42474C; margin-bottom: 8px; }
+  .cp-bed-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cp-bed-tile { display: inline-flex; flex-direction: column; align-items: flex-start; border-radius: 12px; padding: 7px 11px; border: 1.5px solid #DCE5EC; background: #FFFFFF; cursor: pointer; font-size: 12px; min-width: 92px; text-align: left; }
+  .cp-st-available { background: #EAFBE7; border-color: #62D84E; color: #046E00; }
+  .cp-st-reserved { background: #E0F2FE; border-color: #7DD3FC; color: #075985; }
+  .cp-st-occupied { background: #EEF4F8; border-color: #94A3B8; color: #032D42; }
+  .cp-st-awaiting_cleaning, .cp-st-cleaning_in_progress { background: #FEF3C7; border-color: #FCD34D; color: #92400E; }
+  .cp-st-awaiting_nurse_check { background: #EDE9FE; border-color: #C4B5FD; color: #5B21B6; }
+  .cp-st-out_of_use, .cp-st-needs_review { background: #FEE2E2; border-color: #FCA5A5; color: #991B1B; }
+  .cp-btn-primary { background: #032D42; color: #FFFFFF; border: 1.5px solid #032D42; border-radius: 9999px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .cp-btn-sec { background: #FFFFFF; color: #032D42; border: 1.5px solid #C2C7CD; border-radius: 9999px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+  .cp-btn-sm { padding: 5px 11px; font-size: 12px; }
+  .cp-link { background: none; border: 0; color: #032D42; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .cp-ai-obs { display: block; width: 100%; text-align: left; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; cursor: pointer; font-weight: 600; color: #032D42; }
+  .cp-pill { display: inline-flex; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; background: #EEF4F8; color: #032D42; }
+  .cp-p-green { background: #EAFBE7; color: #046E00; }
+  .cp-p-red { background: #FEE2E2; color: #991B1B; }
+  .cp-muted { color: #5B646B; font-size: 12px; }
+  .cp-err { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
+  .cp-ok { background: #EAFBE7; border: 1px solid #62D84E; color: #046E00; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
+  .cp-empty { text-align: center; padding: 30px; }
+  .cp-backdrop { position: fixed; inset: 0; background: rgba(3,45,66,0.45); display: none; justify-content: center; align-items: center; padding: 16px; z-index: 9999; }
+  .cp-dialog { background: #FFFFFF; border-radius: 20px; width: 100%; max-width: 480px; padding: 20px; }
+  @media (max-width: 860px) { .cp-two-col { grid-template-columns: 1fr; } .cp-mv-grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+<div id="hspCapRoot">
+  <j:choose>
+    <j:when test="${jvar_cap_allowed}">
+      <script>window.__CAP_ALLOWED__ = true;</script>
+      <div class="cp-wrap">
+        <header class="cp-top">
+          <div>
+            <h1 class="cp-title">Hospital Administration</h1>
+            <div class="cp-sub">Signed in as&#160;<strong>${jvar_staff_name}</strong> &#183; Live capacity, delays, movement, and planning</div>
+          </div>
+          <button id="capRefreshBtn" type="button" class="cp-btn-primary" onclick="window.cpRefresh()">Refresh</button>
+        </header>
+        <main id="capMain"><div class="cp-card cp-empty">Loading hospital capacity...</div></main>
+      </div>
+      <div id="capDrawer" class="cp-backdrop" onclick="window.cpCloseBed()"></div>
+    </j:when>
+    <j:otherwise>
+      <script>window.__CAP_ALLOWED__ = false;</script>
+      <div class="cp-wrap"><div class="cp-card cp-empty"><h2 style="margin:0 0 8px;color:#991B1B;">Access Restricted</h2><p style="margin:0;">Hospital Administration requires Hospital Admin, Ward Manager, or Bed Admin access.</p></div></div>
+    </j:otherwise>
+  </j:choose>
+</div>
+</j:jelly>]]></html>
+        <name>hsp_capacity</name>
+        <processing_script/>
+        <sys_class_name>sys_ui_page</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 11:40:00</sys_created_on>
+        <sys_id>d20000301b30db50b87da8a5624bcb30</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>hsp_capacity</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_ui_page_d20000301b30db50b87da8a5624bcb30</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 11:40:00</sys_updated_on>
+    </sys_ui_page>
+</record_update>
