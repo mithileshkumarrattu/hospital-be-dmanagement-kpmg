@@ -109,7 +109,7 @@
     html += '</div>';
 
     var maintIssues = state.data.ward_maintenance_issues || [];
-    html += '<div class="sr-panel"><div class="sr-section-head"><div><h2 style="margin:0;">Active maintenance issues in this ward</h2><div class="sr-meta">Read-only view of open bed faults affecting ' + esc(activeWard ? activeWard.ward_name : 'this ward') + '.</div></div><span class="sr-pill sr-pill-blue">' + maintIssues.length + ' open</span></div>';
+    html += '<div class="sr-panel"><div class="sr-section-head"><div><h2 style="margin:0;">Active maintenance issues in this ward</h2><div class="sr-meta">Read-only view of open bed faults affecting ' + esc(state.data.active_ward ? state.data.active_ward.name : 'this ward') + '.</div></div><span class="sr-pill sr-pill-blue">' + maintIssues.length + ' open</span></div>';
     if (maintIssues.length === 0) {
       html += '<div class="sr-card sr-empty">No active maintenance issues reported in this ward.</div>';
     } else {

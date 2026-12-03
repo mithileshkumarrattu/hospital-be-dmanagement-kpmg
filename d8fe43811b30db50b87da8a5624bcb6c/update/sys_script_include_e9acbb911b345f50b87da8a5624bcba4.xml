@@ -658,12 +658,18 @@ BedOpsCommandHandler.prototype = {
         return { success: true, message: "Bed " + bed.getValue("bed_code") + " marked ready" };
     },
 
-    reportFault: function(bedId, reason) {
+    reportFault: function(bedId, reason, markOut, category) {
         var bed = new GlideRecord("x_2307780_sentin_0_bed");
         if (!bed.get(bedId)) return { success: false, message: "Bed not found" };
         if (!reason || reason.trim() === "") return { success: false, message: "Reason required" };
+        var cat = category || "other";
         if (bed.getValue("occupancy") === "occupied") {
-            this._createWorkTask(bedId, "maintenance_repair", bed, { issue_description: reason.trim() });
+            if (markOut === true) {
+                bed.setValue("in_service", false);
+                bed.setValue("block_reason", reason.trim());
+                bed.update();
+            }
+            this._createWorkTask(bedId, "maintenance_repair", bed, { issue_description: reason.trim(), fault_category: cat });
             this._logEvent({
                 event_type: "fault_reported",
                 bed: bedId,
@@ -671,10 +677,11 @@ BedOpsCommandHandler.prototype = {
             });
             return { success: true, message: "Fault flagged on occupied bed for manager review" };
         }
+        if (markOut === true) bed.setValue("in_service", false);
         bed.setValue("readiness", "blocked");
         bed.setValue("block_reason", reason.trim());
         bed.update();
-        this._createWorkTask(bedId, "maintenance_repair", bed, { issue_description: reason.trim() });
+        this._createWorkTask(bedId, "maintenance_repair", bed, { issue_description: reason.trim(), fault_category: cat });
         this._logEvent({
             event_type: "fault_reported",
             bed: bedId,
@@ -956,7 +963,30 @@ BedOpsCommandHandler.prototype = {
         var tid = task.insert();
         if (tid) {
             var saved = new GlideRecord("x_2307780_sentin_0_bed_work");
-            if (saved.get(tid)) return saved.getValue("number");
+            if (saved.get(tid)) {
+                if (workType === "routine_linen") {
+                    var recIds = [];
+                    var grpId = saved.getValue("assignment_group") || "";
+                    if (grpId) {
+                        var gm = new GlideRecord("sys_user_grmember");
+                        gm.addQuery("group", grpId);
+                        gm.query();
+                        while (gm.next()) {
+                            var mu = gm.user.getRefRecord();
+                            if (mu && mu.isValidRecord() && mu.active && (mu.getValue("email") || "").trim()) {
+                                recIds.push(mu.getUniqueValue());
+                            }
+                        }
+                    }
+                    if (recIds.length > 0) {
+                        var locLabel = (ward && ward.isValidRecord() ? ward.getValue("name") : "Ward") +
+                            (room && room.isValidRecord() ? (" · " + (room.getValue("label_name") || room.getValue("code"))) : "") +
+                            " · Bed " + (bed.getValue("bed_code") || "");
+                        gs.eventQueue("x_2307780_sentin_0.linen.available", saved, recIds.join(","), locLabel);
+                    }
+                }
+                return saved.getValue("number");
+            }
         }
         return "";
     },

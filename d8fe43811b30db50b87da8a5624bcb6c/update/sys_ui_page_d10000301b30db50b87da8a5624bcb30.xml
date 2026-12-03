@@ -340,6 +340,12 @@
   .fm-empty { text-align: center; color: #42474C; padding: 28px 18px; }
   .fm-desktop-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
   @media (min-width: 768px) { .fm-desktop-grid { grid-template-columns: 1fr 1fr; } }
+  #hspFamilyRoot .fm-wrap { max-width: 720px; margin: 0 auto; padding: 14px 16px 24px; }
+  #hspFamilyRoot .fm-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 20px; padding: 12px 16px; margin-bottom: 14px; box-shadow: 0 6px 18px -10px rgba(3,45,66,0.08); }
+  #hspFamilyRoot .fm-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  #hspFamilyRoot .fm-brand-icon { width: 38px; height: 38px; border-radius: 12px; background: #032D42; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  #hspFamilyRoot button.fm-btn-primary { appearance: none; background: #032D42 !important; color: #FFFFFF !important; border: 1.5px solid #032D42 !important; border-radius: 9999px !important; padding: 9px 16px !important; font-size: 13.5px !important; font-weight: 600 !important; min-height: 40px; cursor: pointer; }
+  #hspFamilyRoot button.fm-btn-sec { appearance: none; background: #FFFFFF !important; color: #032D42 !important; border: 1.5px solid #C2C7CD !important; border-radius: 9999px !important; padding: 8px 15px !important; font-size: 13.5px !important; font-weight: 600 !important; min-height: 40px; cursor: pointer; }
   #hspFamilyRoot .fm-bottom-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
     background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px);
@@ -375,11 +381,19 @@
     <script>window.__FAMILY_ALLOWED__ = true;</script>
     <div class="fm-wrap">
       <header class="fm-top">
-        <div style="min-width:0;">
-          <h1 class="fm-title">Family &amp; Attendant Updates</h1>
-          <div class="fm-sub">Signed in as&#160;<strong>${jvar_staff_name}</strong></div>
+        <div class="fm-brand">
+          <div class="fm-brand-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2L4 5.5V11.8C4 17.1 7.4 21.9 12 23C16.6 21.9 20 17.1 20 11.8V5.5L12 2Z" stroke="#FFFFFF" stroke-width="2"/>
+              <path d="M8.5 12.2L11 14.7L15.8 9.5" stroke="#62D84E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div style="min-width:0;">
+            <h1 class="fm-title">Family &amp; Attendant Updates</h1>
+            <div class="fm-sub">Signed in as&#160;<strong>${jvar_staff_name}</strong></div>
+          </div>
         </div>
-        <button id="famRefreshBtn" type="button" class="fm-btn-primary" onclick="window.fmRefresh()">Refresh</button>
+        <button id="famRefreshBtn" type="button" class="fm-btn-sec" onclick="window.fmRefresh()">Refresh</button>
       </header>
       <main id="famMain"><div class="fm-card fm-empty">Loading authorized stay updates...</div></main>
     </div>

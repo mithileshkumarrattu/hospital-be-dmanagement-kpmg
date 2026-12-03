@@ -171,3 +171,14 @@
 - **Scoped Automations & Email (`sysevent_register`, `sysevent_email_action`, `sysauto_script`)**:
   - Added 15-minute `Sentinels Overdue Fault Escalation & Hold Sweep` (`d4000030...`), event `x_2307780_sentin_0.maint.overdue` (`d4000010...`), and `Sentinels Overdue Bed Fault Alert` (`d4000020...`).
 - **Deployment**: Built & installed to `sentinels-lab` (`sys_execution_tracker=7e8ae32b7cf413107f4420271381eb5e`, `glide.email.smtp.active=true`, `glide.email.test.user=""`); runtime behavior awaiting user's manual check.
+
+## [2026-12-03 15:00] Targeted E2E Verification Complete on sentinels-lab
+- **UI & Security Fixes Deployed**:
+  - Added `sys_security_acl` for `ui_page` `x_2307780_sentin_0_hsp_family` (`d1000040...`) and `client_callable_script_include` `FamilyAjax` (`d1000042...`) so `snc_external` `family` attendants (`hsp_attendant_a`, `hsp_attendant_b`) can load and query `hsp_family.do`.
+  - Fixed `hsp_nurse_manager.do` `state.data.active_ward` reference; fixed `BedOpsCommandHandler.reportFault(bedId, reason, markOut, category)`; fixed `MaintenanceAjax.completeRepair`/`verifyRepair` `liveState.allocByBed` + `awaiting_nurse_check`; fixed `CapacityService` `FlowRunner.inForeground()` + `_unwrapAiOutput`.
+  - Added `x_2307780_sentin_0.linen.available` (`d4000040...`) + branded `Sentinels Housekeeping Linen Request Available` notification (`d4000050...`) resolving recipients dynamically from `assignment_group`.
+- **Verified E2E Results (Non-Admin Browser Tester `c063b8a7-bf19-4f3f-af17-2c26cbf38374`)**:
+  - **Family -> Linen -> Cleaner (`ADM0100004` on `MED-01`, `BWK0100015`)**: PASS (`hsp_attendant_a` `375x667` `Already in the ward`, `Last update` invariant on Refresh, `BWK0100015` created & deduplicated, `hsp_attendant_b` denied with `No active stay access`, `hsp_cleaner_mail_lab` completed `BWK0100015`, `hsp_attendant_a` saw `Completed`; `sysevent=6286903f7c3053107f4420271381ebf6` -> `sys_email=9896d03f7c3053107f4420271381eb73` to `terminatortheboss65@gmail.com`).
+  - **Maintenance -> Capacity -> Nurse Sign-off (`BWK0100013` on `MED-02`)**: PASS (`hsp_maint_test` reported/assigned/started/completed `BWK0100013` `"Rail replaced"` -> `hsp_admin_test` assigned 8h shift to `hsp_nurse_a_lab` -> `hsp_nurse_a_lab` confirmed `MED-02` ready -> `hsp_capacity.do` `Blocked / out of use = 0`, `9 ready`).
+  - **Now Assist Skill Kit (`581d44337cfc13107f4420271381ebee`, `411d84337cfc13107f4420271381eb63`)**: Skills `Published` (`state=1`), invoked via `sn_skill_builder.execute_skill`; instance returned `"Skill Configuration is inactive, Cannot execute the Skill"`, so labeled Deterministic Template fallbacks rendered cleanly.
+- **Latest Rollback**: `309554b77c3053107f4420271381eb25`.

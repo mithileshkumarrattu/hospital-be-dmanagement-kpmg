@@ -39,6 +39,15 @@ MaintenanceAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         };
     },
 
+    _liveAllocStatus: function(liveState, bedId) {
+        var allocs = (liveState && liveState.allocByBed && liveState.allocByBed[bedId]) ? liveState.allocByBed[bedId] : [];
+        for (var i = 0; i < allocs.length; i++) {
+            if (allocs[i].status === 'occupied') return 'occupied';
+            if (allocs[i].status === 'held') return 'reserved';
+        }
+        return '';
+    },
+
     _checkModCount: function(gr, expectedMod) {
         if (expectedMod === '' || expectedMod === null || typeof expectedMod === 'undefined') return true;
         var cur = parseInt(gr.getValue('sys_mod_count') || '0', 10);
@@ -564,10 +573,11 @@ MaintenanceAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
 
             var resolver = new x_2307780_sentin_0.BedStateResolver();
             var liveState = resolver.reconcileAndGetLiveState();
+            var liveAlloc = this._liveAllocStatus(liveState, bedId);
             bGr.setValue('in_service', true);
             bGr.setValue('block_reason', '');
-            if (liveState.occupiedBedIds[bedId]) bGr.setValue('readiness', 'occupied');
-            else if (liveState.reservedBedIds[bedId]) bGr.setValue('readiness', 'reserved');
+            if (liveAlloc === 'occupied') bGr.setValue('readiness', 'occupied');
+            else if (liveAlloc === 'reserved') bGr.setValue('readiness', 'reserved');
             else bGr.setValue('readiness', 'available');
             bGr.setValue('readiness_since', nowUtc);
             bGr.update();
@@ -726,16 +736,17 @@ MaintenanceAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                     otherMaint.setLimit(1);
                     otherMaint.query();
 
+                    var liveAlloc2 = this._liveAllocStatus(liveState, bedId);
                     if (otherMaint.hasNext()) {
                         bedOutcome = 'Bed remains blocked by another open maintenance ticket.';
-                    } else if (liveState.occupiedBedIds[bedId]) {
+                    } else if (liveAlloc2 === 'occupied') {
                         bGr.setValue('in_service', true);
                         bGr.setValue('block_reason', '');
                         bGr.setValue('readiness', 'occupied');
                         bGr.setValue('readiness_since', nowUtc);
                         bGr.update();
                         bedOutcome = 'Active occupied stay preserved; bed marked in service.';
-                    } else if (liveState.reservedBedIds[bedId]) {
+                    } else if (liveAlloc2 === 'reserved') {
                         bGr.setValue('in_service', true);
                         bGr.setValue('block_reason', '');
                         bGr.setValue('readiness', 'reserved');
@@ -762,7 +773,7 @@ MaintenanceAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                         bGr.setValue('readiness_since', nowUtc);
 
                         if (cleanGr.hasNext() || recleanNeeded) {
-                            bGr.setValue('readiness', 'dirty');
+                            bGr.setValue('readiness', 'awaiting_cleaning');
                             bGr.update();
                             if (!cleanGr.hasNext() && recleanNeeded) {
                                 var newClean = new GlideRecord('x_2307780_sentin_0_bed_work');
@@ -778,12 +789,12 @@ MaintenanceAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                             }
                             bedOutcome = 'Bed routed to Housekeeping for cleaning before nurse readiness check.';
                         } else if (inspGr.hasNext()) {
-                            bGr.setValue('readiness', 'inspecting');
+                            bGr.setValue('readiness', 'awaiting_nurse_check');
                             bGr.update();
                             bedOutcome = 'Bed awaits Nursing readiness inspection.';
                         } else {
                             // Route vacant repaired bed to Nursing readiness verification (maintenance cannot certify nurse readiness)
-                            bGr.setValue('readiness', 'inspecting');
+                            bGr.setValue('readiness', 'awaiting_nurse_check');
                             bGr.update();
                             var verGr = new GlideRecord('x_2307780_sentin_0_bed_work');
                             verGr.initialize();
@@ -880,7 +891,7 @@ MaintenanceAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 if (bPass.get(bedId) && !otherMaint.hasNext()) {
                     var resolver = new x_2307780_sentin_0.BedStateResolver();
                     var liveState = resolver.reconcileAndGetLiveState();
-                    if (!liveState.occupiedBedIds[bedId] && !liveState.reservedBedIds[bedId]) {
+                    if (!this._liveAllocStatus(liveState, bedId)) {
                         bPass.setValue('in_service', true);
                         bPass.setValue('block_reason', '');
                         bPass.setValue('readiness', 'available');

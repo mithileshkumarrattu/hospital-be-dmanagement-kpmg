@@ -163,8 +163,8 @@
       '<div class="mt-kpi-lbl">In progress</div><div class="mt-kpi-val">' + esc(k.in_progress) + '</div><div class="mt-kpi-sub">Assigned / active</div></button>';
     html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'awaiting_verification' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'awaiting_verification\')">' +
       '<div class="mt-kpi-lbl">Awaiting verification</div><div class="mt-kpi-val">' + esc(k.awaiting_verification) + '</div><div class="mt-kpi-sub">Nurse readiness check</div></button>';
-    html += '<button type="button" class="mt-kpi-card mt-kpi-warn' + (state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'overdue\')">' +
-      '<div class="mt-kpi-lbl">Overdue / escalated</div><div class="mt-kpi-val">' + esc(k.overdue_or_escalated) + '</div><div class="mt-kpi-sub">Past ward target</div></button>';
+    html += '<button type="button" class="mt-kpi-card' + (k.overdue_or_escalated > 0 ? ' mt-kpi-warn' : '') + (state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'overdue\')">' +
+      '<div class="mt-kpi-lbl">Overdue / escalated</div><div class="mt-kpi-val">' + esc(k.overdue_or_escalated) + '</div><div class="mt-kpi-sub">' + (k.overdue_or_escalated > 0 ? 'Past ward target' : 'None overdue') + '</div></button>';
     html += '<button type="button" class="mt-kpi-card' + (state.filters.status === 'open' && !state.filters.overdueOnly ? ' active' : '') + '" onclick="window.mtKpi(\'open\')">' +
       '<div class="mt-kpi-lbl">Beds affected</div><div class="mt-kpi-val">' + esc(k.beds_affected) + '</div><div class="mt-kpi-sub">Open fault beds</div></button>';
     html += '</div>';
@@ -214,7 +214,12 @@
     html += '<div class="mt-list-head"><span>Showing <strong>' + filtered.length + '</strong> maintenance ticket' + (filtered.length === 1 ? '' : 's') + '</span></div>';
 
     if (filtered.length === 0) {
-      html += '<div class="mt-card mt-empty">' + (f.status === 'open' && !f.ward && !f.category && !f.search && !f.overdueOnly && f.owner === 'all' ? 'No open faults in your maintenance area.' : 'No maintenance tickets match the current filters.') + '</div>';
+      var isFilteredEmpty = !(f.status === 'open' && !f.ward && !f.category && !f.search && !f.overdueOnly && f.owner === 'all');
+      html += '<div class="mt-card mt-empty">' +
+        (isFilteredEmpty
+          ? '<p style="margin:0 0 12px;">No maintenance tickets match the current filters.</p><button type="button" class="mt-btn-sec" onclick="window.mtClearFilters()">Clear filters</button>'
+          : 'No open faults in your maintenance area.') +
+      '</div>';
     } else {
       html += '<div class="mt-stack">';
       for (var ti = 0; ti < filtered.length; ti++) {
@@ -529,51 +534,54 @@
   html, body { margin: 0; padding: 0; background: #F4FAFE !important; color: #032D42; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 14px !important; }
   #hspMaintRoot { min-height: 100vh; background: #F4FAFE; }
   #hspMaintRoot * { box-sizing: border-box; }
-  .mt-wrap { max-width: 1280px; margin: 0 auto; padding: 18px 20px 40px; }
-  .mt-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 20px; padding: 14px 20px; margin-bottom: 14px; }
-  .mt-title { margin: 0; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 20px; font-weight: 700; color: #032D42; }
-  .mt-sub { font-size: 12px; color: #42474C; margin-top: 2px; }
-  .mt-meta-bar { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #42474C; margin-bottom: 12px; padding: 0 4px; }
-  .mt-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-  .mt-kpi-card { text-align: left; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 18px; padding: 14px 16px; cursor: pointer; transition: border-color .15s; }
-  .mt-kpi-card.active { border-color: #032D42; box-shadow: 0 0 0 2px rgba(3,45,66,0.12); }
-  .mt-kpi-lbl { font-size: 12px; font-weight: 700; color: #42474C; text-transform: uppercase; letter-spacing: 0.03em; }
-  .mt-kpi-val { font-size: 28px; font-weight: 700; color: #032D42; margin: 4px 0 2px; }
-  .mt-kpi-warn .mt-kpi-val { color: #B91C1C; }
-  .mt-kpi-sub { font-size: 12px; color: #5B646B; }
-  .mt-card { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
-  .mt-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-  .mt-input, .mt-select { border: 1.5px solid #C2C7CD; border-radius: 12px; padding: 8px 12px; font-size: 13px; color: #032D42; background: #FFFFFF; font-family: inherit; }
-  .mt-filter-bar .mt-input { flex: 1 1 200px; }
-  .mt-filter-bar .mt-select { flex: 0 1 170px; }
-  .mt-drawer-body .mt-input, .mt-drawer-body .mt-select { width: 100%; }
-  .mt-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #032D42; cursor: pointer; }
-  .mt-list-head { font-size: 13px; color: #42474C; margin: 0 0 10px 4px; }
-  .mt-stack { display: grid; gap: 10px; }
-  .mt-ticket-card.selected { border-color: #032D42; box-shadow: 0 0 0 2px rgba(3,45,66,0.12); }
-  .mt-ticket-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-  .mt-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .mt-mono { font-family: monospace; font-weight: 700; font-size: 13px; color: #032D42; }
-  .mt-pill { display: inline-flex; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; }
-  .mt-pill-neutral { background: #EEF4F8; color: #032D42; }
-  .mt-pill-blue { background: #E0F2FE; color: #075985; }
-  .mt-pill-green { background: #EAFBE7; color: #046E00; }
-  .mt-pill-amber { background: #FEF3C7; color: #92400E; }
-  .mt-pill-red { background: #FEE2E2; color: #991B1B; }
-  .mt-pill-purple { background: #EDE9FE; color: #5B21B6; }
-  .mt-ticket-title { font-size: 15px; font-weight: 700; color: #032D42; margin-bottom: 4px; }
-  .mt-muted { color: #5B646B; font-weight: 500; }
-  .mt-ticket-desc { font-size: 14px; color: #1E293B; margin-bottom: 8px; }
-  .mt-ticket-meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #42474C; }
-  .mt-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .mt-btn-primary { background: #032D42; color: #FFFFFF; border: 1.5px solid #032D42; border-radius: 9999px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .mt-btn-sec { background: #FFFFFF; color: #032D42; border: 1.5px solid #C2C7CD; border-radius: 9999px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .mt-btn-warn { background: #92400E; color: #FFFFFF; border: 1.5px solid #92400E; border-radius: 9999px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .mt-btn-sm { padding: 6px 12px; font-size: 12px; }
-  .mt-btn-primary:disabled, .mt-btn-sec:disabled, .mt-btn-warn:disabled { opacity: 0.55; cursor: not-allowed; }
-  .mt-alert-err { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
-  .mt-alert-ok { background: #EAFBE7; border: 1px solid #62D84E; color: #046E00; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
-  .mt-empty { text-align: center; padding: 32px; color: #42474C; }
+  #hspMaintRoot .mt-wrap { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
+  #hspMaintRoot .mt-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 22px; padding: 14px 20px; margin-bottom: 14px; box-shadow: 0 6px 20px -10px rgba(3,45,66,0.08); }
+  #hspMaintRoot .mt-brand { display: flex; align-items: center; gap: 12px; }
+  #hspMaintRoot .mt-brand-icon { width: 42px; height: 42px; border-radius: 14px; background: #032D42; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  #hspMaintRoot .mt-title { margin: 0; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 20px; font-weight: 700; color: #032D42; }
+  #hspMaintRoot .mt-sub { font-size: 12.5px; color: #42474C; margin-top: 2px; }
+  #hspMaintRoot .mt-meta-bar { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: #42474C; margin-bottom: 12px; padding: 0 4px; flex-wrap: wrap; gap: 8px; }
+  #hspMaintRoot .mt-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  #hspMaintRoot button.mt-kpi-card { appearance: none; text-align: left; background: #FFFFFF !important; border: 1.5px solid #DCE5EC !important; border-radius: 18px !important; padding: 14px 16px !important; cursor: pointer; transition: border-color .15s, box-shadow .15s; box-shadow: 0 6px 16px -10px rgba(3,45,66,0.08); }
+  #hspMaintRoot button.mt-kpi-card.active { border-color: #032D42 !important; box-shadow: 0 0 0 2px rgba(3,45,66,0.14); }
+  #hspMaintRoot button.mt-kpi-card.mt-kpi-warn { border-color: #FCA5A5 !important; background: #FEF2F2 !important; }
+  #hspMaintRoot button.mt-kpi-card.mt-kpi-warn .mt-kpi-val { color: #B91C1C !important; }
+  #hspMaintRoot .mt-kpi-lbl { font-size: 11px; font-weight: 700; color: #42474C; text-transform: uppercase; letter-spacing: 0.03em; }
+  #hspMaintRoot .mt-kpi-val { font-size: 26px; font-weight: 700; color: #032D42; margin: 4px 0 2px; }
+  #hspMaintRoot .mt-kpi-sub { font-size: 12px; color: #5B646B; }
+  #hspMaintRoot .mt-card { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
+  #hspMaintRoot .mt-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  #hspMaintRoot input.mt-input, #hspMaintRoot select.mt-select, #hspMaintRoot textarea.mt-input { border: 1.5px solid #C2C7CD !important; border-radius: 14px !important; padding: 8px 12px !important; font-size: 13px !important; color: #032D42 !important; background: #FFFFFF !important; font-family: inherit; min-height: 40px; }
+  #hspMaintRoot .mt-filter-bar .mt-input { flex: 1 1 200px; }
+  #hspMaintRoot .mt-filter-bar .mt-select { flex: 0 1 170px; }
+  #hspMaintRoot .mt-drawer-body .mt-input, #hspMaintRoot .mt-drawer-body .mt-select { width: 100%; }
+  #hspMaintRoot .mt-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #032D42; cursor: pointer; }
+  #hspMaintRoot .mt-list-head { font-size: 13px; color: #42474C; margin: 0 0 10px 4px; }
+  #hspMaintRoot .mt-stack { display: grid; gap: 10px; }
+  #hspMaintRoot .mt-ticket-card.selected { border-color: #032D42; box-shadow: 0 0 0 2px rgba(3,45,66,0.12); }
+  #hspMaintRoot .mt-ticket-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  #hspMaintRoot .mt-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #hspMaintRoot .mt-mono { font-family: monospace; font-weight: 700; font-size: 13px; color: #032D42; }
+  #hspMaintRoot .mt-pill { display: inline-flex; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; }
+  #hspMaintRoot .mt-pill-neutral { background: #EEF4F8; color: #032D42; }
+  #hspMaintRoot .mt-pill-blue { background: #E0F2FE; color: #075985; }
+  #hspMaintRoot .mt-pill-green { background: #EAFBE7; color: #046E00; }
+  #hspMaintRoot .mt-pill-amber { background: #FEF3C7; color: #92400E; }
+  #hspMaintRoot .mt-pill-red { background: #FEE2E2; color: #991B1B; }
+  #hspMaintRoot .mt-pill-purple { background: #EDE9FE; color: #5B21B6; }
+  #hspMaintRoot .mt-ticket-title { font-size: 15px; font-weight: 700; color: #032D42; margin-bottom: 4px; }
+  #hspMaintRoot .mt-muted { color: #5B646B; font-weight: 500; }
+  #hspMaintRoot .mt-ticket-desc { font-size: 14px; color: #1E293B; margin-bottom: 8px; }
+  #hspMaintRoot .mt-ticket-meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #42474C; }
+  #hspMaintRoot .mt-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #hspMaintRoot button.mt-btn-primary { appearance: none; display: inline-flex; align-items: center; gap: 7px; background: #032D42 !important; color: #FFFFFF !important; border: 1.5px solid #032D42 !important; border-radius: 9999px !important; padding: 9px 18px !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; min-height: 40px; }
+  #hspMaintRoot button.mt-btn-sec { appearance: none; display: inline-flex; align-items: center; gap: 6px; background: #FFFFFF !important; color: #032D42 !important; border: 1.5px solid #C2C7CD !important; border-radius: 9999px !important; padding: 8px 15px !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; min-height: 38px; }
+  #hspMaintRoot button.mt-btn-warn { appearance: none; background: #92400E !important; color: #FFFFFF !important; border: 1.5px solid #92400E !important; border-radius: 9999px !important; padding: 8px 16px !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; min-height: 38px; }
+  #hspMaintRoot button.mt-btn-sm { padding: 6px 12px !important; font-size: 12px !important; min-height: 32px; }
+  #hspMaintRoot button:disabled { opacity: 0.55; cursor: not-allowed; }
+  #hspMaintRoot .mt-alert-err { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
+  #hspMaintRoot .mt-alert-ok { background: #EAFBE7; border: 1px solid #62D84E; color: #046E00; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
+  #hspMaintRoot .mt-empty { text-align: center; padding: 32px; color: #42474C; }
   .mt-overlay { position: fixed; inset: 0; background: rgba(3,45,66,0.45); display: none; justify-content: flex-end; align-items: stretch; z-index: 9999; }
   .mt-modal-overlay { position: fixed; inset: 0; background: rgba(3,45,66,0.45); display: none; justify-content: center; align-items: center; padding: 16px; z-index: 10000; }
   .mt-drawer { width: 100%; max-width: 520px; background: #FFFFFF; height: 100%; display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(3,45,66,0.18); }
@@ -585,8 +593,8 @@
   .mt-form-row { display: flex; gap: 8px; align-items: center; }
   .mt-lbl { display: block; font-size: 12px; font-weight: 600; color: #42474C; margin-bottom: 4px; }
   .mt-log { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 10px; padding: 10px; font-size: 12px; white-space: pre-wrap; margin: 6px 0 0; }
-  @media (max-width: 820px) { .mt-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 520px) { .mt-kpi-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { #hspMaintRoot .mt-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { #hspMaintRoot .mt-kpi-grid { grid-template-columns: 1fr; } #hspMaintRoot .mt-wrap { padding: 12px 14px 36px; } }
 </style>
 <div id="hspMaintRoot">
   <j:choose>
@@ -594,12 +602,22 @@
       <script>window.__MAINT_ALLOWED__ = true;</script>
       <div class="mt-wrap">
         <div class="mt-top">
-          <div>
-            <h1 class="mt-title">Maintenance Administration</h1>
-            <div class="mt-sub">Complaints, bed faults, assignment, escalation, and verified repair resolution</div>
+          <div class="mt-brand">
+            <div class="mt-brand-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" stroke="#62D84E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div>
+              <h1 class="mt-title">Maintenance Administration</h1>
+              <div class="mt-sub">Complaints, bed faults, assignment, escalation, and verified repair resolution</div>
+            </div>
           </div>
           <div class="mt-actions-inline">
-            <button type="button" class="mt-btn-primary" onclick="window.mtOpenReport()">+ Report fault</button>
+            <button type="button" class="mt-btn-primary" onclick="window.mtOpenReport()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Report fault</span>
+            </button>
             <button id="mtRefreshBtn" type="button" class="mt-btn-sec" onclick="window.mtRefresh()">Refresh</button>
           </div>
         </div>

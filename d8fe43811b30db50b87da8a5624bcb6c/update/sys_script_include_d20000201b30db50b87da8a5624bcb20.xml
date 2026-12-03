@@ -66,6 +66,19 @@ CapacityAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         }
     },
 
+    explainPlan: function() {
+        try {
+            var svc = new x_2307780_sentin_0.CapacityService();
+            return this._json(svc.explainPlan(
+                this.getParameter('sysparm_target_date') || '',
+                this.getParameter('sysparm_dept_id') || '',
+                this.getParameter('sysparm_ward_id') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Plan explanation failed: ' + ex.message });
+        }
+    },
+
     updateBedInventory: function() {
         try {
             var svc = new x_2307780_sentin_0.CapacityService();

@@ -89,3 +89,8 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 - **Execution Tracker**: `7e8ae32b7cf413107f4420271381eb5e` (99% -> completing)
 - **Canonical Routes**: `x_2307780_sentin_0_hsp_family.do`, `x_2307780_sentin_0_hsp_maintenance.do`, `x_2307780_sentin_0_hsp_capacity.do`, `x_2307780_sentin_0_hsp_reception.do`, `x_2307780_sentin_0_hsp_nurse.do`, `x_2307780_sentin_0_hsp_housekeeping.do`.
 - **Status**: Deployed; awaiting user manual acceptance check.
+
+## [2026-12-03 15:00] Targeted E2E Verified & Inspectable on sentinels-lab
+- **Active Inspectable Stay**: `ADM0100004` (`MED-01`, `hsp_attendant_a` pass `ACC-81EB1D` active until `2026-12-06 08:53:26`).
+- **Completed Work**: `BWK0100015` (linen on `MED-01`), `BWK0100013` (maintenance on `MED-02`, released to `Available`).
+- **Rollback**: `309554b77c3053107f4420271381eb25`.

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_security_acl">
+    <sys_security_acl action="INSERT_OR_UPDATE">
+        <active>true</active>
+        <admin_overrides>true</admin_overrides>
+        <advanced>false</advanced>
+        <condition/>
+        <description>Allow x_2307780_sentin_0.family (including snc_external attendants) to load hsp_family UI Page.</description>
+        <local_or_existing>Local</local_or_existing>
+        <name>x_2307780_sentin_0_hsp_family</name>
+        <operation display_value="read">read</operation>
+        <script/>
+        <security_attribute/>
+        <sys_class_name>sys_security_acl</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 14:36:00</sys_created_on>
+        <sys_id>d10000401b30db50b87da8a5624bcb40</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>x_2307780_sentin_0_hsp_family</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_security_acl_d10000401b30db50b87da8a5624bcb40</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 14:36:00</sys_updated_on>
+        <type display_value="ui_page">ui_page</type>
+    </sys_security_acl>
+    <sys_security_acl_role action="INSERT_OR_UPDATE">
+        <sys_class_name>sys_security_acl_role</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 14:36:00</sys_created_on>
+        <sys_id>d10000411b30db50b87da8a5624bcb41</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>x_2307780_sentin_0_hsp_family.x_2307780_sentin_0.family</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_security_acl display_value="x_2307780_sentin_0_hsp_family">d10000401b30db50b87da8a5624bcb40</sys_security_acl>
+        <sys_update_name>sys_security_acl_role_d10000411b30db50b87da8a5624bcb41</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 14:36:00</sys_updated_on>
+        <sys_user_role display_value="x_2307780_sentin_0.family">2fb49be019084fb2a61442473fc30d97</sys_user_role>
+    </sys_security_acl_role>
+</record_update>

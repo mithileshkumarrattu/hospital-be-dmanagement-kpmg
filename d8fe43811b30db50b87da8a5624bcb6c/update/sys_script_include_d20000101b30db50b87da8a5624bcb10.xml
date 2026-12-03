@@ -56,10 +56,11 @@ CapacityService.prototype = {
             var wid = wGr.getUniqueValue();
             var wDept = wGr.getValue('department') || '';
             var pol = wGr.policy.getRefRecord();
+            var repRaw = pol.isValidRecord() ? parseInt(pol.getValue('repair_target_min') || '0', 10) : 0;
             policyMap[wid] = {
                 pickup_target_min: pol.isValidRecord() ? parseInt(pol.getValue('pickup_target_min') || '30', 10) : 30,
                 cleaning_target_min: pol.isValidRecord() ? parseInt(pol.getValue('cleaning_target_min') || '45', 10) : 45,
-                repair_target_min: pol.isValidRecord() ? parseInt(pol.getValue('repair_target_min') || '120', 10) : 120
+                repair_target_min: (repRaw > 0) ? repRaw : null
             };
             var wObj = {
                 sys_id: wid,
@@ -499,16 +500,54 @@ CapacityService.prototype = {
         var smtpActive = gs.getProperty('glide.email.smtp.active', 'unknown');
         var testRedirect = gs.getProperty('glide.email.test.user', '');
         var autoEscCount = 0;
+        var recentEscalations = [];
         var evEsc = new GlideRecord('x_2307780_sentin_0_op_event');
         evEsc.addQuery('event_type', 'maint_auto_escalated');
+        evEsc.orderByDesc('sys_created_on');
+        evEsc.setLimit(10);
         evEsc.query();
-        while (evEsc.next()) autoEscCount++;
+        while (evEsc.next()) {
+            autoEscCount++;
+            recentEscalations.push({
+                sys_id: evEsc.getUniqueValue(),
+                summary: evEsc.getValue('summary') || '',
+                occurred_at: evEsc.getDisplayValue('sys_created_on') || ''
+            });
+        }
 
         var automations = [
-            { name: 'Reservation hold & expiry reconciliation', trigger: 'Reception commit / 15m sweep', owner: 'BedStateResolver', threshold: 'Ward hold expiry policy', duplicate_prevention: 'Single active claim_key + hold_expired:<id>', destination: 'Ward Nursing & Reception' },
-            { name: 'Physical departure -> Turnover cleaning', trigger: 'Nurse confirms departure', owner: 'BedOpsCommandHandler.dischargeAndTurnover', threshold: 'Immediate', duplicate_prevention: 'Single open turnover_cleaning rule', destination: 'Housekeeping queue' },
-            { name: 'Cleaning complete -> Nurse sign-off', trigger: 'Housekeeping completes cleaning', owner: 'BedOpsCommandHandler.completeCleaning', threshold: 'Immediate', duplicate_prevention: 'Single open readiness_inspection rule', destination: 'Ward Nursing inspection' },
-            { name: 'Overdue fault auto-escalation', trigger: 'Scheduled 15m sweep (closed-dashboard safe)', owner: 'Sentinels Overdue Fault Escalation', threshold: 'Ward repair_target_min (default 120m)', duplicate_prevention: 'Escalation stage check + maint_auto_escalated:<id>', destination: 'Ward escalation group + sysevent_email_action' }
+            {
+                name: 'Reservation hold & expiry',
+                business_summary: 'Releases expired bed holds so Reception and Nursing see accurate vacancies.',
+                when_it_runs: 'On reservation commit and every 15 minutes',
+                recipient_team: 'Ward Nursing & Reception',
+                threshold: 'Ward hold expiry policy',
+                technical_detail: 'Owner: BedStateResolver · Dedupe: Single active claim_key + hold_expired:<id>'
+            },
+            {
+                name: 'Physical departure to cleaning',
+                business_summary: 'Dispatches a turnover cleaning task for the exact vacated bed as soon as Nursing confirms departure.',
+                when_it_runs: 'Immediate on physical departure',
+                recipient_team: 'Housekeeping ward queue',
+                threshold: 'Immediate',
+                technical_detail: 'Owner: BedOpsCommandHandler.dischargeAndTurnover · Dedupe: Single open turnover_cleaning BR'
+            },
+            {
+                name: 'Cleaning complete to nurse check',
+                business_summary: 'Routes a cleaned bed to Ward Nursing for readiness sign-off before Reception can allocate it again.',
+                when_it_runs: 'Immediate on cleaning completion',
+                recipient_team: 'Ward Nursing inspection queue',
+                threshold: 'Immediate',
+                technical_detail: 'Owner: BedOpsCommandHandler.completeCleaning · Dedupe: Single open readiness_inspection BR'
+            },
+            {
+                name: 'Overdue fault auto-escalation',
+                business_summary: 'Escalates open maintenance faults that exceed the ward\'s configured repair target, even when dashboards are closed.',
+                when_it_runs: 'Every 15 minutes (skips wards with no configured repair_target_min)',
+                recipient_team: 'Ward escalation group (email + Maintenance queue)',
+                threshold: 'Configured ward policy repair_target_min (skipped if unset)',
+                technical_detail: 'Owner: Sentinels Overdue Fault Escalation & Hold Sweep · Dedupe: escalation >= 1 + maint_auto_escalated:<id>:1'
+            }
         ];
 
         return {
@@ -540,6 +579,7 @@ CapacityService.prototype = {
                 da_to_dep_n: daToDepN
             },
             automations: automations,
+            recent_escalations: recentEscalations,
             email_status: {
                 smtp_active: smtpActive,
                 test_redirect: testRedirect || 'None configured',
@@ -684,6 +724,26 @@ CapacityService.prototype = {
         };
     },
 
+    _unwrapAiOutput: function(out) {
+        if (!out) return { ok: false, text: '', reason: 'Empty flow output' };
+        var v = out.output;
+        if (!v) return { ok: false, text: '', reason: 'Empty output property' };
+        if (typeof v === 'string') {
+            var s = v.trim();
+            if (!s || s === '[object Object]') return { ok: false, text: '', reason: 'Blank or unserialized output' };
+            return { ok: true, text: s };
+        }
+        if (typeof v === 'object') {
+            if (v.error || v.errorMessage || v.status === 'error' || v.success === false) {
+                return { ok: false, text: '', reason: String(v.errorMessage || v.error || v.message || JSON.stringify(v)) };
+            }
+            var txt = v.response || v.text || v.output || v.result || v.answer || v.content || '';
+            if (typeof txt === 'string' && txt.trim()) return { ok: true, text: txt.trim() };
+            return { ok: false, text: '', reason: 'AI skill returned structured object: ' + JSON.stringify(v) };
+        }
+        return { ok: true, text: String(v) };
+    },
+
     summarizeBottlenecks: function(deptFilter, wardFilter, roomFilter) {
         if (!this._isManagerAuthorized()) {
             return { authorized: false, success: false, message: 'Manager role required for AI bottleneck summary.' };
@@ -717,8 +777,8 @@ CapacityService.prototype = {
         // Attempt Now Assist Skill Kit runtime if a Sentinels bottleneck skill is published; otherwise report exact status
         try {
             var skillGr = new GlideRecord('sn_nowassist_skill_config');
-            skillGr.addQuery('name', 'CONTAINS', 'Sentinels Capacity');
-            skillGr.addQuery('state', 'Published');
+            skillGr.addQuery('name', 'CONTAINS', 'Sentinels Capacity Bottlenecks');
+            skillGr.addQuery('state', 'IN', '1,Published,published');
             skillGr.setLimit(1);
             skillGr.query();
             if (!skillGr.next()) {
@@ -739,6 +799,7 @@ CapacityService.prototype = {
                     authorized: true,
                     success: true,
                     mode: 'template_fallback',
+                    invocation_ref: 'fallback:bottlenecks:' + nowDT.getNumericValue(),
                     label: 'Deterministic Template Summary (Now Assist skill not published)',
                     aggregate_input: aggregateInput,
                     as_of: snap.as_of,
@@ -748,30 +809,138 @@ CapacityService.prototype = {
             }
             var res = sn_fd.FlowAPI.getRunner()
                 .action('sn_skill_builder.execute_skill')
-                .inContext()
-                .withInputs({ skill_config_id: skillGr.getUniqueValue(), input_payload: JSON.stringify(aggregateInput) })
+                .inForeground()
+                .withInputs({ skill_config: skillGr.getUniqueValue(), skill_inputs: JSON.stringify({ input_payload: JSON.stringify(aggregateInput) }) })
                 .run();
             var out = res ? res.getOutputs() : null;
+            var parsed = this._unwrapAiOutput(out);
+            if (!parsed.ok) {
+                var fbObs = [];
+                if (aggregateInput.out_of_use > 0) fbObs.push({ text: aggregateInput.out_of_use + ' bed(s) blocked or out of use — review Maintenance queue.', filter_state: 'out_of_use' });
+                if (aggregateInput.cleaning_wait + aggregateInput.cleaning_active > 0) fbObs.push({ text: (aggregateInput.cleaning_wait + aggregateInput.cleaning_active) + ' bed(s) in cleaning turnover.', filter_state: 'awaiting_cleaning' });
+                if (aggregateInput.nurse_check_wait > 0) fbObs.push({ text: aggregateInput.nurse_check_wait + ' cleaned bed(s) awaiting Ward Nursing inspection.', filter_state: 'awaiting_nurse_check' });
+                if (fbObs.length === 0) fbObs.push({ text: aggregateInput.available + ' ready bed(s), ' + aggregateInput.overdue_delays + ' overdue delay(s), and ' + aggregateInput.waiting_demand + ' waiting admission(s).', filter_state: 'available' });
+                return {
+                    authorized: true,
+                    success: true,
+                    mode: 'template_fallback',
+                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (fallback: ' + parsed.reason + ')',
+                    label: 'Deterministic Template Summary (Skill returned non-text response)',
+                    aggregate_input: aggregateInput,
+                    as_of: snap.as_of,
+                    observations: fbObs.slice(0, 3)
+                };
+            }
+            var rawText = parsed.text;
+            var obsAi = [];
+            var lines = rawText.split(/\n+/).filter(function(l) { return l.trim().length > 0; }).slice(0, 3);
+            for (var li = 0; li < lines.length; li++) {
+                var lt = lines[li].replace(/^[-*\d.)\s]+/, '').trim();
+                var fst = '';
+                if (/block|out of use|fault|maint/i.test(lt)) fst = 'out_of_use';
+                else if (/clean/i.test(lt)) fst = 'awaiting_cleaning';
+                else if (/inspect|nurse/i.test(lt)) fst = 'awaiting_nurse_check';
+                obsAi.push({ text: lt, filter_state: fst });
+            }
             return {
                 authorized: true,
                 success: true,
                 mode: 'now_assist',
-                label: 'Now Assist Skill Kit',
+                invocation_ref: 'skill:' + skillGr.getUniqueValue(),
+                label: 'Now Assist Skill Kit (' + skillGr.getValue('name') + ')',
                 aggregate_input: aggregateInput,
                 as_of: snap.as_of,
-                observations: [{ text: out && out.output ? String(out.output) : 'Skill executed with empty output.', filter_state: '' }],
-                summary: out && out.output ? [String(out.output)] : ['Skill executed with empty output.']
+                observations: obsAi,
+                summary: [rawText]
             };
         } catch (e) {
             return {
                 authorized: true,
                 success: true,
                 mode: 'template_fallback',
+                invocation_ref: 'fallback:err:' + new GlideDateTime().getNumericValue(),
                 label: 'Deterministic Template Summary (AI runtime unavailable)',
                 aggregate_input: aggregateInput,
                 as_of: snap.as_of,
-                observations: [{ text: aggregateInput.available + ' ready, ' + aggregateInput.overdue_delays + ' overdue delay(s), ' + aggregateInput.waiting_demand + ' waiting.', filter_state: '' }],
+                observations: [{ text: aggregateInput.available + ' ready, ' + aggregateInput.overdue_delays + ' overdue delay(s), ' + aggregateInput.waiting_demand + ' waiting.', filter_state: aggregateInput.out_of_use > 0 ? 'out_of_use' : '' }],
                 message: 'AI runtime unavailable (' + e.message + '); showing deterministic template summary.'
+            };
+        }
+    },
+
+    explainPlan: function(targetDateStr, deptFilter, wardFilter) {
+        if (!this._isManagerAuthorized()) {
+            return { authorized: false, success: false, message: 'Manager role required for AI plan explanation.' };
+        }
+        var plan = this.planForDate(targetDateStr, deptFilter, wardFilter);
+        if (!plan || !plan.authorized) return { authorized: false, success: false, message: 'Unauthorized.' };
+
+        var aggregateInput = {
+            target_date: plan.target_date,
+            ready_now: plan.measured_ready_now,
+            est_discharges_by_date: plan.estimated_discharges_by_date,
+            incoming_transfers: plan.measured_incoming_transfers,
+            blocked_or_turnover: plan.measured_blocked_or_turnover,
+            waiting_demand: plan.measured_waiting_demand,
+            projected_ready_estimate: plan.projected_ready_estimate,
+            missing_data_flags: ['historical_bed_hours_unavailable', 'date_only_discharge_estimate']
+        };
+
+        try {
+            var skillGr = new GlideRecord('sn_nowassist_skill_config');
+            skillGr.addQuery('name', 'CONTAINS', 'Sentinels Capacity Plan');
+            skillGr.addQuery('state', 'IN', '1,Published,published');
+            skillGr.setLimit(1);
+            skillGr.query();
+            if (!skillGr.next()) {
+                return {
+                    authorized: true,
+                    success: true,
+                    mode: 'template_fallback',
+                    invocation_ref: 'fallback:plan:' + new GlideDateTime().getNumericValue(),
+                    label: 'Deterministic Template Brief (Now Assist skill not published)',
+                    aggregate_input: aggregateInput,
+                    brief: 'For ' + plan.target_date + ', projected ready supply is ' + plan.projected_ready_estimate + ' bed(s) (' + plan.measured_ready_now + ' ready now + ' + plan.estimated_discharges_by_date + ' expected discharge(s) - ' + plan.measured_incoming_transfers + ' incoming transfer(s)). Largest driver: ' + (plan.measured_blocked_or_turnover > 0 ? (plan.measured_blocked_or_turnover + ' bed(s) blocked or in turnover') : 'current ready inventory') + '. Main uncertainty: expected_discharge_day is a date-only estimate and does not guarantee cleaning or nurse inspection completion.',
+                    message: 'Now Assist skill not published; showing deterministic template brief.'
+                };
+            }
+            var res = sn_fd.FlowAPI.getRunner()
+                .action('sn_skill_builder.execute_skill')
+                .inForeground()
+                .withInputs({ skill_config: skillGr.getUniqueValue(), skill_inputs: JSON.stringify({ input_payload: JSON.stringify(aggregateInput) }) })
+                .run();
+            var out = res ? res.getOutputs() : null;
+            var parsed = this._unwrapAiOutput(out);
+            if (!parsed.ok) {
+                return {
+                    authorized: true,
+                    success: true,
+                    mode: 'template_fallback',
+                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (fallback: ' + parsed.reason + ')',
+                    label: 'Deterministic Template Brief (Skill returned non-text response)',
+                    aggregate_input: aggregateInput,
+                    brief: 'For ' + plan.target_date + ', projected ready supply is ' + plan.projected_ready_estimate + ' bed(s) (' + plan.measured_ready_now + ' ready now + ' + plan.estimated_discharges_by_date + ' expected discharge(s) - ' + plan.measured_incoming_transfers + ' incoming transfer(s)). Largest driver: ' + (plan.measured_blocked_or_turnover > 0 ? (plan.measured_blocked_or_turnover + ' bed(s) blocked or in turnover') : 'current ready inventory') + '. Main uncertainty: expected_discharge_day is a date-only estimate and does not guarantee cleaning or nurse inspection completion.'
+                };
+            }
+            return {
+                authorized: true,
+                success: true,
+                mode: 'now_assist',
+                invocation_ref: 'skill:' + skillGr.getUniqueValue(),
+                label: 'Now Assist Skill Kit (' + skillGr.getValue('name') + ')',
+                aggregate_input: aggregateInput,
+                brief: parsed.text
+            };
+        } catch (e) {
+            return {
+                authorized: true,
+                success: true,
+                mode: 'template_fallback',
+                invocation_ref: 'fallback:plan_err:' + new GlideDateTime().getNumericValue(),
+                label: 'Deterministic Template Brief (AI runtime unavailable)',
+                aggregate_input: aggregateInput,
+                brief: 'For ' + plan.target_date + ', projected ready supply is ' + plan.projected_ready_estimate + ' bed(s). Main uncertainty: expected_discharge_day does not guarantee cleaning or nurse inspection completion.',
+                message: 'AI runtime unavailable (' + e.message + ').'
             };
         }
     },

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update sys_domain="global" table="sysevent_email_action">
+    <sysevent_email_action action="INSERT_OR_UPDATE">
+        <action_insert>false</action_insert>
+        <action_update>false</action_update>
+        <active>true</active>
+        <advanced_condition/>
+        <affected_field_on_event/>
+        <category/>
+        <collection>x_2307780_sentin_0_bed_work</collection>
+        <condition/>
+        <content_type>text/html</content_type>
+        <default_interval/>
+        <description>Notifies eligible ward housekeeping staff when a linen / bed sheet change request is available to pick up.</description>
+        <digest_from/>
+        <digest_html/>
+        <digest_reply_to/>
+        <digest_separator_html><![CDATA[<p>&nbsp;</p><hr/><p>&nbsp;</p>]]></digest_separator_html>
+        <digest_separator_text><![CDATA[\n--------------------------------------------------------------------------------\n]]></digest_separator_text>
+        <digest_subject/>
+        <digest_template/>
+        <digest_text/>
+        <digestable>false</digestable>
+        <event_name>x_2307780_sentin_0.linen.available</event_name>
+        <event_parm_1>true</event_parm_1>
+        <event_parm_2>false</event_parm_2>
+        <exclude_delegates>false</exclude_delegates>
+        <force_delivery>false</force_delivery>
+        <from/>
+        <generation_type>event</generation_type>
+        <importance/>
+        <include_attachments>false</include_attachments>
+        <item>event.parm1</item>
+        <item_table/>
+        <mandatory>false</mandatory>
+        <message/>
+        <message_html><![CDATA[<div style="background:#F4FAFE;padding:24px;font-family:Inter,-apple-system,Segoe UI,Arial,sans-serif;color:#032D42;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #DCE5EC;border-radius:18px;overflow:hidden;">
+    <div style="background:#032D42;color:#FFFFFF;padding:18px 22px;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#62D84E;">Sentinels Bed Operations</div>
+      <div style="font-size:18px;font-weight:700;margin-top:4px;">Hospital Housekeeping</div>
+    </div>
+    <div style="padding:22px;">
+      <p style="margin:0 0 14px;font-size:15px;font-weight:600;color:#032D42;">A linen request is available to pick up.</p>
+      <div style="background:#F8FBFD;border:1px solid #DCE5EC;border-radius:14px;padding:14px 16px;margin-bottom:18px;">
+        <div style="font-size:12px;color:#42474C;margin-bottom:6px;"><strong>Work reference:</strong> ${number}</div>
+        <div style="font-size:12px;color:#42474C;margin-bottom:6px;"><strong>Location:</strong> ${event.parm2}</div>
+        <div style="font-size:12px;color:#42474C;"><strong>Request type:</strong> Bed sheet change</div>
+      </div>
+      <a href="${URI_REF}" style="display:none;">Record</a>
+      <a href="https://sya-nov-1768-0003.lab.service-now.com/x_2307780_sentin_0_hsp_housekeeping.do" style="display:inline-block;background:#032D42;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:11px 22px;border-radius:9999px;">Open Housekeeping</a>
+      <p style="margin:14px 0 0;font-size:11.5px;color:#5B646B;">Opening Housekeeping does not claim or complete the task until you accept it in the queue.</p>
+    </div>
+  </div>
+</div>]]></message_html>
+        <message_list/>
+        <message_text/>
+        <name>Sentinels Housekeeping Linen Request Available</name>
+        <omit_watermark>false</omit_watermark>
+        <order>100</order>
+        <push_message_only>false</push_message_only>
+        <recipient_fields/>
+        <recipient_groups/>
+        <recipient_users/>
+        <reply_to/>
+        <send_self>true</send_self>
+        <sms_alternate/>
+        <style/>
+        <subject>Sentinels Housekeeping | Linen request ${number} | ${event.parm2}</subject>
+        <subscribable>false</subscribable>
+        <sys_class_name>sysevent_email_action</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-03 14:05:00</sys_created_on>
+        <sys_domain>global</sys_domain>
+        <sys_domain_path>/</sys_domain_path>
+        <sys_id>d40000501b30db50b87da8a5624bcb50</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>Sentinels Housekeeping Linen Request Available</sys_name>
+        <sys_overrides/>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sysevent_email_action_d40000501b30db50b87da8a5624bcb50</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-03 14:05:00</sys_updated_on>
+        <template/>
+        <type>email</type>
+        <weight>0</weight>
+    </sysevent_email_action>
+</record_update>
