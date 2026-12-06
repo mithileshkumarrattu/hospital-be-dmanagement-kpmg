@@ -636,6 +636,237 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         return rooms;
     },
 
+    getAppointmentsDashboard: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var svc = new x_2307780_sentin_0.AppointmentService();
+        var docsRes = svc.getEligibleDoctors('');
+        var nowDT = new GlideDateTime();
+        var todayStr = nowDT.getLocalDate().getValue();
+        var list = [];
+        var cToday = 0, cChecked = 0, cUpcoming = 0;
+
+        var gr = new GlideRecord('x_2307780_sentin_0_appointment');
+        gr.orderByDesc('appointment_date');
+        gr.orderBy('scheduled_start');
+        gr.setLimit(150);
+        gr.query();
+        while (gr.next()) {
+            var st = gr.getValue('consultation_status') || 'scheduled';
+            var dt = gr.getValue('appointment_date') || '';
+            if (dt === todayStr && st !== 'cancelled') cToday++;
+            if (st === 'checked_in') cChecked++;
+            if (dt >= todayStr && (st === 'scheduled' || st === 'checked_in')) cUpcoming++;
+            list.push({
+                sys_id: gr.getUniqueValue(),
+                number: gr.getValue('number') || '',
+                patient_id: gr.getValue('patient') || '',
+                patient_name: gr.getDisplayValue('patient') || '',
+                department_id: gr.getValue('department') || '',
+                department_name: gr.getDisplayValue('department') || '',
+                doctor_id: gr.getValue('doctor') || '',
+                doctor_name: gr.getDisplayValue('doctor') || '',
+                appointment_date: dt,
+                scheduled_start: gr.getDisplayValue('scheduled_start') || '',
+                appointment_type: gr.getValue('appointment_type') || 'scheduled',
+                consultation_status: st,
+                consultation_outcome: gr.getValue('consultation_outcome') || '',
+                admission_number: gr.getDisplayValue('admission') || '',
+                version: parseInt(gr.getValue('version') || '1', 10)
+            });
+        }
+        return this._json({
+            success: true,
+            today: todayStr,
+            counts: { today: cToday, checked_in: cChecked, upcoming: cUpcoming },
+            doctors: docsRes.doctors || [],
+            appointments: list
+        });
+    },
+
+    getEligibleDoctors: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        return this._json(new x_2307780_sentin_0.AppointmentService().getEligibleDoctors(this.getParameter('sysparm_dept_id') || ''));
+    },
+
+    getAvailableAppointmentSlots: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        return this._json(new x_2307780_sentin_0.AppointmentService().getAvailableAppointmentSlots(
+            this.getParameter('sysparm_dept_id') || '',
+            this.getParameter('sysparm_doctor_id') || '',
+            this.getParameter('sysparm_date') || ''
+        ));
+    },
+
+    bookAppointment: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var opts = JSON.parse(this.getParameter('sysparm_payload') || '{}');
+        return this._json(new x_2307780_sentin_0.AppointmentService().bookAppointment(opts));
+    },
+
+    checkInAppointment: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        return this._json(new x_2307780_sentin_0.AppointmentService().checkInAppointment(
+            this.getParameter('sysparm_apt_id') || '',
+            this.getParameter('sysparm_version') || ''
+        ));
+    },
+
+    cancelAppointment: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        return this._json(new x_2307780_sentin_0.AppointmentService().cancelAppointment(
+            this.getParameter('sysparm_apt_id') || '',
+            this.getParameter('sysparm_reason') || '',
+            this.getParameter('sysparm_version') || ''
+        ));
+    },
+
+    getPendingAdmissionRequests: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var prioRank = { emergency: 1, urgent: 2, routine: 3, elective: 4 };
+        var list = [];
+        var cPending = 0, cCritical = 0, cIncomplete = 0;
+
+        var gr = new GlideRecord('x_2307780_sentin_0_adm');
+        var qc = gr.addQuery('admission_state', 'pending');
+        qc.addOrCondition('admin_status', 'IN', 'pending_reception,in_progress,info_required');
+        gr.orderBy('sys_created_on');
+        gr.setLimit(100);
+        gr.query();
+        while (gr.next()) {
+            var aSt = gr.getValue('admission_state') || 'pending';
+            if (aSt === 'cancelled' || aSt === 'departed' || aSt === 'discharged') continue;
+            var adSt = gr.getValue('admin_status') || 'pending_reception';
+            var prio = gr.getValue('authorized_priority') || 'routine';
+            var src = gr.getValue('request_source') || 'doctor_consultation';
+            if (adSt === 'pending_reception') cPending++;
+            if (prio === 'emergency' || src === 'doctor_critical') cCritical++;
+            if (adSt === 'info_required') cIncomplete++;
+
+            var bedCode = '';
+            var al = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+            al.addQuery('admission', gr.getUniqueValue());
+            al.addQuery('status', 'IN', 'held,occupied');
+            al.setLimit(1);
+            al.query();
+            if (al.next()) bedCode = al.getDisplayValue('bed') || '';
+
+            list.push({
+                sys_id: gr.getUniqueValue(),
+                number: gr.getValue('number') || '',
+                patient_id: gr.getValue('patient') || '',
+                patient_name: gr.getDisplayValue('patient') || '',
+                department_id: gr.getValue('department') || '',
+                department_name: gr.getDisplayValue('department') || '',
+                preferred_ward_id: gr.getValue('preferred_ward') || '',
+                preferred_ward_name: gr.getDisplayValue('preferred_ward') || 'Any compatible',
+                requesting_doctor_name: gr.getDisplayValue('requesting_doctor') || 'Referral / Direct',
+                care_level: gr.getValue('required_care_level') || 'general',
+                oxygen_required: gr.getValue('oxygen_required') == '1',
+                ventilator_required: gr.getValue('ventilator_required') == '1',
+                isolation_required: gr.getValue('isolation_required') == '1',
+                priority: prio,
+                priority_rank: prioRank[prio] || 3,
+                admission_state: aSt,
+                admin_status: adSt,
+                admin_notes: gr.getValue('admin_notes') || '',
+                request_source: src,
+                requested_at: gr.getDisplayValue('requested_at') || gr.getDisplayValue('sys_created_on'),
+                bed_code: bedCode
+            });
+        }
+        list.sort(function(a, b) {
+            if (a.priority_rank !== b.priority_rank) return a.priority_rank - b.priority_rank;
+            return (a.requested_at || '').localeCompare(b.requested_at || '');
+        });
+        return this._json({
+            success: true,
+            counts: { pending: cPending, critical: cCritical, incomplete: cIncomplete },
+            requests: list
+        });
+    },
+
+    processAdmissionRequest: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var payload = JSON.parse(this.getParameter('sysparm_payload') || '{}');
+        var admId = payload.admission_id || '';
+        if (!admId) return this._json({ success: false, message: 'Admission ID is required.' });
+
+        var adm = new GlideRecord('x_2307780_sentin_0_adm');
+        if (!adm.get(admId)) return this._json({ success: false, message: 'Admission request not found.' });
+
+        var curState = adm.getValue('admission_state') || 'pending';
+        if (curState === 'cancelled' || curState === 'departed') {
+            return this._json({ success: false, message: 'Cannot process a closed admission.' });
+        }
+
+        // Preserve clinical requirements from Doctor; Reception only updates payer/tier/contact/admin
+        if (payload.payer_type) adm.setValue('payer_type', payload.payer_type);
+        if (payload.requested_tier) adm.setValue('requested_tier', payload.requested_tier);
+        if (typeof payload.accept_alternative_tier !== 'undefined') adm.setValue('accept_alternative_tier', !!payload.accept_alternative_tier);
+        if (payload.wait_location) adm.setValue('wait_location', payload.wait_location);
+        adm.setValue('processed_by', gs.getUserID());
+        adm.setValue('admin_completed_at', new GlideDateTime().getValue());
+        adm.setValue('admin_status', 'completed');
+        adm.update();
+
+        // Save contact if provided
+        if (payload.contact && (payload.contact.contact_name || '').trim()) {
+            var cnt = new GlideRecord('x_2307780_sentin_0_adm_cntct');
+            cnt.initialize();
+            cnt.setValue('admission', admId);
+            cnt.setValue('contact_name', payload.contact.contact_name.trim());
+            if (payload.contact.relationship) cnt.setValue('relationship', payload.contact.relationship);
+            if (payload.contact.phone) cnt.setValue('phone', payload.contact.phone);
+            cnt.setValue('is_primary_contact', true);
+            cnt.setValue('is_guarantor', !!payload.contact.is_guarantor);
+            cnt.setValue('active', true);
+            cnt.insert();
+        }
+
+        // If already held or occupied (e.g. critical admission), preserve physical state without creating a second allocation
+        if (curState === 'held' || curState === 'admitted' || curState === 'in_stay' || curState === 'discharge_authorized') {
+            return this._json({
+                success: true,
+                data: { number: adm.getValue('number'), state: curState },
+                message: 'Administrative details completed for ' + adm.getValue('number') + ' (existing placement preserved).'
+            });
+        }
+
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        if (payload.bed_id) {
+            if (curState === 'pending') {
+                adm.setValue('admission_state', 'waiting');
+                if (!adm.getValue('queue_entered_at')) adm.setValue('queue_entered_at', new GlideDateTime().getValue());
+                adm.update();
+            }
+            var res = handler.offerBedToWaitingAdmission(admId, payload.bed_id);
+            return this._json(res);
+        }
+
+        // Otherwise move pending -> waiting queue
+        adm.setValue('admission_state', 'waiting');
+        if (!adm.getValue('queue_entered_at')) adm.setValue('queue_entered_at', new GlideDateTime().getValue());
+        adm.update();
+        return this._json({
+            success: true,
+            data: { number: adm.getValue('number'), state: 'waiting' },
+            message: adm.getValue('number') + ' processed and placed in Waiting queue.'
+        });
+    },
+
+    returnForClarification: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var admId = this.getParameter('sysparm_adm_id') || '';
+        var reason = (this.getParameter('sysparm_reason') || '').trim();
+        if (!admId || !reason) return this._json({ success: false, message: 'Clarification reason is required.' });
+        var adm = new GlideRecord('x_2307780_sentin_0_adm');
+        if (!adm.get(admId)) return this._json({ success: false, message: 'Admission not found.' });
+        adm.setValue('admin_status', 'info_required');
+        adm.setValue('admin_notes', reason);
+        adm.update();
+        return this._json({ success: true, message: 'Returned to requesting doctor for clarification.' });
+    },
+
     type: 'ReceptionAjax'
 });]]></script>
         <sys_class_name>sys_script_include</sys_class_name>

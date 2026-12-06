@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.AppointmentService</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description>Server-side appointment scheduling, slot availability, check-in, reschedule, cancel, and no-show service.</description>
+        <mobile_callable>false</mobile_callable>
+        <name>AppointmentService</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var AppointmentService = Class.create();
+AppointmentService.prototype = {
+    initialize: function() {},
+
+    _isReceptionAuthorized: function() {
+        return gs.isLoggedIn() && (
+            gs.hasRole('x_2307780_sentin_0.reception') ||
+            gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+            gs.hasRole('x_2307780_sentin_0.bed_admin') ||
+            gs.hasRole('admin')
+        );
+    },
+
+    getEligibleDoctors: function(deptId) {
+        if (!this._isReceptionAuthorized() && !gs.hasRole('x_2307780_sentin_0.doctor')) {
+            return { success: false, message: 'Access denied.' };
+        }
+        var docs = [];
+        var seen = {};
+        var gr = new GlideRecord('x_2307780_sentin_0_doctor_profile');
+        gr.addQuery('active', true);
+        gr.addQuery('accepting_appointments', true);
+        if (deptId) gr.addQuery('department', deptId);
+        gr.query();
+        while (gr.next()) {
+            var uRec = gr.user.getRefRecord();
+            if (!uRec || !uRec.isValidRecord() || !uRec.active) continue;
+            var uid = uRec.getUniqueValue();
+            var dId = gr.getValue('department') || '';
+            var key = uid + ':' + dId;
+            if (seen[key]) continue;
+            // Verify user holds doctor role
+            var hr = new GlideRecord('sys_user_has_role');
+            hr.addQuery('user', uid);
+            hr.addQuery('role.name', 'x_2307780_sentin_0.doctor');
+            hr.setLimit(1);
+            hr.query();
+            if (!hr.hasNext()) continue;
+            seen[key] = true;
+            docs.push({
+                profile_id: gr.getUniqueValue(),
+                user_id: uid,
+                name: uRec.getDisplayValue(),
+                doctor_code: gr.getValue('doctor_code') || '',
+                department_id: dId,
+                department_name: gr.getDisplayValue('department') || '',
+                specialty: gr.getValue('specialty') || 'General Practice',
+                can_critical_reserve: gr.getValue('can_critical_reserve') == '1',
+                slot_duration_min: parseInt(gr.getValue('slot_duration_min') || '30', 10) || 30,
+                work_start_hour: parseInt(gr.getValue('work_start_hour') || '9', 10) || 9,
+                work_end_hour: parseInt(gr.getValue('work_end_hour') || '17', 10) || 17
+            });
+        }
+        docs.sort(function(a, b) { return (a.name || '').localeCompare(b.name || ''); });
+        return { success: true, doctors: docs };
+    },
+
+    getAvailableAppointmentSlots: function(deptId, doctorUserId, dateStr) {
+        if (!this._isReceptionAuthorized()) return { success: false, message: 'Access denied.' };
+        if (!deptId || !doctorUserId || !dateStr) {
+            return { success: false, message: 'Department, doctor, and date are required.' };
+        }
+        var dp = new GlideRecord('x_2307780_sentin_0_doctor_profile');
+        dp.addQuery('user', doctorUserId);
+        dp.addQuery('department', deptId);
+        dp.addQuery('active', true);
+        dp.addQuery('accepting_appointments', true);
+        dp.setLimit(1);
+        dp.query();
+        if (!dp.next()) {
+            return {
+                success: true,
+                configured: false,
+                slots: [],
+                message: 'No active appointment schedule is configured for this doctor in the selected department.'
+            };
+        }
+
+        var dur = parseInt(dp.getValue('slot_duration_min') || '30', 10) || 30;
+        var startH = parseInt(dp.getValue('work_start_hour') || '9', 10);
+        var endH = parseInt(dp.getValue('work_end_hour') || '17', 10);
+        if (isNaN(startH) || startH < 0) startH = 9;
+        if (isNaN(endH) || endH <= startH) endH = 17;
+
+        var nowDT = new GlideDateTime();
+        var nowMs = nowDT.getNumericValue();
+
+        // Existing active bookings for this doctor on this date
+        var booked = [];
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        ap.addQuery('doctor', doctorUserId);
+        ap.addQuery('appointment_date', dateStr);
+        ap.addQuery('consultation_status', 'IN', 'scheduled,checked_in,in_consultation');
+        ap.query();
+        while (ap.next()) {
+            var sVal = ap.getValue('scheduled_start');
+            var eVal = ap.getValue('scheduled_end');
+            if (sVal && eVal) {
+                booked.push({
+                    s: new GlideDateTime(sVal).getNumericValue(),
+                    e: new GlideDateTime(eVal).getNumericValue()
+                });
+            }
+        }
+
+        var slots = [];
+        var startMin = startH * 60;
+        var endMin = endH * 60;
+        for (var m = startMin; m + dur <= endMin; m += dur) {
+            var hh = Math.floor(m / 60);
+            var mm = m % 60;
+            var hh2 = Math.floor((m + dur) / 60);
+            var mm2 = (m + dur) % 60;
+            var t1 = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+            var t2 = (hh2 < 10 ? '0' : '') + hh2 + ':' + (mm2 < 10 ? '0' : '') + mm2;
+
+            var sDT = new GlideDateTime();
+            sDT.setDisplayValue(dateStr + ' ' + t1 + ':00');
+            var eDT = new GlideDateTime();
+            eDT.setDisplayValue(dateStr + ' ' + t2 + ':00');
+            var sMs = sDT.getNumericValue();
+            var eMs = eDT.getNumericValue();
+
+            var isPast = sMs < (nowMs - 5 * 60000);
+            var isTaken = false;
+            for (var bi = 0; bi < booked.length; bi++) {
+                if (sMs < booked[bi].e && eMs > booked[bi].s) {
+                    isTaken = true;
+                    break;
+                }
+            }
+            if (!isPast && !isTaken) {
+                slots.push({ time: t1, end_time: t2, label: t1 + ' - ' + t2, available: true });
+            }
+        }
+        return { success: true, configured: true, duration_min: dur, slots: slots };
+    },
+
+    bookAppointment: function(opts) {
+        if (!this._isReceptionAuthorized()) return { success: false, message: 'Reception authority required.' };
+        opts = opts || {};
+        var patId = opts.patient_id || '';
+        var deptId = opts.department_id || '';
+        var docId = opts.doctor_id || '';
+        var dateStr = (opts.appointment_date || '').trim();
+        var timeStr = (opts.slot_time || '').trim();
+        var aptType = opts.appointment_type || 'scheduled';
+        var visitCat = opts.visit_category || 'outpatient';
+
+        if (!patId || !deptId || !docId) {
+            return { success: false, message: 'Patient, department, and doctor are required.' };
+        }
+        var patGr = new GlideRecord('x_2307780_sentin_0_patient');
+        if (!patGr.get(patId)) return { success: false, message: 'Selected patient not found.' };
+
+        var dp = new GlideRecord('x_2307780_sentin_0_doctor_profile');
+        dp.addQuery('user', docId);
+        dp.addQuery('department', deptId);
+        dp.addQuery('active', true);
+        dp.addQuery('accepting_appointments', true);
+        dp.setLimit(1);
+        dp.query();
+        if (!dp.next()) {
+            return { success: false, message: 'Selected doctor is not active or authorized for this department.' };
+        }
+        var dur = parseInt(dp.getValue('slot_duration_min') || '30', 10) || 30;
+
+        var nowDT = new GlideDateTime();
+        if (!dateStr) dateStr = nowDT.getLocalDate().getValue();
+        var sDT = new GlideDateTime();
+        var eDT = new GlideDateTime();
+        if (aptType === 'walk_in' && !timeStr) {
+            sDT = new GlideDateTime(nowDT);
+            eDT = new GlideDateTime(nowDT);
+            eDT.addSeconds(dur * 60);
+        } else {
+            if (!timeStr) return { success: false, message: 'Select an available appointment time slot.' };
+            sDT.setDisplayValue(dateStr + ' ' + timeStr + ':00');
+            if (!sDT.isValid()) return { success: false, message: 'Invalid appointment date or time.' };
+            if (sDT.getNumericValue() < (nowDT.getNumericValue() - 10 * 60000)) {
+                return { success: false, message: 'Cannot book an appointment in the past.' };
+            }
+            eDT = new GlideDateTime(sDT);
+            eDT.addSeconds(dur * 60);
+        }
+
+        var sUtc = sDT.getValue();
+        var eUtc = eDT.getValue();
+
+        // Edge case 1: Doctor double-booking check
+        if (aptType !== 'walk_in') {
+            var dChk = new GlideRecord('x_2307780_sentin_0_appointment');
+            dChk.addQuery('doctor', docId);
+            dChk.addQuery('consultation_status', 'IN', 'scheduled,checked_in,in_consultation');
+            dChk.addQuery('scheduled_start', '<', eUtc);
+            dChk.addQuery('scheduled_end', '>', sUtc);
+            dChk.setLimit(1);
+            dChk.query();
+            if (dChk.next()) {
+                return { success: false, conflict: true, message: 'This time slot was just booked for this doctor (' + dChk.getValue('number') + '). Choose another slot.' };
+            }
+        }
+
+        // Edge case 2: Patient overlapping active appointment check
+        var pChk = new GlideRecord('x_2307780_sentin_0_appointment');
+        pChk.addQuery('patient', patId);
+        pChk.addQuery('consultation_status', 'IN', 'scheduled,checked_in,in_consultation');
+        pChk.addQuery('scheduled_start', '<', eUtc);
+        pChk.addQuery('scheduled_end', '>', sUtc);
+        pChk.setLimit(1);
+        pChk.query();
+        if (pChk.next()) {
+            return { success: false, conflict: true, message: 'Patient already has an overlapping active appointment (' + pChk.getValue('number') + ').' };
+        }
+
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        ap.initialize();
+        ap.setValue('patient', patId);
+        ap.setValue('department', deptId);
+        ap.setValue('doctor', docId);
+        ap.setValue('appointment_date', dateStr);
+        ap.setValue('scheduled_start', sUtc);
+        ap.setValue('scheduled_end', eUtc);
+        ap.setValue('appointment_type', aptType);
+        ap.setValue('visit_category', visitCat);
+        ap.setValue('booked_at', nowDT.getValue());
+        ap.setValue('booked_by', gs.getUserID());
+        ap.setValue('consultation_status', aptType === 'walk_in' ? 'checked_in' : 'scheduled');
+        if (aptType === 'walk_in') ap.setValue('checked_in_at', nowDT.getValue());
+        ap.setValue('version', 1);
+        var apId = ap.insert();
+        if (!apId) return { success: false, message: 'Failed to save appointment.' };
+
+        var saved = new GlideRecord('x_2307780_sentin_0_appointment');
+        saved.get(apId);
+        new x_2307780_sentin_0.BedOpsCommandHandler()._logEvent({
+            event_type: 'appointment_booked',
+            new_state: saved.getValue('consultation_status'),
+            summary: 'Appointment ' + saved.getValue('number') + ' booked with ' + saved.getDisplayValue('doctor') + ' (' + saved.getDisplayValue('department') + ')'
+        });
+
+        return {
+            success: true,
+            appointment: {
+                sys_id: apId,
+                number: saved.getValue('number'),
+                patient_name: saved.getDisplayValue('patient'),
+                department_name: saved.getDisplayValue('department'),
+                doctor_name: saved.getDisplayValue('doctor'),
+                scheduled_start: saved.getDisplayValue('scheduled_start'),
+                status: saved.getValue('consultation_status')
+            },
+            message: 'Appointment ' + saved.getValue('number') + ' confirmed.'
+        };
+    },
+
+    checkInAppointment: function(aptId, expectedVer) {
+        if (!this._isReceptionAuthorized()) return { success: false, message: 'Reception authority required.' };
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
+        var curVer = parseInt(ap.getValue('version') || '1', 10);
+        if (expectedVer && parseInt(expectedVer, 10) !== curVer) {
+            return { success: false, conflict: true, message: 'Appointment was updated by another user. Refreshing...' };
+        }
+        var st = ap.getValue('consultation_status');
+        if (st !== 'scheduled') {
+            return { success: false, message: 'Only scheduled appointments can be checked in (currently ' + st + ').' };
+        }
+        ap.setValue('consultation_status', 'checked_in');
+        ap.setValue('checked_in_at', new GlideDateTime().getValue());
+        ap.setValue('version', curVer + 1);
+        ap.update();
+        new x_2307780_sentin_0.BedOpsCommandHandler()._logEvent({
+            event_type: 'appointment_checked_in',
+            previous_state: 'scheduled',
+            new_state: 'checked_in',
+            summary: 'Patient checked in for ' + ap.getValue('number')
+        });
+        return { success: true, message: ap.getValue('number') + ' checked in.' };
+    },
+
+    cancelAppointment: function(aptId, reason, expectedVer) {
+        if (!this._isReceptionAuthorized()) return { success: false, message: 'Reception authority required.' };
+        var rsn = (reason || '').trim();
+        if (!rsn) return { success: false, message: 'Cancellation reason is required.' };
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
+        var curVer = parseInt(ap.getValue('version') || '1', 10);
+        if (expectedVer && parseInt(expectedVer, 10) !== curVer) {
+            return { success: false, conflict: true, message: 'Appointment was updated by another user. Refreshing...' };
+        }
+        var st = ap.getValue('consultation_status');
+        if (st === 'completed' || st === 'in_consultation') {
+            return { success: false, message: 'Cannot cancel an appointment that is in consultation or completed.' };
+        }
+        ap.setValue('consultation_status', 'cancelled');
+        ap.setValue('cancellation_reason', rsn);
+        ap.setValue('cancelled_by', gs.getUserID());
+        ap.setValue('cancelled_at', new GlideDateTime().getValue());
+        ap.setValue('version', curVer + 1);
+        ap.update();
+        return { success: true, message: ap.getValue('number') + ' cancelled and slot released.' };
+    },
+
+    markNoShow: function(aptId, expectedVer) {
+        if (!this._isReceptionAuthorized()) return { success: false, message: 'Reception authority required.' };
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
+        var curVer = parseInt(ap.getValue('version') || '1', 10);
+        if (expectedVer && parseInt(expectedVer, 10) !== curVer) {
+            return { success: false, conflict: true, message: 'Appointment was updated by another user. Refreshing...' };
+        }
+        if (ap.getValue('consultation_status') !== 'scheduled') {
+            return { success: false, message: 'Only scheduled appointments can be marked No Show.' };
+        }
+        ap.setValue('consultation_status', 'no_show');
+        ap.setValue('version', curVer + 1);
+        ap.update();
+        return { success: true, message: ap.getValue('number') + ' marked No Show.' };
+    },
+
+    type: 'AppointmentService'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 13:40:00</sys_created_on>
+        <sys_id>e10000201b30db50b87da8a5624bcb20</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>AppointmentService</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_e10000201b30db50b87da8a5624bcb20</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 13:40:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

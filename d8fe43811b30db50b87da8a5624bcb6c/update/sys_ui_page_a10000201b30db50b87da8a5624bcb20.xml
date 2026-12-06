@@ -7,8 +7,19 @@
   }
 
   var state = {
-    view: 'home', // 'home' | 'admit' | 'queue' | 'wards'
+    view: 'home', // 'home' | 'appointments' | 'requests' | 'admit' | 'queue' | 'wards'
     data: null,
+    aptData: null,
+    aptFilter: 'today',
+    aptForm: {
+      mode: 'search', query: '', results: [], msg: '', selectedPatient: null,
+      newPatient: { display_name: '', birth_date: '', gender: '', mobile_phone: '', primary_email: '', address: '' },
+      dept_id: '', doctors: [], doctor_id: '', date: '', slots: [], selectedSlot: '', reason: '', busy: false
+    },
+    reqData: null,
+    reqActive: null,
+    reqWards: [],
+    reqSelectedBedId: '',
     lastSyncOk: true,
     errorMsg: '',
     selectedDeptFilter: '',
@@ -112,11 +123,31 @@
       renderHeaderSync();
       renderConnectionBanner();
       renderCardBadges();
+      loadAptAndReqSummaries();
       // Only re-render live worklists/availability; never clobber an active admission draft
       if (state.view === 'home') renderHomeContent();
       else if (state.view === 'queue') renderQueueView();
       else if (state.view === 'wards') renderWardsView();
+      else if (state.view === 'appointments') renderAppointmentsView();
+      else if (state.view === 'requests') renderRequestsView();
       if (!silent) showToast('Synced', 'Live capacity and queue updated.');
+    });
+  }
+
+  function loadAptAndReqSummaries() {
+    callAjax('getAppointmentsDashboard', null, function(res) {
+      if (res && res.success) {
+        state.aptData = res;
+        renderCardBadges();
+        if (state.view === 'appointments') renderAppointmentsView();
+      }
+    });
+    callAjax('getPendingAdmissionRequests', null, function(res) {
+      if (res && res.success) {
+        state.reqData = res;
+        renderCardBadges();
+        if (state.view === 'requests') renderRequestsView();
+      }
     });
   }
 
@@ -146,8 +177,15 @@
   function renderCardBadges() {
     if (!state.data || !state.data.metrics) return;
     var m = state.data.metrics;
-    if (el('card01Badge')) el('card01Badge').textContent = plural(m.ready_beds, 'available bed', 'available beds');
-    if (el('card02Badge')) el('card02Badge').textContent = m.waiting + ' waiting · ' + m.held + ' reserved';
+    if (el('card01Badge')) {
+      var aptCnt = (state.aptData && state.aptData.appointments) ? state.aptData.appointments.length : 0;
+      el('card01Badge').textContent = plural(aptCnt, 'appointment', 'appointments');
+    }
+    if (el('card02Badge')) {
+      var reqCnt = (state.reqData && state.reqData.requests) ? state.reqData.requests.length : 0;
+      el('card02Badge').textContent = plural(reqCnt, 'pending request', 'pending requests');
+    }
+    if (el('card03Badge')) el('card03Badge').textContent = m.waiting + ' waiting · ' + m.held + ' reserved';
   }
 
   function setView(v) {
@@ -156,17 +194,33 @@
     var cards = document.querySelectorAll('.folder-card');
     for (var i = 0; i < cards.length; i++) {
       var target = cards[i].getAttribute('data-view');
-      if ((v === 'admit' && target === 'admit') || (v === 'queue' && target === 'queue')) {
+      if ((v === 'appointments' && target === 'appointments') ||
+          ((v === 'requests' || v === 'admit') && target === 'requests') ||
+          (v === 'queue' && target === 'queue')) {
         cards[i].classList.add('active');
       } else {
         cards[i].classList.remove('active');
       }
     }
     el('viewHome').style.display = (v === 'home') ? 'block' : 'none';
+    if (el('viewAppointments')) el('viewAppointments').style.display = (v === 'appointments') ? 'block' : 'none';
+    if (el('viewRequests')) el('viewRequests').style.display = (v === 'requests') ? 'block' : 'none';
     el('viewAdmit').style.display = (v === 'admit') ? 'block' : 'none';
     el('viewQueue').style.display = (v === 'queue') ? 'block' : 'none';
 
     if (v === 'home') renderHomeContent();
+    if (v === 'appointments') {
+      if (!state.aptForm.date) {
+        var d = new Date();
+        state.aptForm.date = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      }
+      renderAppointmentsView();
+      loadAptAndReqSummaries();
+    }
+    if (v === 'requests') {
+      renderRequestsView();
+      loadAptAndReqSummaries();
+    }
     if (v === 'admit') {
       renderWizard();
       if (window.innerWidth <= 768 && el('viewAdmit')) el('viewAdmit').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1209,6 +1263,353 @@
     });
   };
 
+  // ── APPOINTMENTS VIEW ──────────────────────────────────────────────────────
+  function renderAppointmentsView() {
+    var host = el('viewAppointments');
+    if (!host) return;
+    var af = state.aptForm;
+    var depts = (state.data && state.data.departments) ? state.data.departments : [];
+    var dOpts = '<option value="">-- Select department --</option>';
+    for (var i = 0; i < depts.length; i++) {
+      dOpts += '<option value="' + esc(depts[i].sys_id) + '"' + (af.dept_id === depts[i].sys_id ? ' selected' : '') + '>' + esc(depts[i].name) + '</option>';
+    }
+    var docOpts = '<option value="">-- Select doctor --</option>';
+    for (var j = 0; j < af.doctors.length; j++) {
+      var doc = af.doctors[j];
+      docOpts += '<option value="' + esc(doc.user_id) + '"' + (af.doctor_id === doc.user_id ? ' selected' : '') + '>' + esc(doc.name) + ' (' + esc(doc.slot_duration_min) + 'm)</option>';
+    }
+
+    var patHtml = '';
+    if (af.selectedPatient) {
+      patHtml = '<div class="sr-card" style="background:#EAFBE7;border-color:#62D84E;display:flex;justify-content:space-between;align-items:center;">' +
+        '<div><strong>' + esc(af.selectedPatient.display_name) + '</strong> <span class="sr-mono-id">(' + esc(af.selectedPatient.patient_number || af.selectedPatient.patient_mrn || '') + ')</span>' +
+        '<div class="sr-meta">' + esc(af.selectedPatient.mobile_phone || '') + '</div></div>' +
+        '<button type="button" class="hr-btn-secondary" onclick="window.srAptClearPat()">Change</button></div>';
+    } else if (af.mode === 'search') {
+      patHtml = '<div class="sr-actions-row" style="margin-bottom:8px;">' +
+        '<input id="srAptPatQ" class="sr-input" style="flex:1;min-width:200px;" placeholder="Search patient name, MRN, or phone..." value="' + esc(af.query) + '" />' +
+        '<button type="button" class="hr-btn-secondary" onclick="window.srAptSearchPat()">Search</button>' +
+        '<button type="button" class="hr-btn-secondary" onclick="window.srAptPatMode(\'new\')">+ Register new</button>' +
+      '</div>';
+      if (af.msg) patHtml += '<div class="sr-meta" style="margin-bottom:8px;">' + esc(af.msg) + '</div>';
+      if (af.results.length > 0) {
+        patHtml += '<div class="sr-stack" style="margin-bottom:10px;">';
+        for (var r = 0; r < af.results.length; r++) {
+          var p = af.results[r];
+          patHtml += '<div class="sr-card sr-row-card"><div><strong>' + esc(p.display_name) + '</strong> <span class="sr-mono-id">' + esc(p.patient_number || p.patient_mrn || '') + '</span>' +
+            '<div class="sr-meta">' + esc(p.mobile_phone || 'No phone') + ' · ' + esc(p.birth_date || '') + '</div></div>' +
+            '<button type="button" class="hr-btn-primary" onclick="window.srAptSelectPat(' + r + ')">Select</button></div>';
+        }
+        patHtml += '</div>';
+      }
+    } else {
+      patHtml = '<div class="sr-card"><div class="sr-sec-head"><h4>Register new patient</h4><button type="button" class="hr-btn-secondary" onclick="window.srAptPatMode(\'search\')">Back to search</button></div>' +
+        '<div class="sr-grid-2">' +
+          '<div><label class="sr-lbl">Full name *</label><input id="srAptNewName" class="sr-input" value="' + esc(af.newPatient.display_name) + '" /></div>' +
+          '<div><label class="sr-lbl">Mobile phone *</label><input id="srAptNewPhone" class="sr-input" value="' + esc(af.newPatient.mobile_phone) + '" /></div>' +
+          '<div><label class="sr-lbl">Date of birth</label><input id="srAptNewDob" type="date" class="sr-input" value="' + esc(af.newPatient.birth_date) + '" /></div>' +
+          '<div><label class="sr-lbl">Gender</label><select id="srAptNewGen" class="sr-input"><option value="">--</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></div>' +
+        '</div>' +
+        '<div style="margin-top:10px;"><button type="button" class="hr-btn-primary" onclick="window.srAptCreatePat()">Save &amp; select patient</button></div></div>';
+    }
+
+    var slotHtml = '';
+    if (af.dept_id && af.doctor_id && af.date) {
+      if (af.slots.length === 0) {
+        slotHtml = '<div class="sr-meta">No available slots for this doctor on ' + esc(af.date) + '.</div>';
+      } else {
+        slotHtml = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">';
+        for (var s = 0; s < af.slots.length; s++) {
+          var sl = af.slots[s];
+          var isSel = af.selectedSlot === sl.time;
+          slotHtml += '<button type="button" class="' + (isSel ? 'hr-btn-primary' : 'hr-btn-secondary') + '" onclick="window.srAptPickSlot(\'' + esc(sl.time) + '\')">' + esc(sl.label) + '</button>';
+        }
+        slotHtml += '</div>';
+      }
+    }
+
+    var html = '<section class="sr-surface">' +
+      '<div class="sr-sec-head"><div><h3>Book outpatient appointment</h3><p class="sr-sub">Select patient, department, eligible doctor, and a real configured slot.</p></div>' +
+      '<button type="button" class="hr-btn-secondary" onclick="window.srGoHome()">← Back</button></div>' +
+      patHtml +
+      '<div class="sr-grid-3" style="margin-top:14px;">' +
+        '<div><label class="sr-lbl" for="srAptDept">Department</label><select id="srAptDept" class="sr-input" onchange="window.srAptDeptChange(this.value)">' + dOpts + '</select></div>' +
+        '<div><label class="sr-lbl" for="srAptDoc">Eligible doctor</label><select id="srAptDoc" class="sr-input" onchange="window.srAptDocChange(this.value)">' + docOpts + '</select></div>' +
+        '<div><label class="sr-lbl" for="srAptDate">Date</label><input id="srAptDate" type="date" class="sr-input" value="' + esc(af.date) + '" onchange="window.srAptDateChange(this.value)" /></div>' +
+      '</div>' +
+      '<div style="margin-top:12px;"><label class="sr-lbl">Available time slots</label>' + slotHtml + '</div>' +
+      '<div style="margin-top:12px;"><label class="sr-lbl" for="srAptReason">Visit reason</label><input id="srAptReason" class="sr-input" placeholder="e.g., Persistent cough and fever" value="' + esc(af.reason) + '" oninput="window.srAptReasonInput(this.value)" /></div>' +
+      '<div style="margin-top:14px;"><button type="button" class="hr-btn-primary" ' + (af.busy ? 'disabled' : '') + ' onclick="window.srAptBook()">Confirm Appointment</button></div>' +
+    '</section>';
+
+    // Scheduled appointments list
+    var apts = (state.aptData && state.aptData.appointments) ? state.aptData.appointments : [];
+    var f = state.aptFilter;
+    var filtered = [];
+    for (var k = 0; k < apts.length; k++) {
+      var a = apts[k];
+      var ast = a.consultation_status || 'scheduled';
+      if (f === 'scheduled' && ast !== 'scheduled') continue;
+      if (f === 'checked_in' && ast !== 'checked_in' && ast !== 'in_consultation') continue;
+      if (f === 'closed' && ast !== 'completed' && ast !== 'cancelled' && ast !== 'no_show') continue;
+      filtered.push(a);
+    }
+    html += '<section class="sr-surface"><div class="sr-sec-head"><div><h3>Appointments</h3><p class="sr-sub">Check in arriving patients or cancel scheduled visits.</p></div>' +
+      '<div class="sr-actions-row">' +
+        '<button type="button" class="' + (f === 'today' ? 'hr-btn-primary' : 'hr-btn-secondary') + '" onclick="window.srAptFilter(\'today\')">All (' + apts.length + ')</button>' +
+        '<button type="button" class="' + (f === 'scheduled' ? 'hr-btn-primary' : 'hr-btn-secondary') + '" onclick="window.srAptFilter(\'scheduled\')">Scheduled</button>' +
+        '<button type="button" class="' + (f === 'checked_in' ? 'hr-btn-primary' : 'hr-btn-secondary') + '" onclick="window.srAptFilter(\'checked_in\')">Checked in</button>' +
+        '<button type="button" class="' + (f === 'closed' ? 'hr-btn-primary' : 'hr-btn-secondary') + '" onclick="window.srAptFilter(\'closed\')">Completed / Closed</button>' +
+      '</div></div>';
+    if (filtered.length === 0) {
+      html += '<div class="sr-card sr-empty">No appointments match this filter.</div>';
+    } else {
+      html += '<div class="sr-stack">';
+      for (var m = 0; m < filtered.length; m++) {
+        var it = filtered[m];
+        var ist = it.consultation_status || 'scheduled';
+        var stCls = ist === 'checked_in' ? 'sr-b-held' : (ist === 'completed' ? 'sr-b-ready' : (ist === 'cancelled' || ist === 'no_show' ? 'sr-b-oos' : 'sr-b-occ'));
+        html += '<div class="sr-card sr-row-card"><div><strong>' + esc(it.patient_name) + '</strong> <span class="sr-mono-id">(' + esc(it.number) + ')</span> ' +
+          '<span class="sr-badge ' + stCls + '">' + esc(ist) + '</span>' +
+          '<div class="sr-meta">' + esc(it.doctor_name) + ' · ' + esc(it.department_name) + ' · ' + esc(it.scheduled_start) + '</div>' +
+          (it.consultation_outcome ? '<div class="sr-meta">Outcome: ' + esc(it.consultation_outcome) + '</div>' : '') + '</div>' +
+          '<div class="sr-actions-row">' +
+            (ist === 'scheduled' ? '<button type="button" class="hr-btn-primary" onclick="window.srAptCheckIn(\'' + esc(it.sys_id) + '\',' + it.version + ')">Check in</button>' : '') +
+            ((ist === 'scheduled' || ist === 'checked_in') ? '<button type="button" class="hr-btn-danger" onclick="window.srAptCancel(\'' + esc(it.sys_id) + '\',' + it.version + ')">Cancel</button>' : '') +
+          '</div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</section>';
+    host.innerHTML = html;
+  }
+
+  // ── ADMISSION REQUESTS VIEW ────────────────────────────────────────────────
+  function renderRequestsView() {
+    var host = el('viewRequests');
+    if (!host) return;
+    var reqs = (state.reqData && state.reqData.requests) ? state.reqData.requests : [];
+    var html = '<section class="sr-surface">' +
+      '<div class="sr-sec-head"><div><h3>Doctor admission requests</h3><p class="sr-sub">Process clinical admission requests, complete contact/payer details, and allocate beds.</p></div>' +
+      '<div class="sr-actions-row">' +
+        '<button type="button" class="hr-btn-secondary" onclick="window.srStartAdmission()">Direct Referral / Emergency Admission</button>' +
+        '<button type="button" class="hr-btn-secondary" onclick="window.srGoHome()">← Back</button>' +
+      '</div></div>';
+
+    if (state.reqActive) {
+      var ra = state.reqActive;
+      var bedOpts = '<option value="">-- Place on waiting queue (if no bed selected) --</option>';
+      var cBeds = state.reqBeds || [];
+      for (var b = 0; b < cBeds.length; b++) {
+        bedOpts += '<option value="' + esc(cBeds[b].sys_id) + '"' + (state.reqSelectedBedId === cBeds[b].sys_id ? ' selected' : '') + '>' + esc(cBeds[b].ward_name) + ' · ' + esc(cBeds[b].bed_code) + ' (' + esc(cBeds[b].tier_display || cBeds[b].care_level || '') + ')</option>';
+      }
+      html += '<div class="sr-card" style="margin-bottom:16px;border-color:#032D42;background:#FFFFFF;">' +
+        '<div class="sr-sec-head"><div><h4>Process ' + esc(ra.number) + ' — ' + esc(ra.patient_name) + '</h4>' +
+        '<div class="sr-meta">Requested by ' + esc(ra.requesting_doctor_name) + ' · ' + esc(ra.department_name) + ' · ' + esc(ra.care_level) + ' · Priority: <strong>' + esc(ra.priority) + '</strong></div>' +
+        (ra.admin_notes ? '<div class="sr-meta">Notes: ' + esc(ra.admin_notes) + '</div>' : '') +
+        (ra.bed_code ? '<div class="sr-badge sr-b-held" style="margin-top:6px;">Immediate bed already reserved: ' + esc(ra.bed_code) + '</div>' : '') +
+        '</div><button type="button" class="hr-btn-secondary" onclick="window.srReqCancelEdit()">Close</button></div>' +
+        '<div class="sr-grid-2">' +
+          '<div><label class="sr-lbl">Emergency contact name *</label><input id="reqContactName" class="sr-input" placeholder="e.g., Priya Nair" /></div>' +
+          '<div><label class="sr-lbl">Contact phone *</label><input id="reqContactPhone" class="sr-input" placeholder="e.g., 9876543210" /></div>' +
+          '<div><label class="sr-lbl">Relationship</label><select id="reqRel" class="sr-input"><option value="spouse">Spouse</option><option value="parent">Parent</option><option value="child">Child</option><option value="sibling">Sibling</option><option value="other">Other</option></select></div>' +
+          '<div><label class="sr-lbl">Payer type</label><select id="reqPayer" class="sr-input"><option value="self_pay">Self pay</option><option value="insurance">Insurance</option><option value="government">Government</option><option value="corporate">Corporate</option></select></div>' +
+          '<div><label class="sr-lbl">Requested bed tier</label><select id="reqTier" class="sr-input"><option value="">Any</option><option value="general_ward">General ward</option><option value="semi_private">Semi-private</option><option value="private">Private</option><option value="icu">ICU</option></select></div>' +
+          (ra.bed_code ? '' : '<div><label class="sr-lbl">Reserve compatible bed (optional)</label><select id="reqBedId" class="sr-input">' + bedOpts + '</select></div>') +
+        '</div>' +
+        '<div class="sr-actions-row" style="margin-top:14px;"><button type="button" class="hr-btn-primary" onclick="window.srReqSubmit(\'' + esc(ra.sys_id) + '\')">Complete Processing &amp; Reserve</button></div>' +
+      '</div>';
+    }
+
+    if (reqs.length === 0) {
+      html += '<div class="sr-card sr-empty">No pending doctor admission requests.</div>';
+    } else {
+      html += '<div class="sr-stack">';
+      for (var i = 0; i < reqs.length; i++) {
+        var r = reqs[i];
+        var pCls = r.priority === 'emergency' ? 'sr-b-blocked' : (r.priority === 'urgent' ? 'sr-b-held' : 'sr-b-occ');
+        html += '<div class="sr-card sr-row-card"><div><strong>' + esc(r.patient_name) + '</strong> <span class="sr-mono-id">(' + esc(r.number) + ')</span> ' +
+          '<span class="sr-badge ' + pCls + '">' + esc(r.priority) + '</span> ' +
+          '<span class="sr-badge sr-b-oos">' + esc(r.admin_status) + '</span>' +
+          (r.bed_code ? ' <span class="sr-badge sr-b-ready">Bed ' + esc(r.bed_code) + ' reserved</span>' : '') +
+          '<div class="sr-meta">' + esc(r.department_name) + ' · ' + esc(r.care_level) + ' · ' + esc(r.requesting_doctor_name) + '</div>' +
+          (r.admin_notes ? '<div class="sr-meta">' + esc(r.admin_notes) + '</div>' : '') + '</div>' +
+          '<div class="sr-actions-row">' +
+            '<button type="button" class="hr-btn-primary" onclick="window.srReqOpen(' + i + ')">Process request</button>' +
+            '<button type="button" class="hr-btn-secondary" onclick="window.srReqClarify(\'' + esc(r.sys_id) + '\')">Return for clarification</button>' +
+          '</div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</section>';
+    host.innerHTML = html;
+  }
+
+  window.srAptPatMode = function(m) { state.aptForm.mode = m; renderAppointmentsView(); };
+  window.srAptClearPat = function() { state.aptForm.selectedPatient = null; renderAppointmentsView(); };
+  window.srAptSearchPat = function() {
+    var q = el('srAptPatQ') ? el('srAptPatQ').value.trim() : '';
+    state.aptForm.query = q;
+    if (!q) return;
+    callAjax('searchPatients', { sysparm_query: q }, function(res) {
+      state.aptForm.results = (res && res.success) ? (res.data || []) : [];
+      state.aptForm.msg = state.aptForm.results.length === 0 ? 'No matching patients found.' : '';
+      renderAppointmentsView();
+    });
+  };
+  window.srAptSelectPat = function(idx) {
+    state.aptForm.selectedPatient = state.aptForm.results[idx] || null;
+    renderAppointmentsView();
+  };
+  window.srAptCreatePat = function() {
+    var nm = el('srAptNewName') ? el('srAptNewName').value.trim() : '';
+    var ph = el('srAptNewPhone') ? el('srAptNewPhone').value.trim() : '';
+    var dob = el('srAptNewDob') ? el('srAptNewDob').value : '';
+    var gen = el('srAptNewGen') ? el('srAptNewGen').value : '';
+    if (!nm || !ph) { showToast('Missing details', 'Patient name and mobile phone are required.', true); return; }
+    callAjax('createPatient', {
+      sysparm_payload: JSON.stringify({ display_name: nm, mobile_phone: ph, birth_date: dob, gender: gen, preferred_contact: 'phone', preferred_language: 'English' })
+    }, function(res) {
+      if (res && res.success && res.data) {
+        state.aptForm.selectedPatient = res.data;
+        state.aptForm.mode = 'search';
+        renderAppointmentsView();
+        showToast('Patient registered', res.data.display_name + ' (' + (res.data.patient_number || '') + ')');
+      } else showToast('Error', (res && res.message) || 'Could not create patient.', true);
+    });
+  };
+  window.srAptDeptChange = function(did) {
+    state.aptForm.dept_id = did;
+    state.aptForm.doctor_id = '';
+    state.aptForm.doctors = [];
+    state.aptForm.slots = [];
+    state.aptForm.selectedSlot = '';
+    renderAppointmentsView();
+    if (!did) return;
+    callAjax('getEligibleDoctors', { sysparm_dept_id: did }, function(res) {
+      if (res && res.success) state.aptForm.doctors = res.doctors || [];
+      renderAppointmentsView();
+    });
+  };
+  window.srAptDocChange = function(docId) {
+    state.aptForm.doctor_id = docId;
+    state.aptForm.slots = [];
+    state.aptForm.selectedSlot = '';
+    window.srAptLoadSlots();
+  };
+  window.srAptDateChange = function(dt) {
+    state.aptForm.date = dt;
+    state.aptForm.slots = [];
+    state.aptForm.selectedSlot = '';
+    window.srAptLoadSlots();
+  };
+  window.srAptLoadSlots = function() {
+    var af = state.aptForm;
+    renderAppointmentsView();
+    if (!af.dept_id || !af.doctor_id || !af.date) return;
+    callAjax('getAvailableAppointmentSlots', {
+      sysparm_dept_id: af.dept_id, sysparm_doctor_id: af.doctor_id, sysparm_date: af.date
+    }, function(res) {
+      if (res && res.success) state.aptForm.slots = res.slots || [];
+      renderAppointmentsView();
+    });
+  };
+  window.srAptPickSlot = function(st) { state.aptForm.selectedSlot = st; renderAppointmentsView(); };
+  window.srAptReasonInput = function(v) { state.aptForm.reason = v; };
+  window.srAptBook = function() {
+    var af = state.aptForm;
+    if (!af.selectedPatient) { showToast('Select patient', 'Please select or register a patient first.', true); return; }
+    if (!af.dept_id || !af.doctor_id || !af.selectedSlot) { showToast('Select slot', 'Department, doctor, and time slot are required.', true); return; }
+    af.busy = true;
+    renderAppointmentsView();
+    callAjax('bookAppointment', {
+      sysparm_payload: JSON.stringify({
+        patient_id: af.selectedPatient.sys_id,
+        department_id: af.dept_id,
+        doctor_id: af.doctor_id,
+        appointment_date: af.date,
+        slot_time: af.selectedSlot,
+        appointment_type: 'scheduled',
+        visit_category: 'outpatient'
+      })
+    }, function(res) {
+      af.busy = false;
+      if (res && res.success) {
+        showToast('Appointment booked', (res.appointment ? res.appointment.number : '') + ' scheduled.');
+        af.selectedSlot = '';
+        af.reason = '';
+        loadAptAndReqSummaries();
+      } else {
+        showToast('Booking failed', (res && res.message) || 'Could not book slot.', true);
+        renderAppointmentsView();
+      }
+    });
+  };
+  window.srAptFilter = function(f) { state.aptFilter = f; renderAppointmentsView(); };
+  window.srAptCheckIn = function(id, ver) {
+    callAjax('checkInAppointment', { sysparm_apt_id: id, sysparm_version: String(ver) }, function(res) {
+      if (res && res.success) { showToast('Checked in', 'Patient is ready for doctor consultation.'); loadAptAndReqSummaries(); }
+      else showToast('Error', (res && res.message) || 'Check-in failed.', true);
+    });
+  };
+  window.srAptCancel = function(id, ver) {
+    var reason = window.prompt('Cancellation reason (or type No-show):', 'Cancelled by reception');
+    if (reason === null) return;
+    callAjax('cancelAppointment', { sysparm_apt_id: id, sysparm_reason: reason, sysparm_version: String(ver) }, function(res) {
+      if (res && res.success) { showToast('Cancelled', res.message || 'Appointment cancelled.'); loadAptAndReqSummaries(); }
+      else showToast('Error', (res && res.message) || 'Cancel failed.', true);
+    });
+  };
+
+  window.srReqOpen = function(idx) {
+    var r = (state.reqData && state.reqData.requests) ? state.reqData.requests[idx] : null;
+    if (!r) return;
+    state.reqActive = r;
+    state.reqSelectedBedId = '';
+    state.reqBeds = [];
+    if (!r.bed_code) {
+      callAjax('loadCompatibleBeds', { sysparm_department_id: r.department_id, sysparm_care_level: r.care_level || 'general' }, function(res) {
+        state.reqBeds = (res && res.success) ? (res.compatibleBeds || []) : [];
+        renderRequestsView();
+      });
+    }
+    renderRequestsView();
+  };
+  window.srReqCancelEdit = function() { state.reqActive = null; renderRequestsView(); };
+  window.srReqSubmit = function(admId) {
+    var cname = el('reqContactName') ? el('reqContactName').value.trim() : '';
+    var cphone = el('reqContactPhone') ? el('reqContactPhone').value.trim() : '';
+    if (!cname || !cphone) { showToast('Missing details', 'Emergency contact name and phone are required.', true); return; }
+    var bedEl = el('reqBedId');
+    var payload = {
+      admission_id: admId,
+      payer_type: el('reqPayer') ? el('reqPayer').value : 'self_pay',
+      requested_tier: el('reqTier') ? el('reqTier').value : '',
+      bed_id: bedEl ? bedEl.value : '',
+      contact: {
+        contact_name: cname,
+        phone: cphone,
+        relationship: el('reqRel') ? el('reqRel').value : 'spouse',
+        is_guarantor: true
+      }
+    };
+    callAjax('processAdmissionRequest', { sysparm_payload: JSON.stringify(payload) }, function(res) {
+      if (res && res.success) {
+        showToast('Request processed', res.message || 'Admission updated.');
+        state.reqActive = null;
+        fetchDashboard(true);
+      } else showToast('Error', (res && res.message) || 'Failed to process request.', true);
+    });
+  };
+  window.srReqClarify = function(admId) {
+    var reason = window.prompt('Clarification note for doctor:', 'Please confirm care level and clinical justification.');
+    if (reason === null) return;
+    callAjax('returnForClarification', { sysparm_adm_id: admId, sysparm_reason: reason }, function(res) {
+      if (res && res.success) { showToast('Returned', 'Sent back to doctor for clarification.'); loadAptAndReqSummaries(); }
+      else showToast('Error', (res && res.message) || 'Failed.', true);
+    });
+  };
+
   window.srCloseModal = function() { el('srModalHost').innerHTML = ''; };
 
   // Boot
@@ -1423,10 +1824,32 @@
 
       <!-- Bounded Reception Action Launchers -->
       <section class="sr-hero-grid" aria-label="Primary reception actions">
-        <div class="folder-card" data-view="admit" role="button" tabindex="0" onclick="window.srStartAdmission()">
+        <div class="folder-card" data-view="appointments" role="button" tabindex="0" onclick="window.srSetView('appointments')">
           <div>
             <div style="height:76px;background:#032D42;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;">
-              <span style="color:#B9E3FF;font-size:12px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;">Intake</span>
+              <span style="color:#B9E3FF;font-size:12px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;">Outpatient</span>
+              <svg width="44" height="44" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                <rect x="8" y="10" width="32" height="28" rx="4" fill="#0A435E" stroke="#FFFFFF" stroke-width="2"/>
+                <path d="M16 6V12M32 6V12M8 18H40" stroke="#62D84E" stroke-width="2.2" stroke-linecap="round"/>
+                <circle cx="24" cy="28" r="4" fill="#62D84E"/>
+              </svg>
+            </div>
+            <div class="folder-tab-shoulder">
+              <div class="folder-tab-left"><span class="folder-num">01</span></div>
+              <span class="folder-arrow-btn" aria-hidden="true">↗</span>
+            </div>
+            <div class="folder-body">
+              <h2 class="folder-title">Patient appointments</h2>
+              <p class="folder-desc">Register patients, book doctor slots, and check in arrivals.</p>
+              <span class="sr-badge sr-b-ready" id="card01Badge">Loading...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="folder-card" data-view="requests" role="button" tabindex="0" onclick="window.srSetView('requests')">
+          <div>
+            <div style="height:76px;background:#032D42;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;">
+              <span style="color:#B9E3FF;font-size:12px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;">Admissions</span>
               <svg width="44" height="44" viewBox="0 0 48 48" fill="none" aria-hidden="true">
                 <rect x="10" y="6" width="22" height="32" rx="4" fill="#0A435E" stroke="#FFFFFF" stroke-width="2"/>
                 <path d="M16 16H26M16 23H24M16 30H21" stroke="#B9E3FF" stroke-width="2" stroke-linecap="round"/>
@@ -1435,13 +1858,13 @@
               </svg>
             </div>
             <div class="folder-tab-shoulder">
-              <div class="folder-tab-left"><span class="folder-num">01</span></div>
+              <div class="folder-tab-left"><span class="folder-num">02</span></div>
               <span class="folder-arrow-btn" aria-hidden="true">↗</span>
             </div>
             <div class="folder-body">
-              <h2 class="folder-title">New admission</h2>
-              <p class="folder-desc">Find a patient and reserve a bed or add them to the waiting list.</p>
-              <span class="sr-badge sr-b-ready" id="card01Badge">Loading...</span>
+              <h2 class="folder-title">Admission requests</h2>
+              <p class="folder-desc">Process doctor admission orders, payer details, or direct referrals.</p>
+              <span class="sr-badge sr-b-occ" id="card02Badge">Loading...</span>
             </div>
           </div>
         </div>
@@ -1459,19 +1882,21 @@
               </svg>
             </div>
             <div class="folder-tab-shoulder">
-              <div class="folder-tab-left"><span class="folder-num">02</span></div>
+              <div class="folder-tab-left"><span class="folder-num">03</span></div>
               <span class="folder-arrow-btn" aria-hidden="true">↗</span>
             </div>
             <div class="folder-body">
-              <h2 class="folder-title">Waiting list</h2>
+              <h2 class="folder-title">Waiting list &amp; reservations</h2>
               <p class="folder-desc">See who is waiting and offer a suitable bed.</p>
-              <span class="sr-badge sr-b-held" id="card02Badge">Loading...</span>
+              <span class="sr-badge sr-b-held" id="card03Badge">Loading...</span>
             </div>
           </div>
         </div>
       </section>
 
       <div id="viewHome"><div id="homeWorklists"></div></div>
+      <div id="viewAppointments" style="display:none;"></div>
+      <div id="viewRequests" style="display:none;"></div>
       <div id="viewAdmit" style="display:none;"></div>
       <div id="viewQueue" style="display:none;"></div>
       <div id="srModalHost"></div>

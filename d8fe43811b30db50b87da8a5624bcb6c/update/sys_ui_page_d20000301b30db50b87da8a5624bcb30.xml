@@ -198,6 +198,23 @@
         '</div>' +
       '</div></div>';
 
+      // Outpatient & Admission Request Flow (separate from inpatient occupancy)
+      var pf = d.patient_flow || {};
+      h += '<div class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head"><h2 style="margin:0;font-size:16px;">Outpatient &amp; admission request flow</h2><span class="cp-muted">Separate from inpatient bed occupancy</span></div>' +
+        '<div class="cp-mv-grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:10px;">' +
+          '<div><span class="cp-muted">Appointments today</span><br/><strong>' + esc(pf.appointments_today || 0) + '</strong></div>' +
+          '<div><span class="cp-muted">Checked in</span><br/><strong>' + esc(pf.checked_in || 0) + '</strong></div>' +
+          '<div><span class="cp-muted">In consultation</span><br/><strong>' + esc(pf.in_consultation || 0) + '</strong></div>' +
+          '<div><span class="cp-muted">Completed consults</span><br/><strong>' + esc(pf.consultations_completed || 0) + '</strong></div>' +
+          '<div><span class="cp-muted">Pending requests</span><br/><strong>' + esc(pf.pending_reception_requests || 0) + '</strong></div>' +
+          '<div><span class="cp-muted">Urgent / Critical inc.</span><br/><strong>' + esc(pf.urgent_requests || 0) + ' / ' + esc(pf.critical_incomplete || 0) + '</strong></div>' +
+        '</div>' +
+        '<div class="cp-turn-list" style="display:flex;flex-wrap:wrap;gap:16px;">' +
+          '<div><strong>Check-in &rarr; Consult:</strong> ' + fmtAvg(pf.checkin_to_consult_avg_min, pf.checkin_to_consult_n) + '</div>' +
+          '<div><strong>Consult duration:</strong> ' + fmtAvg(pf.consult_dur_avg_min, pf.consult_dur_n) + '</div>' +
+          '<div><strong>Doctor req &rarr; Admin done:</strong> ' + fmtAvg(pf.req_to_admin_avg_min, pf.req_to_admin_n) + '</div>' +
+        '</div></div>';
+
       // Ward Comparison
       h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 10px;font-size:16px;">Ward comparison <span class="cp-muted" style="font-weight:500;">(Waiting demand total: ' + demand.length + ', dept-wide counted once at hospital level)</span></h2>';
       h += '<div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Ward</th><th>Occupied / In-service</th><th>Ready</th><th>Ward-specific waiting</th><th>Oldest blocker</th></tr></thead><tbody>';

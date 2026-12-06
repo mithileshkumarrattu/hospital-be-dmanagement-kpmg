@@ -887,7 +887,7 @@
         <div class="sr-actions-row">
           <span id="hnWardSwitcher"></span>
           <span class="sr-pill" id="hnFreshness">Updating...</span>
-          <a class="hr-btn-secondary" id="hnMgrBtn" style="display:none;text-decoration:none;" href="/x_2307780_sentin_0_hsp_nurse_manager.do">Shifts &amp; Coverage ↗</a>
+          <a class="hr-btn-secondary" id="hnMgrBtn" style="display:none;text-decoration:none;" href="/x_2307780_sentin_0_hsp_nurse_manager.do">Head Nurse Coverage ↗</a>
           <button type="button" class="hr-btn-secondary" onclick="window.hnSetView('home')">Home</button>
           <button type="button" class="hr-btn-secondary" onclick="window.hnGoWards()">My ward</button>
           <button type="button" class="hr-btn-secondary" onclick="window.hnRetry()">Refresh</button>

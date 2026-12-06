@@ -1,0 +1,504 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.DoctorService</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description>Server-side clinical decision, consultation workflow, routine admission request, and critical bed placement service.</description>
+        <mobile_callable>false</mobile_callable>
+        <name>DoctorService</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var DoctorService = Class.create();
+DoctorService.prototype = {
+    initialize: function() {},
+
+    _getDoctorContext: function() {
+        if (!gs.isLoggedIn()) return { ok: false, access_denied: true, message: 'Session expired. Please sign in.' };
+        var isAdmin = gs.hasRole('admin');
+        var isDoc = gs.hasRole('x_2307780_sentin_0.doctor');
+        if (!isDoc && !isAdmin) {
+            return { ok: false, access_denied: true, message: 'Doctor role (x_2307780_sentin_0.doctor) required.' };
+        }
+        var uid = gs.getUserID();
+        var depts = [];
+        var deptSet = {};
+        var canCrit = isAdmin;
+
+        var dp = new GlideRecord('x_2307780_sentin_0_doctor_profile');
+        dp.addQuery('user', uid);
+        dp.addQuery('active', true);
+        dp.query();
+        while (dp.next()) {
+            var did = dp.getValue('department') || '';
+            if (did && !deptSet[did]) {
+                deptSet[did] = true;
+                depts.push({ sys_id: did, name: dp.getDisplayValue('department'), specialty: dp.getValue('specialty') || '' });
+            }
+            if (dp.getValue('can_critical_reserve') == '1') canCrit = true;
+        }
+        if (isAdmin && depts.length === 0) {
+            var dg = new GlideRecord('x_2307780_sentin_0_dept');
+            dg.addQuery('active', true);
+            dg.orderBy('name');
+            dg.query();
+            while (dg.next()) {
+                var id = dg.getUniqueValue();
+                deptSet[id] = true;
+                depts.push({ sys_id: id, name: dg.getValue('name'), specialty: 'All' });
+            }
+        }
+        return {
+            ok: true,
+            user_id: uid,
+            user_name: gs.getUserDisplayName(),
+            is_admin: isAdmin,
+            departments: depts,
+            dept_set: deptSet,
+            can_critical_reserve: canCrit
+        };
+    },
+
+    _buildTimeline: function(admGr, bedAllocGr) {
+        var steps = [];
+        steps.push({ label: 'Request submitted', time: admGr.getDisplayValue('requested_at') || admGr.getDisplayValue('sys_created_on'), done: true });
+        var ast = admGr.getValue('admin_status') || 'pending_reception';
+        var st = admGr.getValue('admission_state') || 'pending';
+        steps.push({ label: 'Reception processing (' + ast.replace(/_/g, ' ') + ')', time: admGr.getDisplayValue('admin_completed_at') || '', done: ast === 'completed' });
+        steps.push({ label: 'Waiting for compatible bed', time: admGr.getDisplayValue('queue_entered_at') || '', done: st === 'waiting' || st === 'held' || st === 'admitted' || st === 'in_stay' || st === 'departed' });
+        steps.push({ label: 'Bed reserved', time: bedAllocGr ? bedAllocGr.getDisplayValue('held_at') : '', done: st === 'held' || st === 'admitted' || st === 'in_stay' || st === 'departed' });
+        steps.push({ label: 'Patient arrived', time: admGr.getDisplayValue('arrived_at') || '', done: st === 'admitted' || st === 'in_stay' || st === 'discharge_authorized' || st === 'departed' });
+        steps.push({ label: 'Discharged / departed', time: admGr.getDisplayValue('departed_at') || '', done: st === 'departed' || st === 'discharged' });
+        return steps;
+    },
+
+    getDoctorDashboard: function(deptFilter, statusFilter, search) {
+        var ctx = this._getDoctorContext();
+        if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
+
+        var nowDT = new GlideDateTime();
+        var nowMs = nowDT.getNumericValue();
+        var todayStr = nowDT.getLocalDate().getValue();
+        var q = (search || '').trim().toLowerCase();
+
+        var activeDept = (deptFilter && ctx.dept_set[deptFilter]) ? deptFilter : '';
+
+        // 1. Appointments strictly scoped to this doctor
+        var counts = { scheduled_today: 0, waiting: 0, in_consultation: 0 };
+        var appts = [];
+        var apGr = new GlideRecord('x_2307780_sentin_0_appointment');
+        apGr.addQuery('doctor', ctx.user_id);
+        if (activeDept) apGr.addQuery('department', activeDept);
+        apGr.orderBy('scheduled_start');
+        apGr.setLimit(150);
+        apGr.query();
+        while (apGr.next()) {
+            var st = apGr.getValue('consultation_status') || 'scheduled';
+            var apDate = apGr.getValue('appointment_date') || '';
+            if (apDate === todayStr && (st === 'scheduled' || st === 'checked_in' || st === 'in_consultation')) counts.scheduled_today++;
+            if (st === 'checked_in') counts.waiting++;
+            if (st === 'in_consultation') counts.in_consultation++;
+
+            if (statusFilter === 'today' && apDate !== todayStr) continue;
+            if (statusFilter === 'upcoming' && (apDate < todayStr || st === 'completed' || st === 'cancelled')) continue;
+            if (statusFilter === 'waiting' && st !== 'checked_in') continue;
+            if (statusFilter === 'in_consultation' && st !== 'in_consultation') continue;
+            if (statusFilter === 'completed' && st !== 'completed') continue;
+            if (statusFilter === 'cancelled' && st !== 'cancelled' && st !== 'no_show') continue;
+
+            var patRec = apGr.patient.getRefRecord();
+            var patName = patRec.isValidRecord() ? patRec.getValue('display_name') : apGr.getDisplayValue('patient');
+            var patNum = patRec.isValidRecord() ? patRec.getValue('patient_number') : '';
+            var apNum = apGr.getValue('number') || '';
+            if (q && (patName + ' ' + patNum + ' ' + apNum).toLowerCase().indexOf(q) === -1) continue;
+
+            var chkAt = apGr.getValue('checked_in_at') || '';
+            var waitMin = (st === 'checked_in' && chkAt) ? Math.max(0, Math.floor((nowMs - new GlideDateTime(chkAt).getNumericValue()) / 60000)) : null;
+
+            appts.push({
+                sys_id: apGr.getUniqueValue(),
+                number: apNum,
+                patient_id: apGr.getValue('patient'),
+                patient_name: patName,
+                patient_number: patNum,
+                department_id: apGr.getValue('department'),
+                department_name: apGr.getDisplayValue('department'),
+                appointment_date: apDate,
+                scheduled_start: apGr.getDisplayValue('scheduled_start'),
+                appointment_type: apGr.getValue('appointment_type') || 'scheduled',
+                consultation_status: st,
+                consultation_outcome: apGr.getValue('consultation_outcome') || '',
+                checked_in_at: apGr.getDisplayValue('checked_in_at') || '',
+                wait_min: waitMin,
+                admission_id: apGr.getValue('admission') || '',
+                admission_number: apGr.getDisplayValue('admission') || '',
+                version: parseInt(apGr.getValue('version') || '1', 10)
+            });
+        }
+
+        // 2. Admission requests created by this doctor
+        var admCounts = { pending_reception: 0, waiting: 0, reserved: 0, admitted: 0 };
+        var requests = [];
+        var admGr = new GlideRecord('x_2307780_sentin_0_adm');
+        admGr.addQuery('requesting_doctor', ctx.user_id);
+        if (activeDept) admGr.addQuery('department', activeDept);
+        admGr.orderByDesc('sys_created_on');
+        admGr.setLimit(100);
+        admGr.query();
+        while (admGr.next()) {
+            var aId = admGr.getUniqueValue();
+            var aSt = admGr.getValue('admission_state') || 'pending';
+            var adSt = admGr.getValue('admin_status') || 'completed';
+            if (aSt === 'pending') admCounts.pending_reception++;
+            else if (aSt === 'waiting') admCounts.waiting++;
+            else if (aSt === 'held') admCounts.reserved++;
+            else if (aSt === 'admitted' || aSt === 'in_stay' || aSt === 'discharge_authorized') admCounts.admitted++;
+
+            var allocGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+            allocGr.addQuery('admission', aId);
+            allocGr.addQuery('status', 'IN', 'held,occupied');
+            allocGr.orderByDesc('sys_created_on');
+            allocGr.setLimit(1);
+            allocGr.query();
+            var hasAlloc = allocGr.next();
+
+            requests.push({
+                sys_id: aId,
+                number: admGr.getValue('number') || '',
+                patient_name: admGr.getDisplayValue('patient') || '',
+                department_name: admGr.getDisplayValue('department') || '',
+                preferred_ward_name: admGr.getDisplayValue('preferred_ward') || 'Any compatible',
+                priority: admGr.getValue('authorized_priority') || 'routine',
+                care_level: admGr.getValue('required_care_level') || 'general',
+                admission_state: aSt,
+                admin_status: adSt,
+                admin_notes: admGr.getValue('admin_notes') || '',
+                request_source: admGr.getValue('request_source') || 'doctor_consultation',
+                requested_at: admGr.getDisplayValue('requested_at') || admGr.getDisplayValue('sys_created_on'),
+                bed_code: hasAlloc ? allocGr.getDisplayValue('bed') : '',
+                timeline: this._buildTimeline(admGr, hasAlloc ? allocGr : null)
+            });
+        }
+
+        // Load all wards for request form
+        var wards = [];
+        var wGr = new GlideRecord('x_2307780_sentin_0_ward');
+        wGr.addQuery('active', true);
+        wGr.orderBy('name');
+        wGr.query();
+        while (wGr.next()) {
+            wards.push({ sys_id: wGr.getUniqueValue(), name: wGr.getValue('name'), department_id: wGr.getValue('department'), care_level: wGr.getValue('care_level') });
+        }
+
+        return {
+            success: true,
+            doctor_name: ctx.user_name,
+            user_id: ctx.user_id,
+            today: todayStr,
+            freshness: nowDT.getDisplayValue(),
+            departments: ctx.departments,
+            wards: wards,
+            can_critical_reserve: ctx.can_critical_reserve,
+            counts: counts,
+            adm_counts: admCounts,
+            appointments: appts,
+            admission_requests: requests
+        };
+    },
+
+    getAppointmentDetails: function(aptId) {
+        var ctx = this._getDoctorContext();
+        if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
+        if (ap.getValue('doctor') !== ctx.user_id && !ctx.is_admin) {
+            return { success: false, access_denied: true, message: 'Access denied: you cannot open another doctor\'s consultation.' };
+        }
+        var pat = ap.patient.getRefRecord();
+        var openAdm = null;
+        var admChk = new GlideRecord('x_2307780_sentin_0_adm');
+        admChk.addQuery('patient', ap.getValue('patient'));
+        admChk.addQuery('admission_state', 'IN', 'pending,waiting,held,admitted,in_stay,discharge_authorized');
+        admChk.setLimit(1);
+        admChk.query();
+        if (admChk.next()) {
+            openAdm = { number: admChk.getValue('number'), state: admChk.getValue('admission_state') };
+        }
+        return {
+            success: true,
+            appointment: {
+                sys_id: ap.getUniqueValue(),
+                number: ap.getValue('number'),
+                patient_id: ap.getValue('patient'),
+                patient_name: pat.isValidRecord() ? pat.getValue('display_name') : ap.getDisplayValue('patient'),
+                patient_number: pat.isValidRecord() ? pat.getValue('patient_number') : '',
+                birth_date: pat.isValidRecord() ? (pat.getDisplayValue('birth_date') || 'Not recorded') : 'Not recorded',
+                gender: pat.isValidRecord() ? (pat.getDisplayValue('gender') || 'Not recorded') : 'Not recorded',
+                department_id: ap.getValue('department'),
+                department_name: ap.getDisplayValue('department'),
+                doctor_name: ap.getDisplayValue('doctor'),
+                scheduled_start: ap.getDisplayValue('scheduled_start'),
+                appointment_type: ap.getValue('appointment_type'),
+                consultation_status: ap.getValue('consultation_status'),
+                consultation_outcome: ap.getValue('consultation_outcome') || '',
+                admission_id: ap.getValue('admission') || '',
+                admission_number: ap.getDisplayValue('admission') || '',
+                version: parseInt(ap.getValue('version') || '1', 10),
+                existing_open_adm: openAdm
+            }
+        };
+    },
+
+    startConsultation: function(aptId, expectedVer) {
+        var ctx = this._getDoctorContext();
+        if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
+        if (ap.getValue('doctor') !== ctx.user_id && !ctx.is_admin) {
+            return { success: false, access_denied: true, message: 'Access denied: cannot start another doctor\'s consultation.' };
+        }
+        var curVer = parseInt(ap.getValue('version') || '1', 10);
+        if (expectedVer && parseInt(expectedVer, 10) !== curVer) {
+            return { success: false, conflict: true, message: 'Appointment updated in another tab. Refreshing...' };
+        }
+        var st = ap.getValue('consultation_status');
+        if (st === 'cancelled' || st === 'completed' || st === 'no_show') {
+            return { success: false, message: 'Cannot start a ' + st + ' appointment.' };
+        }
+        if (st === 'in_consultation') return { success: true, message: 'Consultation already in progress.' };
+        ap.setValue('consultation_status', 'in_consultation');
+        ap.setValue('consultation_started_at', new GlideDateTime().getValue());
+        ap.setValue('version', curVer + 1);
+        ap.update();
+        return { success: true, message: 'Consultation started.' };
+    },
+
+    completeConsultation: function(aptId, outcome, note, expectedVer) {
+        var ctx = this._getDoctorContext();
+        if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
+        if (ap.getValue('doctor') !== ctx.user_id && !ctx.is_admin) {
+            return { success: false, access_denied: true, message: 'Access denied.' };
+        }
+        var curVer = parseInt(ap.getValue('version') || '1', 10);
+        if (expectedVer && parseInt(expectedVer, 10) !== curVer) {
+            return { success: false, conflict: true, message: 'Appointment updated in another tab. Refreshing...' };
+        }
+        var st = ap.getValue('consultation_status');
+        if (st !== 'in_consultation' && st !== 'checked_in' && st !== 'scheduled') {
+            return { success: false, message: 'Consultation is already ' + st + '.' };
+        }
+        var outVal = (outcome === 'follow_up_required') ? 'follow_up_required' : 'outpatient_completed';
+        var nowUtc = new GlideDateTime().getValue();
+        ap.setValue('consultation_status', 'completed');
+        ap.setValue('consultation_outcome', outVal);
+        if (!ap.getValue('consultation_started_at')) ap.setValue('consultation_started_at', nowUtc);
+        ap.setValue('consultation_completed_at', nowUtc);
+        if (note) ap.setValue('consultation_note', (note || '').trim().substring(0, 500));
+        ap.setValue('version', curVer + 1);
+        ap.update();
+        return { success: true, message: 'Outpatient consultation completed. No inpatient bed allocation created.' };
+    },
+
+    requestAdmission: function(aptId, opts) {
+        var ctx = this._getDoctorContext();
+        if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
+        opts = opts || {};
+        var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+        if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
+        if (ap.getValue('doctor') !== ctx.user_id && !ctx.is_admin) {
+            return { success: false, access_denied: true, message: 'Access denied.' };
+        }
+        if (ap.getValue('admission')) {
+            return { success: true, duplicate: true, admission_number: ap.getDisplayValue('admission'), message: 'Admission request ' + ap.getDisplayValue('admission') + ' already submitted for this consultation.' };
+        }
+        var patId = ap.getValue('patient');
+        var dup = new GlideRecord('x_2307780_sentin_0_adm');
+        dup.addQuery('patient', patId);
+        dup.addQuery('admission_state', 'IN', 'pending,waiting,held,admitted,in_stay,discharge_authorized');
+        dup.setLimit(1);
+        dup.query();
+        if (dup.next()) {
+            return { success: false, conflict: true, message: 'Patient already has an open admission (' + dup.getValue('number') + ').' };
+        }
+
+        var deptId = opts.department_id || ap.getValue('department');
+        var nowUtc = new GlideDateTime().getValue();
+        var adm = new GlideRecord('x_2307780_sentin_0_adm');
+        adm.initialize();
+        adm.setValue('patient', patId);
+        adm.setValue('department', deptId);
+        adm.setValue('admission_type', opts.admission_type || 'planned');
+        adm.setValue('authorized_priority', opts.priority || 'routine');
+        adm.setValue('required_care_level', opts.care_level || 'general');
+        if (opts.preferred_ward) adm.setValue('preferred_ward', opts.preferred_ward);
+        adm.setValue('oxygen_required', !!opts.oxygen_required);
+        adm.setValue('ventilator_required', !!opts.ventilator_required);
+        adm.setValue('isolation_required', !!opts.isolation_required);
+        adm.setValue('admission_state', 'pending');
+        adm.setValue('admin_status', 'pending_reception');
+        adm.setValue('request_source', 'doctor_consultation');
+        adm.setValue('requesting_doctor', ctx.user_id);
+        adm.setValue('originating_appointment', aptId);
+        adm.setValue('requested_at', nowUtc);
+        adm.setValue('authorized_by', ctx.user_id);
+        adm.setValue('authorized_at', nowUtc);
+        if (opts.justification) adm.setValue('clinical_justification', (opts.justification || '').trim().substring(0, 500));
+        var admId = adm.insert();
+        if (!admId) return { success: false, message: 'Failed to create admission request.' };
+
+        var savedAdm = new GlideRecord('x_2307780_sentin_0_adm');
+        savedAdm.get(admId);
+        var curVer = parseInt(ap.getValue('version') || '1', 10);
+        ap.setValue('admission', admId);
+        ap.setValue('consultation_status', 'completed');
+        ap.setValue('consultation_outcome', 'admission_requested');
+        if (!ap.getValue('consultation_started_at')) ap.setValue('consultation_started_at', nowUtc);
+        ap.setValue('consultation_completed_at', nowUtc);
+        ap.setValue('version', curVer + 1);
+        ap.update();
+
+        new x_2307780_sentin_0.BedOpsCommandHandler()._logEvent({
+            event_type: 'doctor_admission_requested',
+            admission: admId,
+            new_state: 'pending',
+            summary: 'Doctor ' + ctx.user_name + ' requested admission ' + savedAdm.getValue('number') + ' (awaiting Reception processing)'
+        });
+
+        return {
+            success: true,
+            admission_id: admId,
+            admission_number: savedAdm.getValue('number'),
+            message: 'Admission request ' + savedAdm.getValue('number') + ' submitted. Awaiting Reception processing.'
+        };
+    },
+
+    findImmediateBeds: function(deptId, opts) {
+        var ctx = this._getDoctorContext();
+        if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
+        if (!ctx.can_critical_reserve) return { success: false, access_denied: true, message: 'Critical bed reservation authority required.' };
+        opts = opts || {};
+        var rec = new x_2307780_sentin_0.ReceptionAjax();
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.reconcileAndGetLiveState();
+        var wards = rec._getWardsPayload(deptId || '', true, liveState, resolver, {
+            care_level: opts.care_level || '',
+            oxygen_required: !!opts.oxygen_required,
+            ventilator_required: !!opts.ventilator_required,
+            isolation_required: !!opts.isolation_required,
+            requested_tier: '',
+            accept_alternative_tier: true
+        });
+        return { success: true, wards: wards };
+    },
+
+    requestCriticalPlacement: function(opts) {
+        var ctx = this._getDoctorContext();
+        if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
+        if (!ctx.can_critical_reserve) {
+            return { success: false, access_denied: true, message: 'You do not hold critical bed reservation authority.' };
+        }
+        opts = opts || {};
+        var patId = opts.patient_id || '';
+        var deptId = opts.department_id || '';
+        var just = (opts.clinical_justification || '').trim();
+        if (!patId || !deptId || !just) {
+            return { success: false, message: 'Patient, department, and clinical justification are required for critical admission.' };
+        }
+
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        var res = handler.createAdmission({
+            patient: patId,
+            department: deptId,
+            admission_type: 'emergency',
+            priority: 'emergency',
+            care_level: opts.care_level || 'icu',
+            oxygen_required: !!opts.oxygen_required,
+            ventilator_required: !!opts.ventilator_required,
+            isolation_required: !!opts.isolation_required,
+            accept_alternative_tier: true,
+            bed_id: opts.bed_id || '',
+            wait_location: 'emergency_dept',
+            idempotency_key: opts.idempotency_key || ('crit_' + patId + '_' + (opts.appointment_id || 'direct'))
+        });
+        if (!res || !res.success) return res || { success: false, message: 'Critical placement failed.' };
+
+        var admId = res.data && res.data.sys_id;
+        if (admId) {
+            var adm = new GlideRecord('x_2307780_sentin_0_adm');
+            if (adm.get(admId)) {
+                adm.setValue('requesting_doctor', ctx.user_id);
+                adm.setValue('request_source', 'doctor_critical');
+                adm.setValue('requested_at', new GlideDateTime().getValue());
+                adm.setValue('admin_status', 'info_required');
+                adm.setValue('admin_notes', 'Critical placement by Dr. ' + ctx.user_name + '; Reception to complete contact/payer details.');
+                adm.setValue('clinical_justification', just);
+                if (opts.appointment_id) adm.setValue('originating_appointment', opts.appointment_id);
+                adm.update();
+            }
+            if (opts.appointment_id) {
+                var ap = new GlideRecord('x_2307780_sentin_0_appointment');
+                if (ap.get(opts.appointment_id) && (ap.getValue('doctor') === ctx.user_id || ctx.is_admin)) {
+                    var nowUtc = new GlideDateTime().getValue();
+                    ap.setValue('admission', admId);
+                    ap.setValue('consultation_status', 'completed');
+                    ap.setValue('consultation_outcome', 'critical_admission_requested');
+                    if (!ap.getValue('consultation_started_at')) ap.setValue('consultation_started_at', nowUtc);
+                    ap.setValue('consultation_completed_at', nowUtc);
+                    ap.setValue('version', parseInt(ap.getValue('version') || '1', 10) + 1);
+                    ap.update();
+                }
+            }
+        }
+        return res;
+    },
+
+    withdrawAdmissionRequest: function(admId, reason) {
+        var ctx = this._getDoctorContext();
+        if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
+        var rsn = (reason || '').trim();
+        if (!rsn) return { success: false, message: 'Withdrawal reason is required.' };
+        var adm = new GlideRecord('x_2307780_sentin_0_adm');
+        if (!adm.get(admId)) return { success: false, message: 'Admission request not found.' };
+        if (adm.getValue('requesting_doctor') !== ctx.user_id && !ctx.is_admin) {
+            return { success: false, access_denied: true, message: 'Only the requesting doctor may withdraw this request.' };
+        }
+        var st = adm.getValue('admission_state');
+        if (st === 'admitted' || st === 'in_stay' || st === 'discharge_authorized' || st === 'departed') {
+            return { success: false, message: 'Cannot withdraw an admission once the patient has physically arrived.' };
+        }
+        // Release any active bed hold cleanly
+        var al = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+        al.addQuery('admission', admId);
+        al.addQuery('status', 'held');
+        al.query();
+        while (al.next()) {
+            al.setValue('status', 'cancelled');
+            al.setValue('claim_key', '');
+            al.update();
+        }
+        adm.setValue('admission_state', 'cancelled');
+        adm.setValue('admin_status', 'cancelled');
+        adm.setValue('cancellation_reason', 'Withdrawn by doctor: ' + rsn);
+        adm.update();
+        new x_2307780_sentin_0.BedStateResolver().reconcileAndGetLiveState();
+        return { success: true, message: 'Admission request ' + adm.getValue('number') + ' withdrawn.' };
+    },
+
+    type: 'DoctorService'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 13:40:00</sys_created_on>
+        <sys_id>e10000211b30db50b87da8a5624bcb21</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>DoctorService</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_e10000211b30db50b87da8a5624bcb21</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 13:40:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

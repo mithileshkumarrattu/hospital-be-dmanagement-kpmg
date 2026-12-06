@@ -4,7 +4,7 @@
         <client_script><![CDATA[(function() {
   if (typeof window.__MGR_ALLOWED__ !== 'undefined' && !window.__MGR_ALLOWED__) return;
 
-  var state = { selectedWardId: '', data: null, users: [], shiftMsg: '', shiftErr: false, rowMsgs: {} };
+  var state = { selectedWardId: '', data: null, users: [], shiftMsg: '', shiftErr: false, rowMsgs: {}, showHistory: false };
   function el(id) { return document.getElementById(id); }
   function esc(s) { return s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
@@ -66,21 +66,39 @@
         '<div style="display:flex;align-items:flex-end;"><button type="button" class="hr-btn-primary" onclick="window.mgSaveShift()">Assign shift</button></div>' +
       '</div></div>';
 
-    // 2. Current Shifts
-    html += '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Ward roster</h3></div><span class="sr-badge sr-b-held">' + nurses.length + ' shifts</span></div>';
-    if (nurses.length === 0) {
-      html += '<div class="sr-card sr-empty">No shifts recorded for this ward.</div>';
+    // 2. Active & Historical Shifts
+    var activeShifts = [];
+    var endedShifts = [];
+    for (var sIdx = 0; sIdx < nurses.length; sIdx++) {
+      if (nurses[sIdx].coverage_status === 'ended') endedShifts.push(nurses[sIdx]);
+      else activeShifts.push(nurses[sIdx]);
+    }
+    html += '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Active ward roster</h3></div>' +
+      '<div class="sr-actions-row"><span class="sr-badge sr-b-held">' + activeShifts.length + ' active</span>' +
+      (endedShifts.length > 0 ? '<button type="button" class="hr-btn-secondary" onclick="window.mgToggleHist()">' + (state.showHistory ? 'Hide' : 'Show') + ' historical shifts (' + endedShifts.length + ')</button>' : '') +
+      '</div></div>';
+    if (activeShifts.length === 0) {
+      html += '<div class="sr-card sr-empty">No active shifts recorded for this ward.</div>';
     } else {
       html += '<div class="sr-stack">';
-      for (var j = 0; j < nurses.length; j++) {
-        var n = nurses[j];
-        var stBadge = n.coverage_status === 'absent' ? 'sr-b-blocked' : (n.coverage_status === 'ended' ? 'sr-b-oos' : 'sr-b-ready');
+      for (var j = 0; j < activeShifts.length; j++) {
+        var n = activeShifts[j];
+        var stBadge = n.coverage_status === 'absent' ? 'sr-b-blocked' : 'sr-b-ready';
         html += '<div class="sr-card sr-row-card"><div><strong>' + esc(n.nurse_name) + '</strong> <span class="sr-badge ' + stBadge + '">' + esc(n.coverage_status) + '</span>' +
           '<div class="sr-meta">' + esc(n.shift_start) + ' → ' + esc(n.shift_end) + '</div></div>' +
           (n.is_eligible_now ? '<button type="button" class="hr-btn-danger" onclick="window.mgAbsent(\'' + esc(n.shift_id) + '\')">Mark absent</button>' : '') +
         '</div>';
       }
       html += '</div>';
+    }
+    if (state.showHistory && endedShifts.length > 0) {
+      html += '<div style="margin-top:14px;"><div class="sr-meta" style="margin-bottom:8px;">Ended shifts</div><div class="sr-stack">';
+      for (var hj = 0; hj < endedShifts.length; hj++) {
+        var hn = endedShifts[hj];
+        html += '<div class="sr-card sr-row-card"><div><strong>' + esc(hn.nurse_name) + '</strong> <span class="sr-badge sr-b-oos">ended</span>' +
+          '<div class="sr-meta">' + esc(hn.shift_start) + ' → ' + esc(hn.shift_end) + '</div></div></div>';
+      }
+      html += '</div></div>';
     }
     html += '</div>';
 
@@ -142,6 +160,7 @@
       }
     });
   };
+  window.mgToggleHist = function() { state.showHistory = !state.showHistory; render(); };
   window.mgAbsent = function(sid) {
     callAjax('managerMarkAbsent', { sysparm_shift_id: sid }, function(res) {
       if (res && res.success) { state.shiftMsg = res.message || 'Nurse marked absent.'; state.shiftErr = false; loadAll(); }
@@ -226,7 +245,7 @@
     <div class="sr-wrap">
       <header class="sr-topbar">
         <div>
-          <h1 style="margin:0;font-size:22px;font-weight:700;">Hospital Nursing — Shifts and Coverage</h1>
+          <h1 style="margin:0;font-size:22px;font-weight:700;">Head Nurse — Ward Coverage</h1>
           <div class="sr-meta">Signed in as <strong>${jvar_staff_name}</strong> · Acting role: <strong>${jvar_role_label}</strong></div>
         </div>
         <div class="sr-actions-row">

@@ -496,6 +496,83 @@ CapacityService.prototype = {
             }
         }
 
+        // 7b. Outpatient & Admission Request Patient-Flow Metrics (strictly separate from inpatient bed occupancy)
+        var todayStr = nowDT.getValue().substring(0, 10);
+        var pf = {
+            appointments_today: 0,
+            checked_in: 0,
+            in_consultation: 0,
+            consultations_completed: 0,
+            pending_reception_requests: 0,
+            urgent_requests: 0,
+            critical_incomplete: 0,
+            checkin_to_consult_avg_min: null,
+            checkin_to_consult_n: 0,
+            consult_dur_avg_min: null,
+            consult_dur_n: 0,
+            req_to_admin_avg_min: null,
+            req_to_admin_n: 0
+        };
+        var c2cSum = 0, c2cN = 0, cdSum = 0, cdN = 0, r2aSum = 0, r2aN = 0;
+        var aptGr = new GlideRecord('x_2307780_sentin_0_appointment');
+        if (deptFilter) aptGr.addQuery('department', deptFilter);
+        aptGr.orderByDesc('scheduled_start');
+        aptGr.setLimit(200);
+        aptGr.query();
+        while (aptGr.next()) {
+            var st = aptGr.getValue('consultation_status') || '';
+            var ss = aptGr.getValue('scheduled_start') || '';
+            if (ss.indexOf(todayStr) === 0 || (aptGr.getValue('sys_created_on') || '').indexOf(todayStr) === 0) {
+                pf.appointments_today++;
+            }
+            if (st === 'checked_in') pf.checked_in++;
+            else if (st === 'in_consultation') pf.in_consultation++;
+            else if (st === 'completed') pf.consultations_completed++;
+
+            var ciAt = aptGr.getValue('checked_in_at');
+            var csAt = aptGr.getValue('consultation_started_at');
+            var ceAt = aptGr.getValue('consultation_completed_at');
+            if (ciAt && csAt) {
+                c2cSum += Math.max(0, Math.round((new GlideDateTime(csAt).getNumericValue() - new GlideDateTime(ciAt).getNumericValue()) / 60000));
+                c2cN++;
+            }
+            if (csAt && ceAt) {
+                cdSum += Math.max(0, Math.round((new GlideDateTime(ceAt).getNumericValue() - new GlideDateTime(csAt).getNumericValue()) / 60000));
+                cdN++;
+            }
+        }
+        pf.checkin_to_consult_avg_min = c2cN > 0 ? Math.round(c2cSum / c2cN) : null;
+        pf.checkin_to_consult_n = c2cN;
+        pf.consult_dur_avg_min = cdN > 0 ? Math.round(cdSum / cdN) : null;
+        pf.consult_dur_n = cdN;
+
+        var reqGr = new GlideRecord('x_2307780_sentin_0_adm');
+        if (deptFilter) reqGr.addQuery('department', deptFilter);
+        reqGr.addNotNullQuery('requested_at');
+        reqGr.orderByDesc('requested_at');
+        reqGr.setLimit(200);
+        reqGr.query();
+        while (reqGr.next()) {
+            var aSt = reqGr.getValue('admin_status') || '';
+            var sSt = reqGr.getValue('admission_state') || '';
+            var prio = reqGr.getValue('authorized_priority') || '';
+            if (sSt !== 'departed' && sSt !== 'discharged' && sSt !== 'cancelled') {
+                if (aSt === 'pending_reception') pf.pending_reception_requests++;
+                if (aSt === 'info_required') pf.critical_incomplete++;
+                if ((aSt === 'pending_reception' || aSt === 'info_required') && (prio === 'urgent' || prio === 'emergency')) {
+                    pf.urgent_requests++;
+                }
+            }
+            var rqAt = reqGr.getValue('requested_at');
+            var acAt = reqGr.getValue('admin_completed_at');
+            if (rqAt && acAt) {
+                r2aSum += Math.max(0, Math.round((new GlideDateTime(acAt).getNumericValue() - new GlideDateTime(rqAt).getNumericValue()) / 60000));
+                r2aN++;
+            }
+        }
+        pf.req_to_admin_avg_min = r2aN > 0 ? Math.round(r2aSum / r2aN) : null;
+        pf.req_to_admin_n = r2aN;
+
         // 8. Operational automations & lab email status
         var smtpActive = gs.getProperty('glide.email.smtp.active', 'unknown');
         var testRedirect = gs.getProperty('glide.email.test.user', '');
@@ -579,6 +656,7 @@ CapacityService.prototype = {
                 da_to_dep_n: daToDepN
             },
             automations: automations,
+            patient_flow: pf,
             recent_escalations: recentEscalations,
             email_status: {
                 smtp_active: smtpActive,

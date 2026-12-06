@@ -182,3 +182,18 @@
   - **Maintenance -> Capacity -> Nurse Sign-off (`BWK0100013` on `MED-02`)**: PASS (`hsp_maint_test` reported/assigned/started/completed `BWK0100013` `"Rail replaced"` -> `hsp_admin_test` assigned 8h shift to `hsp_nurse_a_lab` -> `hsp_nurse_a_lab` confirmed `MED-02` ready -> `hsp_capacity.do` `Blocked / out of use = 0`, `9 ready`).
   - **Now Assist Skill Kit (`581d44337cfc13107f4420271381ebee`, `411d84337cfc13107f4420271381eb63`)**: Skills `Published` (`state=1`), invoked via `sn_skill_builder.execute_skill`; instance returned `"Skill Configuration is inactive, Cannot execute the Skill"`, so labeled Deterministic Template fallbacks rendered cleanly.
 - **Latest Rollback**: `309554b77c3053107f4420271381eb25`.
+
+
+## [2026-12-06 15:06] Doctor Consultation & Admission Request Workflow Complete
+- **[BUILT] Schema, Role & ACLs**: Added `x_2307780_sentin_0.doctor` role (`e1000001...`), `x_2307780_sentin_0_doctor_profile` (`e1000002...` + `collection` + 10 fields), `x_2307780_sentin_0_appointment` (`e1000003...` + `collection` + `APT` `sys_number` + `getNextObjNumberPadded` + 22 fields), 10 `adm` extension fields (`requesting_doctor`, `originating_appointment`, `request_source`, `requested_at`, `admin_status`, `admin_completed_at`, `processed_by`, `admin_notes`, `referral_reference`, `clinical_justification`), and 6 ACLs (`e1000010`..`e1000015`).
+- **[BUILT] Backend & Portals**:
+  - Added `AppointmentService`, `DoctorService`, `DoctorAjax`, and `/x_2307780_sentin_0_hsp_doctor.do`.
+  - Updated `ReceptionAjax` & `hsp_reception.do` with 3 primary launcher cards (`01 Patient appointments`, `02 Admission requests`, `03 Waiting list & reservations`), real slot booking (`searchPatients`, `createPatient`, `getEligibleDoctors`, `getAvailableAppointmentSlots`, `bookAppointment`, `checkInAppointment`, `cancelAppointment`), doctor admission request processing (`getPendingAdmissionRequests`, `processAdmissionRequest`, `returnForClarification`), and preserved Path B direct referral/emergency admission.
+  - Updated `hsp_nurse_manager.do` to `Head Nurse — Ward Coverage` with collapsed ended-shift history; updated `hsp_nurse.do` header link (`Head Nurse Coverage`).
+  - Updated `CapacityService` & `hsp_capacity.do` with `Outpatient & admission request flow` metrics & timestamps kept strictly separate from inpatient occupancy.
+- **[BUILT] Lab Provisioning & E2E Verification (`sentinels-lab`, rollback `ca13fba431c553107f44b2a0317d2f2f`)**:
+  - Provisioned `hsp_doctor_med_lab` (`GM`), `hsp_doctor_surgery_lab` (`GS`), `hsp_doctor_critical_lab` (`CC`, `can_critical_reserve=true`).
+  - **Cases A–E PASS**: `Meera Kapoor Lab` (`PAT0100006`) outpatient completion; `Rohan Verma Lab` (`PAT0100007`) `ADM0100006` -> `MED-02` reserved & visible in Nurse Expected Arrivals; `Arjun Nair Lab` (`PAT0100008`) `APT100001` -> `ADM0100008` -> `HDU-01` immediate reserve & Reception admin completion preserving `HDU-01`; Role isolation verified; Head Nurse & Capacity flow card verified (`2 / 10` inpatient occupancy unaffected).
+- **[LEFT TO DO]**:
+  - User manual walkthrough of Doctor, Reception, Head Nurse, and Capacity portals on `sentinels-lab`.
+  - Optional: confirm cleaner email receipt in `terminatortheboss65@gmail.com` inbox and activate Now Assist Skill Configuration if generative AI summaries are desired.

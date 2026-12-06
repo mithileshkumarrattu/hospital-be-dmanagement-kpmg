@@ -94,3 +94,18 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
 - **Active Inspectable Stay**: `ADM0100004` (`MED-01`, `hsp_attendant_a` pass `ACC-81EB1D` active until `2026-12-06 08:53:26`).
 - **Completed Work**: `BWK0100015` (linen on `MED-01`), `BWK0100013` (maintenance on `MED-02`, released to `Available`).
 - **Rollback**: `309554b77c3053107f4420271381eb25`.
+
+
+## [2026-12-06 15:06] Doctor Consultation & Admission Request Workflow Deployed & Verified on sentinels-lab
+- **Target**: `https://sya-nov-1768-0003.lab.service-now.com` (`sentinels-lab`, scope `x_2307780_sentin_0`, app `sys_id=d8fe43811b30db50b87da8a5624bcb6c`).
+- **Latest Rollback Context**: `ca13fba431c553107f44b2a0317d2f2f`.
+- **New Artifacts**:
+  - Role: `x_2307780_sentin_0.doctor` (`e10000011b30db50b87da8a5624bcb01`).
+  - Tables: `x_2307780_sentin_0_doctor_profile` (`e1000002...` + `collection` + 10 fields), `x_2307780_sentin_0_appointment` (`e1000003...` + `collection` + `APT` numbering + 22 fields), `adm` extension fields (10 fields), ACLs (`e1000010`..`e1000015`).
+  - Services & UI: `AppointmentService` (`e1000020...`), `DoctorService` (`e1000021...`), `DoctorAjax` (`e1000022...`), `hsp_doctor.do` (`e1000030...`), updated `ReceptionAjax` (`a1000010...`), `hsp_reception.do` (`a1000020...`), `hsp_nurse_manager.do` (`c1000060...`), `hsp_nurse.do` (`c1000050...`), `CapacityService` (`d2000010...`), `hsp_capacity.do` (`d2000030...`).
+- **Verified Cases A–E**:
+  - **Case A (Outpatient)**: `Meera Kapoor Lab` (`PAT0100006`) booked & checked in -> `Dr. Ananya Rao` completed outpatient consultation (`outpatient_completed`).
+  - **Case B (Routine Admission)**: `Rohan Verma Lab` (`PAT0100007`) -> `Dr. Ananya Rao` created `ADM0100006` -> Reception processed & reserved `MED-02` -> Nurse (`hsp_nurse_a_lab` on `Medical Ward A`) confirmed `ADM0100006` (`MED-02`) in Expected Arrivals.
+  - **Case C (Critical Immediate Bed)**: `Arjun Nair Lab` (`PAT0100008`, `APT100001`) -> `Dr. Kavita Iyer` reserved `HDU-01` immediately (`ADM0100008`, `emergency`, `info_required`) -> Reception completed admin details while preserving `HDU-01` reserved.
+  - **Case D (Role Isolation)**: Reception blocked from `hsp_doctor.do`; Doctor blocked from `hsp_reception.do`.
+  - **Case E (Head Nurse & Capacity Flow)**: `hsp_nurse_manager.do` shows `Head Nurse — Ward Coverage` with collapsed historical shifts; `hsp_capacity.do` displays `Outpatient & admission request flow` separately from `2 / 10` inpatient occupancy.

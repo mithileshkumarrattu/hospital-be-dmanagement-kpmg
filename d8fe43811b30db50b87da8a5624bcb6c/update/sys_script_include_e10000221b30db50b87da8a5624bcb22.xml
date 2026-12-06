@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.DoctorAjax</api_name>
+        <caller_access/>
+        <client_callable>true</client_callable>
+        <description>GlideAjax controller for Hospital Doctor portal (x_2307780_sentin_0_hsp_doctor.do).</description>
+        <mobile_callable>false</mobile_callable>
+        <name>DoctorAjax</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var DoctorAjax = Class.create();
+DoctorAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
+
+    _json: function(obj) {
+        return JSON.stringify(obj);
+    },
+
+    getDashboard: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.DoctorService().getDoctorDashboard(
+                this.getParameter('sysparm_dept_id') || '',
+                this.getParameter('sysparm_status') || '',
+                this.getParameter('sysparm_search') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Doctor dashboard error: ' + ex.message });
+        }
+    },
+
+    getAppointmentDetails: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.DoctorService().getAppointmentDetails(
+                this.getParameter('sysparm_apt_id') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Consultation load error: ' + ex.message });
+        }
+    },
+
+    startConsultation: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.DoctorService().startConsultation(
+                this.getParameter('sysparm_apt_id') || '',
+                this.getParameter('sysparm_version') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Start consultation failed: ' + ex.message });
+        }
+    },
+
+    completeConsultation: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.DoctorService().completeConsultation(
+                this.getParameter('sysparm_apt_id') || '',
+                this.getParameter('sysparm_outcome') || 'outpatient_completed',
+                this.getParameter('sysparm_note') || '',
+                this.getParameter('sysparm_version') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Complete consultation failed: ' + ex.message });
+        }
+    },
+
+    requestAdmission: function() {
+        try {
+            var opts = JSON.parse(this.getParameter('sysparm_payload') || '{}');
+            return this._json(new x_2307780_sentin_0.DoctorService().requestAdmission(
+                this.getParameter('sysparm_apt_id') || '',
+                opts
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Admission request failed: ' + ex.message });
+        }
+    },
+
+    findImmediateBeds: function() {
+        try {
+            var opts = JSON.parse(this.getParameter('sysparm_payload') || '{}');
+            return this._json(new x_2307780_sentin_0.DoctorService().findImmediateBeds(
+                this.getParameter('sysparm_dept_id') || '',
+                opts
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Bed search failed: ' + ex.message });
+        }
+    },
+
+    requestCriticalPlacement: function() {
+        try {
+            var opts = JSON.parse(this.getParameter('sysparm_payload') || '{}');
+            return this._json(new x_2307780_sentin_0.DoctorService().requestCriticalPlacement(opts));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Critical placement failed: ' + ex.message });
+        }
+    },
+
+    withdrawAdmissionRequest: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.DoctorService().withdrawAdmissionRequest(
+                this.getParameter('sysparm_adm_id') || '',
+                this.getParameter('sysparm_reason') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Withdraw failed: ' + ex.message });
+        }
+    },
+
+    type: 'DoctorAjax'
+});]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 13:40:00</sys_created_on>
+        <sys_id>e10000221b30db50b87da8a5624bcb22</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>DoctorAjax</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_e10000221b30db50b87da8a5624bcb22</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 13:40:00</sys_updated_on>
+    </sys_script_include>
+</record_update>
