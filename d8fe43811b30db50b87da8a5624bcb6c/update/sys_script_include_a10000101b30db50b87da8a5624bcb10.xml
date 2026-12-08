@@ -867,6 +867,18 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         return this._json({ success: true, message: 'Returned to requesting doctor for clarification.' });
     },
 
+    extractReferral: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var opts = JSON.parse(this.getParameter('sysparm_payload') || '{}');
+        return this._json(new x_2307780_sentin_0.ReferralIntakeService().extractReferral(opts));
+    },
+
+    runPlacementCoordinator: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var intake = JSON.parse(this.getParameter('sysparm_payload') || '{}');
+        return this._json(new x_2307780_sentin_0.ReferralIntakeService().runPlacementCoordinator(intake));
+    },
+
     type: 'ReceptionAjax'
 });]]></script>
         <sys_class_name>sys_script_include</sys_class_name>

@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.WorkspaceAccess</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description>Server-side role-to-workspace resolver for the unified Sentinels entry page (hsp_home.do).</description>
+        <mobile_callable>false</mobile_callable>
+        <name>WorkspaceAccess</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var WorkspaceAccess = Class.create();
+WorkspaceAccess.prototype = {
+    initialize: function() {},
+
+    _hasExplicitRole: function(roleName) {
+        var gr = new GlideRecord('sys_user_has_role');
+        gr.addQuery('user', gs.getUserID());
+        gr.addQuery('role.name', roleName);
+        gr.setLimit(1);
+        gr.query();
+        return gr.hasNext();
+    },
+
+    getContext: function(requestedKey) {
+        if (!gs.isLoggedIn()) {
+            return { authenticated: false, user_name: '', display_name: '', workspaces: [], redirect_url: '' };
+        }
+        var uid = gs.getUserID();
+        var isAdmin = gs.hasRole('admin');
+        var workspaces = [];
+
+        var hasReception = isAdmin || gs.hasRole('x_2307780_sentin_0.reception');
+        var hasDoctor = isAdmin || gs.hasRole('x_2307780_sentin_0.doctor');
+        var hasNurse = isAdmin || gs.hasRole('x_2307780_sentin_0.nurse');
+        var hasMgr = isAdmin || gs.hasRole('x_2307780_sentin_0.ward_manager');
+        var hasHk = isAdmin || gs.hasRole('x_2307780_sentin_0.housekeeping');
+        var hasMaint = isAdmin || gs.hasRole('x_2307780_sentin_0.maintenance');
+        var hasCap = isAdmin || gs.hasRole('x_2307780_sentin_0.hospital_admin') || gs.hasRole('x_2307780_sentin_0.bed_admin');
+
+        // Family access: never auto-grant to generic admin unless they hold an explicit active stay grant
+        var hasFamily = false;
+        if (this._hasExplicitRole('x_2307780_sentin_0.family') && !isAdmin) {
+            hasFamily = true;
+        } else {
+            var ag = new GlideRecord('x_2307780_sentin_0_acc_grant');
+            ag.addQuery('portal_user', uid);
+            ag.addQuery('access_status', 'active');
+            ag.setLimit(1);
+            ag.query();
+            if (ag.hasNext()) hasFamily = true;
+        }
+
+        if (hasReception) {
+            workspaces.push({
+                key: 'reception',
+                title: 'Hospital Reception',
+                desc: 'Appointments, referral intake, admission requests, and bed reservations.',
+                url: '/x_2307780_sentin_0_hsp_reception.do',
+                badge: 'Front Desk'
+            });
+        }
+        if (hasDoctor) {
+            workspaces.push({
+                key: 'doctor',
+                title: 'Hospital Doctor',
+                desc: 'Outpatient consultations, routine admission orders, and critical immediate holds.',
+                url: '/x_2307780_sentin_0_hsp_doctor.do',
+                badge: 'Clinical'
+            });
+        }
+        if (hasNurse) {
+            var wardNote = 'Active ward coverage determines your patient queue and transfers.';
+            var ns = new GlideRecord('x_2307780_sentin_0_nurse_shift');
+            ns.addQuery('nurse', uid);
+            ns.addQuery('coverage_status', 'IN', 'on_duty,covering');
+            var nowStr = new GlideDateTime().getValue();
+            ns.addQuery('shift_start', '<=', nowStr);
+            ns.addQuery('shift_end', '>=', nowStr);
+            ns.setLimit(1);
+            ns.query();
+            if (ns.next()) wardNote = 'Active coverage: ' + (ns.getDisplayValue('ward') || 'Assigned ward');
+            workspaces.push({
+                key: 'nurse',
+                title: 'Hospital Nursing',
+                desc: wardNote,
+                url: '/x_2307780_sentin_0_hsp_nurse.do',
+                badge: 'Ward Nursing'
+            });
+        }
+        if (hasHk) {
+            workspaces.push({
+                key: 'housekeeping',
+                title: 'Hospital Housekeeping',
+                desc: 'Bed turnover cleaning and bedside linen requests.',
+                url: '/x_2307780_sentin_0_hsp_housekeeping.do',
+                badge: 'Turnover'
+            });
+        }
+        if (hasMaint) {
+            workspaces.push({
+                key: 'maintenance',
+                title: 'Maintenance Administration',
+                desc: 'Bed faults, repair assignments, escalations, and readiness handoff.',
+                url: '/x_2307780_sentin_0_hsp_maintenance.do',
+                badge: 'Engineering'
+            });
+        }
+        if (hasCap) {
+            workspaces.push({
+                key: 'capacity',
+                title: 'Hospital Administration',
+                desc: 'Live hospital occupancy, delays, date planning, and AI bottleneck insights.',
+                url: '/x_2307780_sentin_0_hsp_capacity.do',
+                badge: 'Operations'
+            });
+        }
+        if (hasMgr) {
+            workspaces.push({
+                key: 'ward_manager',
+                title: 'Head Nurse — Ward Coverage',
+                desc: 'Pre-shift ward coverage setup and unassigned stay reconciliation.',
+                url: '/x_2307780_sentin_0_hsp_nurse_manager.do',
+                badge: 'Coverage Setup'
+            });
+        }
+        if (hasFamily) {
+            workspaces.push({
+                key: 'family',
+                title: 'Family & Attendant Updates',
+                desc: 'Consented stay progress, location status, and bedside requests.',
+                url: '/x_2307780_sentin_0_hsp_family.do',
+                badge: 'Attendant'
+            });
+        }
+
+        // Resolve safe redirect URL
+        var redirectUrl = '';
+        var reqKey = (requestedKey || '').trim();
+        if (reqKey) {
+            for (var i = 0; i < workspaces.length; i++) {
+                if (workspaces[i].key === reqKey) {
+                    redirectUrl = workspaces[i].url;
+                    break;
+                }
+            }
+        } else if (workspaces.length === 1) {
+            redirectUrl = workspaces[0].url;
+        }
+
+        return {
+            authenticated: true,
+            user_name: gs.getUserName(),
+            display_name: gs.getUserDisplayName(),
+            is_admin: isAdmin,
+            workspaces: workspaces,
+            redirect_url: redirectUrl
+        };
+    },
+
+    type: 'WorkspaceAccess'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-08 20:42:00</sys_created_on>
+        <sys_id>e20000011b30db50b87da8a5624bcb01</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>WorkspaceAccess</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_e20000011b30db50b87da8a5624bcb01</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-08 20:42:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

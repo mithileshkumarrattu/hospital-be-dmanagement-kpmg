@@ -109,3 +109,14 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
   - **Case C (Critical Immediate Bed)**: `Arjun Nair Lab` (`PAT0100008`, `APT100001`) -> `Dr. Kavita Iyer` reserved `HDU-01` immediately (`ADM0100008`, `emergency`, `info_required`) -> Reception completed admin details while preserving `HDU-01` reserved.
   - **Case D (Role Isolation)**: Reception blocked from `hsp_doctor.do`; Doctor blocked from `hsp_reception.do`.
   - **Case E (Head Nurse & Capacity Flow)**: `hsp_nurse_manager.do` shows `Head Nurse — Ward Coverage` with collapsed historical shifts; `hsp_capacity.do` displays `Outpatient & admission request flow` separately from `2 / 10` inpatient occupancy.
+
+## [2026-12-08 21:00] Unified Entry, Draft-Safe Reception, Persistent Two-Nurse Transfers, Referral AI & Clean Lab Reset
+- **Latest Rollback Context**: `8497d3998d4113107f44c80eefbfba1c`.
+- **Key Enhancements**:
+  - **Unified Entry (`hsp_home.do` + `WorkspaceAccess`)**: Single authenticated URL `/x_2307780_sentin_0_hsp_home.do` routing users by real roles (1 workspace -> auto-redirect; >1 -> authorized switcher; admin never auto-treated as family).
+  - **Reception Draft-Loss Fix (`hsp_reception.do`)**: Split `#srAptFormHost` and `#srAptListHost`, bound `oninput` handlers on all inputs, added monotonic sequence guards (`aptSearchSeq`, `aptDocSeq`, `aptSlotSeq`), and explicit loading/empty/retry states.
+  - **Persistent Two-Nurse Transfers (`NurseAjax` + `hsp_nurse.do`)**: Shared `Transfers` section on Home & Ward tasks across `Requested` -> `Accepted` -> `In transit` -> `Completed`, with `Accept & hold bed`, `Decline`, `Confirm departure`, `Confirm arrival`, `Cancel`, and `Prepare handoff`.
+  - **Referral Intake & Placement Coordinator (`ReferralIntakeService` + `ReceptionAjax` + `hsp_reception.do`)**: Added `Review referral (AI)` with PDF/image validation, `"Extract from pasted text"`, prescription-only authority guard, and bounded 5-step Placement Coordinator (`readReviewedIntake` -> `checkReferralRequirements` -> `findCompatibleBeds` -> `explainNoMatch` -> `preparePlacementProposal`).
+  - **Capacity AI Diagnostics (`CapacityService` + `CapacityAjax`)**: Added `getAiDiagnostics` and cleaned fallback labels (`Calculated summary · AI unavailable`).
+- **Clean Lab Baseline (`sentinels-lab`)**:
+  - Private backup saved outside Git; 11 disposable tables cleared in dependency order; all 10 beds `vacant / ready`; Nurse A (`Medical Ward A`) & Nurse B (`Medical Ward B`) staffed with 8-hour shifts; 3 doctor profiles preserved.

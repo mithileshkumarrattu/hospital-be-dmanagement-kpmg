@@ -95,6 +95,14 @@ CapacityAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         }
     },
 
+    getAiDiagnostics: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.CapacityService().getAiDiagnostics());
+        } catch (ex) {
+            return this._json({ success: false, message: 'AI diagnostics failed: ' + ex.message });
+        }
+    },
+
     type: 'CapacityAjax'
 });]]></script>
         <sys_class_name>sys_script_include</sys_class_name>

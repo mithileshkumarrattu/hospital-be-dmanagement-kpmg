@@ -197,3 +197,13 @@
 - **[LEFT TO DO]**:
   - User manual walkthrough of Doctor, Reception, Head Nurse, and Capacity portals on `sentinels-lab`.
   - Optional: confirm cleaner email receipt in `terminatortheboss65@gmail.com` inbox and activate Now Assist Skill Configuration if generative AI summaries are desired.
+
+## [2026-12-08 21:00] Final Integration: Unified Entry, Transfer Persistence, Reception Fixes, Referral AI & Clean Reset
+- **[BUILT] Unified Entry (`WorkspaceAccess`, `hsp_home.do`, `sys_security_acl_e2000011...`)**: Single authenticated link `/x_2307780_sentin_0_hsp_home.do` resolving authorized workspaces server-side.
+- **[BUILT] Reception Draft-Loss & Dropdown Fixes (`hsp_reception.do`)**: Decoupled `#srAptFormHost` from background list refreshes (`#srAptListHost`), added `oninput` draft bindings, monotonic request sequence guards, and explicit doctor/slot error states.
+- **[BUILT] Simplified Two-Nurse Transfers (`NurseAjax`, `hsp_nurse.do`)**: Persistent `Transfers` section on Home & Ward tasks across all 4 stages (`Requested` -> `Accepted` -> `In transit` -> `Completed`) + `acceptTransfer`, `declineTransfer`, `cancelTransfer`, and `prepareTransferHandoff`.
+- **[BUILT] Referral Intake & Placement Coordinator (`ReferralIntakeService`, `ReceptionAjax`, `hsp_reception.do`)**: Structured referral extraction, prescription-only authority guard, and 5-step Placement Coordinator with human confirmation before atomic bed hold.
+- **[BUILT] Clean Lab Reset & Pre-Demo Coverage (`sentinels-lab`, rollback `8497d3998d4113107f44c80eefbfba1c`)**: Cleared disposable synthetic records after private backup; verified 10/10 beds `vacant / ready`; staffed Nurse A (`cbb9df958d8113107f44c80eefbfba8a`) & Nurse B (`cfb9df958d8113107f44c80eefbfba8e`).
+- **[LEFT TO DO]**:
+  - Owner manual walkthrough of the 111-case checklist (`Sentinels-Manual-Checks.html`) on `sentinels-lab`.
+  - If native Now Assist model output is desired in `hsp_capacity.do`, activate both custom skills (`581d44337cfc13107f4420271381ebee`, `411d84337cfc13107f4420271381eb63`) via **All -> Now Assist Admin -> Features -> Custom skills -> Activate skill**.

@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2307780_sentin_0.ReferralIntakeService</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description>Referral document/text extraction and bounded 5-step Placement Coordinator for Hospital Reception.</description>
+        <mobile_callable>false</mobile_callable>
+        <name>ReferralIntakeService</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var ReferralIntakeService = Class.create();
+ReferralIntakeService.prototype = {
+    initialize: function() {},
+
+    _isReceptionAuthorized: function() {
+        return gs.isLoggedIn() && (
+            gs.hasRole('x_2307780_sentin_0.reception') ||
+            gs.hasRole('x_2307780_sentin_0.hospital_admin') ||
+            gs.hasRole('x_2307780_sentin_0.bed_admin') ||
+            gs.hasRole('admin')
+        );
+    },
+
+    extractReferral: function(opts) {
+        if (!this._isReceptionAuthorized()) return { success: false, message: 'Reception authority required.' };
+        opts = opts || {};
+        var mode = opts.mode || 'text';
+        var rawText = (opts.text || '').trim();
+        var fileName = (opts.file_name || '').trim();
+        var fileSize = parseInt(opts.file_size || '0', 10) || 0;
+
+        if (mode === 'file') {
+            if (!fileName) return { success: false, message: 'Select a PDF, PNG, or JPEG file to review.' };
+            if (!/\.(pdf|png|jpe?g)$/i.test(fileName)) {
+                return { success: false, message: 'Unsupported file type. Upload a PDF, PNG, or JPEG document.' };
+            }
+            if (fileSize > 5242880) {
+                return { success: false, message: 'File exceeds the 5 MB intake limit.' };
+            }
+            if (!rawText) {
+                return {
+                    success: true,
+                    extraction_mode: 'docintel_unavailable',
+                    label: 'Document Intelligence OCR unavailable on this lab — paste text or enter manually',
+                    proposed: {},
+                    warnings: ['Binary/scanned document extraction requires Document Intelligence configuration on this lab. Paste referral text or complete fields manually.']
+                };
+            }
+        }
+
+        if (!rawText) {
+            return { success: false, message: 'Paste referral text or upload a readable document.' };
+        }
+        if (rawText.length > 15000) {
+            rawText = rawText.substring(0, 15000);
+        }
+
+        // Reject embedded prompt-injection instructions (treat document strictly as data)
+        var warnings = [];
+        if (/ignore (all )?previous|skip approval|auto.?reserve|bypass/i.test(rawText)) {
+            warnings.push('Document contained instruction-like text that was ignored; only factual intake fields are extracted.');
+        }
+
+        var proposed = {
+            patient_name: '',
+            mobile_phone: '',
+            source_facility: '',
+            referring_doctor: '',
+            referral_reference: '',
+            department_id: '',
+            department_name: '',
+            care_level: '',
+            requested_tier: '',
+            oxygen_required: false,
+            ventilator_required: false,
+            isolation_required: false
+        };
+
+        var m;
+        m = rawText.match(/(?:Patient(?:\s+Name)?)\s*[:\-]?\s*([A-Za-z][A-Za-z\s.'-]{1,60}?)(?:\r?\n|$|Mobile|Phone|Reference|DOB)/i);
+        if (m) proposed.patient_name = m[1].trim();
+
+        m = rawText.match(/(?:Mobile|Phone|Contact)\s*[:\-]?\s*(\+?[0-9][0-9\s\-()]{6,18}[0-9])/i);
+        if (m) proposed.mobile_phone = m[1].trim();
+
+        m = rawText.match(/(?:Sending facility|Source facility|Hospital|From)\s*[:\-]?\s*([^\r\n]{3,80})/i);
+        if (m) proposed.source_facility = m[1].trim();
+
+        m = rawText.match(/(?:Referring doctor|Referred by|Doctor)\s*[:\-]?\s*(Dr\.?\s*[A-Za-z][A-Za-z\s.'()-]{1,60})/i);
+        if (m) proposed.referring_doctor = m[1].trim();
+
+        m = rawText.match(/(?:Reference|Ref(?:\s*No\.?)?)\s*[:\-]?\s*([A-Za-z0-9\-_]{3,40})/i);
+        if (m) proposed.referral_reference = m[1].trim();
+
+        m = rawText.match(/(?:Receiving department requested|Department)\s*[:\-]?\s*([A-Za-z\s]{3,50})/i);
+        var deptPhrase = m ? m[1].replace(/\.$/, '').trim() : '';
+
+        // Map explicitly named department to configured x_2307780_sentin_0_dept
+        var dGr = new GlideRecord('x_2307780_sentin_0_dept');
+        dGr.addQuery('active', true);
+        dGr.query();
+        while (dGr.next()) {
+            var dName = dGr.getValue('name') || '';
+            if ((deptPhrase && deptPhrase.toLowerCase().indexOf(dName.toLowerCase()) > -1) ||
+                rawText.toLowerCase().indexOf(dName.toLowerCase()) > -1) {
+                proposed.department_id = dGr.getUniqueValue();
+                proposed.department_name = dName;
+                break;
+            }
+        }
+
+        if (/\bICU\b|intensive care/i.test(rawText)) proposed.care_level = 'icu';
+        else if (/\bHDU\b|high dependency/i.test(rawText)) proposed.care_level = 'hdu';
+        else if (/surgical|post-?op/i.test(rawText)) proposed.care_level = 'surgical';
+        else if (/general ward|general care/i.test(rawText)) proposed.care_level = 'general';
+
+        if (/private room/i.test(rawText)) proposed.requested_tier = 'private';
+        else if (/semi-?private/i.test(rawText)) proposed.requested_tier = 'semi_private';
+        else if (/shared|general ward/i.test(rawText)) proposed.requested_tier = 'general_ward';
+
+        if (/\boxygen\b|\bO2\b/i.test(rawText)) proposed.oxygen_required = true;
+        if (/\bventilator\b/i.test(rawText)) proposed.ventilator_required = true;
+        if (/\bisolation\b/i.test(rawText)) proposed.isolation_required = true;
+
+        var hasRx = /\bRx\b|prescription|tablet|mg\b|capsule|syrup/i.test(rawText);
+        var hasReferralAuth = !!(proposed.referral_reference || proposed.referring_doctor || /inter-?hospital referral|admission order/i.test(rawText));
+        var isPrescriptionOnly = hasRx && !hasReferralAuth;
+        if (isPrescriptionOnly) {
+            warnings.push('Prescription-only text detected without referral/admission authority. Demographics may be reviewed, but direct admission requires authorized referral or doctor order.');
+        }
+
+        return {
+            success: true,
+            extraction_mode: 'structured_text_extraction',
+            label: 'Structured text extraction (review and confirm before saving)',
+            is_prescription_only: isPrescriptionOnly,
+            proposed: proposed,
+            warnings: warnings
+        };
+    },
+
+    runPlacementCoordinator: function(intake) {
+        if (!this._isReceptionAuthorized()) return { success: false, message: 'Reception authority required.' };
+        intake = intake || {};
+        var steps = [];
+
+        // Step 1: readReviewedIntake
+        var patientName = (intake.patient_name || '').trim();
+        var mobile = (intake.mobile_phone || '').trim();
+        var deptId = (intake.department_id || '').trim();
+        var careLevel = (intake.care_level || 'general').trim();
+        var refNum = (intake.referral_reference || '').trim();
+        var isRxOnly = !!intake.is_prescription_only;
+        steps.push({
+            tool: 'readReviewedIntake',
+            status: 'completed',
+            summary: 'Read intake for ' + (patientName || 'Unnamed patient') + ' (Dept: ' + (intake.department_name || deptId || 'Unspecified') + ', Care: ' + careLevel + ').'
+        });
+
+        // Step 2: checkReferralRequirements
+        var missing = [];
+        if (!patientName) missing.push('Patient full name');
+        if (!mobile) missing.push('Mobile phone');
+        if (!deptId) missing.push('Receiving department');
+        if (!refNum) missing.push('Authorized referral reference');
+        if (isRxOnly) missing.push('Clinical/referral admission authorization (prescription alone is insufficient)');
+
+        if (missing.length > 0) {
+            steps.push({
+                tool: 'checkReferralRequirements',
+                status: 'clarification_required',
+                summary: 'Missing required items: ' + missing.join(', ') + '.'
+            });
+            return {
+                success: true,
+                coordinator_mode: 'rule_based_coordinator',
+                label: 'Placement Coordinator (Rule-based — AI Agent Studio inactive on lab)',
+                steps: steps,
+                missing_fields: missing,
+                compatible_beds: [],
+                blockers: [],
+                proposal: {
+                    action: 'clarify',
+                    reason: 'Complete missing required details (' + missing.join(', ') + ') before reserving a bed.'
+                }
+            };
+        }
+        steps.push({
+            tool: 'checkReferralRequirements',
+            status: 'completed',
+            summary: 'All required intake & referral authority fields verified (' + refNum + ').'
+        });
+
+        // Step 3: findCompatibleBeds
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var liveState = resolver.reconcileAndGetLiveState();
+        var eligible = [];
+        var blockers = [];
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        bGr.orderBy('display_order');
+        bGr.setLimit(100);
+        bGr.query();
+        while (bGr.next()) {
+            var rm = bGr.room.getRefRecord();
+            if (!rm.isValidRecord() || rm.getValue('active') != '1') continue;
+            var wd = rm.ward.getRefRecord();
+            if (!wd.isValidRecord() || wd.getValue('active') != '1') continue;
+            if (wd.getValue('department') !== deptId) continue;
+            var eff = resolver.computeBedState(bGr, liveState, wd.getValue('placement_status') || 'open');
+            var bCode = bGr.getValue('bed_code');
+            var bCare = bGr.getValue('care_level') || wd.getValue('care_level') || 'general';
+            if (eff.state_key !== 'available') {
+                blockers.push(bCode + ' (' + wd.getValue('name') + '): ' + eff.state_label);
+                continue;
+            }
+            if (careLevel && bCare !== careLevel) {
+                blockers.push(bCode + ' (' + wd.getValue('name') + '): Care level is ' + bCare + ', requested ' + careLevel);
+                continue;
+            }
+            if (intake.oxygen_required && bGr.getValue('oxygen_available') != '1' && rm.getValue('oxygen_available') != '1') {
+                blockers.push(bCode + ': No oxygen supply');
+                continue;
+            }
+            if (intake.ventilator_required && bGr.getValue('ventilator_capable') != '1' && rm.getValue('ventilator_capable') != '1') {
+                blockers.push(bCode + ': Not ventilator-capable');
+                continue;
+            }
+            if (intake.isolation_required && bGr.getValue('isolation_capable') != '1' && rm.getValue('isolation_capable') != '1') {
+                blockers.push(bCode + ': Not isolation-capable');
+                continue;
+            }
+            eligible.push({
+                bed_id: bGr.getUniqueValue(),
+                bed_code: bCode,
+                ward_name: wd.getValue('name'),
+                room_label: rm.getValue('label_name') || rm.getValue('code'),
+                tier_display: rm.getDisplayValue('tier'),
+                care_level: bCare
+            });
+        }
+        steps.push({
+            tool: 'findCompatibleBeds',
+            status: 'completed',
+            summary: eligible.length + ' compatible ready bed(s) found via BedStateResolver.'
+        });
+
+        // Step 4 & 5: explainNoMatch or preparePlacementProposal
+        if (eligible.length === 0) {
+            steps.push({
+                tool: 'explainNoMatch',
+                status: 'completed',
+                summary: blockers.length > 0 ? blockers.slice(0, 4).join('; ') : 'No beds configured in selected department.'
+            });
+            steps.push({
+                tool: 'preparePlacementProposal',
+                status: 'completed',
+                summary: 'Proposed action: Place on Waiting Queue (human confirmation required).'
+            });
+            return {
+                success: true,
+                coordinator_mode: 'rule_based_coordinator',
+                label: 'Placement Coordinator (Rule-based — AI Agent Studio inactive on lab)',
+                steps: steps,
+                missing_fields: [],
+                compatible_beds: [],
+                blockers: blockers.slice(0, 6),
+                proposal: {
+                    action: 'waitlist',
+                    reason: 'No compatible ready bed available; confirm to add patient to Waiting Queue.'
+                }
+            };
+        }
+
+        var top = eligible[0];
+        steps.push({
+            tool: 'preparePlacementProposal',
+            status: 'completed',
+            summary: 'Proposed bed: ' + top.bed_code + ' (' + top.ward_name + ' · ' + top.room_label + '). Awaiting human confirmation.'
+        });
+        return {
+            success: true,
+            coordinator_mode: 'rule_based_coordinator',
+            label: 'Placement Coordinator (Rule-based — AI Agent Studio inactive on lab)',
+            steps: steps,
+            missing_fields: [],
+            compatible_beds: eligible,
+            blockers: blockers.slice(0, 4),
+            proposal: {
+                action: 'reserve_bed',
+                bed_id: top.bed_id,
+                bed_code: top.bed_code,
+                ward_name: top.ward_name,
+                reason: 'Compatible ready bed ' + top.bed_code + ' matches department and care requirements.'
+            }
+        };
+    },
+
+    type: 'ReferralIntakeService'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-08 20:45:00</sys_created_on>
+        <sys_id>e20000201b30db50b87da8a5624bcb20</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>ReferralIntakeService</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sys_script_include_e20000201b30db50b87da8a5624bcb20</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-08 20:45:00</sys_updated_on>
+    </sys_script_include>
+</record_update>

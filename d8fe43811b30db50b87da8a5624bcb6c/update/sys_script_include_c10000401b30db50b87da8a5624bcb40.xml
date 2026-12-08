@@ -543,21 +543,45 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             }
         }
 
-        // 4. Open Transfers involving nurse's ward(s)
+        // 4. Transfers involving nurse's ward(s) (open + completed in last 24h)
         var transfers = [];
         if (scopeWardIds.length > 0) {
+            var wardDeptMap = {};
+            for (var wdKey in ctx.ward_map) {
+                if (Object.prototype.hasOwnProperty.call(ctx.ward_map, wdKey)) {
+                    var wdRec = new GlideRecord('x_2307780_sentin_0_ward');
+                    if (wdRec.get(wdKey)) wardDeptMap[wdRec.getValue('department')] = wdKey;
+                }
+            }
             var tGr = new GlideRecord('x_2307780_sentin_0_transfer');
-            tGr.addQuery('transfer_state', 'IN', 'requested,dest_held,departed_source');
-            tGr.orderBy('requested_at');
-            tGr.setLimit(100);
+            var qcTr = tGr.addQuery('transfer_state', 'IN', 'requested,dest_held,departed_source');
+            var cutoff24h = new GlideDateTime();
+            cutoff24h.addSeconds(-86400);
+            var qcDone = qcTr.addOrCondition('transfer_state', 'completed');
+            qcDone.addCondition('arrived_at', '>=', cutoff24h.getValue());
+            tGr.orderByDesc('requested_at');
+            tGr.setLimit(50);
             tGr.query();
             while (tGr.next()) {
                 var tSrcAlloc = tGr.source_allocation.getRefRecord();
                 var tSrcBed = tSrcAlloc.isValidRecord() ? tSrcAlloc.bed.getRefRecord() : null;
                 var srcWard = resolver.getBedWardId(tSrcBed);
                 var dstWard = tGr.getValue('dest_ward') || '';
-                if (!ctx.ward_map[srcWard] && !ctx.ward_map[dstWard] && !ctx.is_manager) continue;
-                if (selectedWardId && srcWard !== selectedWardId && dstWard !== selectedWardId) continue;
+                var dstDept = tGr.getValue('dest_department') || '';
+                var isSrcWard = !!ctx.ward_map[srcWard];
+                var isDstWard = !!ctx.ward_map[dstWard] || (!dstWard && !!wardDeptMap[dstDept]);
+                if (!isSrcWard && !isDstWard && !ctx.is_manager) continue;
+                if (selectedWardId && srcWard !== selectedWardId && dstWard !== selectedWardId && !(!dstWard && wardDeptMap[dstDept] === selectedWardId)) continue;
+
+                var tState = tGr.getValue('transfer_state') || 'requested';
+                var srcWardNm = tGr.getDisplayValue('source_allocation.bed.room.ward') || 'Source ward';
+                var dstWardNm = tGr.getDisplayValue('dest_ward') || tGr.getDisplayValue('dest_department') || 'Destination ward';
+                var stageLabel = tState === 'requested' ? 'Requested' : (tState === 'dest_held' ? 'Accepted' : (tState === 'departed_source' ? 'In transit' : (tState === 'completed' ? 'Completed' : tState)));
+                var nextOwner = 'Completed';
+                if (tState === 'requested') nextOwner = 'Next: ' + dstWardNm + ' accepts & holds bed';
+                else if (tState === 'dest_held') nextOwner = 'Next: ' + srcWardNm + ' confirms departure';
+                else if (tState === 'departed_source') nextOwner = 'Next: ' + dstWardNm + ' confirms arrival';
+
                 transfers.push({
                     sys_id: tGr.getUniqueValue(),
                     transfer_mod: parseInt(tGr.getValue('sys_mod_count') || '0', 10),
@@ -565,17 +589,26 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                     admission_id: tGr.getValue('admission'),
                     adm_number: tGr.getDisplayValue('admission'),
                     patient_name: tGr.getDisplayValue('admission.patient'),
-                    transfer_state: tGr.getValue('transfer_state'),
+                    transfer_state: tState,
+                    stage_label: stageLabel,
+                    next_owner_label: nextOwner,
+                    direction: isSrcWard ? 'outgoing' : 'incoming',
                     transfer_reason: tGr.getValue('transfer_reason') || '',
                     source_bed_code: tGr.getDisplayValue('source_allocation.bed') || '',
                     source_ward_id: srcWard,
-                    source_ward_name: tGr.getDisplayValue('source_allocation.bed.room.ward') || '',
+                    source_ward_name: srcWardNm,
+                    dest_department_id: dstDept,
                     dest_ward_id: dstWard,
-                    dest_ward_name: tGr.getDisplayValue('dest_ward') || '',
-                    dest_bed_code: tGr.getDisplayValue('dest_bed') || 'Awaiting bed assignment',
+                    dest_ward_name: dstWardNm,
+                    dest_bed_code: tGr.getDisplayValue('dest_bed') || 'Pending acceptance',
                     dest_allocation_id: tGr.getValue('dest_allocation') || '',
-                    can_depart_source: !!ctx.ward_map[srcWard] && (tGr.getValue('transfer_state') === 'dest_held' || tGr.getValue('transfer_state') === 'requested'),
-                    can_arrive_dest: !!ctx.ward_map[dstWard] && tGr.getValue('transfer_state') === 'departed_source'
+                    requested_at: tGr.getDisplayValue('requested_at') || '',
+                    departed_at: tGr.getDisplayValue('departed_at') || '',
+                    arrived_at: tGr.getDisplayValue('arrived_at') || '',
+                    can_accept_dest: isDstWard && tState === 'requested',
+                    can_cancel_source: isSrcWard && (tState === 'requested' || tState === 'dest_held'),
+                    can_depart_source: isSrcWard && tState === 'dest_held',
+                    can_arrive_dest: isDstWard && tState === 'departed_source'
                 });
             }
         }
@@ -985,6 +1018,136 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         this._autoAssignInbound(tr.getValue('admission'), dstWardId);
 
         return this._json({ success: true, message: 'Transfer complete. Patient arrived at destination ward.' });
+    },
+
+    acceptTransfer: function() {
+        if (!this._hasNurseRole()) return this._deny();
+        var ctx = this._resolveContext();
+        var trId = this.getParameter('sysparm_transfer_id') || '';
+        var destBedId = this.getParameter('sysparm_dest_bed_id') || '';
+        if (!trId || !destBedId) return this._json({ success: false, message: 'Transfer ID and destination bed are required.' });
+
+        var tr = new GlideRecord('x_2307780_sentin_0_transfer');
+        if (!tr.get(trId)) return this._json({ success: false, message: 'Transfer not found.' });
+        if (tr.getValue('transfer_state') !== 'requested') {
+            return this._json({ success: false, conflict: true, message: 'Transfer is no longer awaiting acceptance (currently ' + tr.getValue('transfer_state') + ').' });
+        }
+
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        var val = handler._validateBedForPlacement(destBedId, {});
+        if (!val.eligible) return this._json({ success: false, conflict: true, message: val.reason });
+        var destWardId = val.wardGr.getUniqueValue();
+        if (!this._hasWardAuthority(ctx, destWardId)) return this._deny('Only an authorized nurse on the receiving ward can accept this transfer.');
+
+        var dAlloc = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+        dAlloc.initialize();
+        dAlloc.setValue('admission', tr.getValue('admission'));
+        dAlloc.setValue('bed', destBedId);
+        dAlloc.setValue('status', 'held');
+        dAlloc.setValue('purpose', 'transfer');
+        dAlloc.setValue('held_by', ctx.user_id);
+        dAlloc.setValue('held_at', new GlideDateTime().getValue());
+        dAlloc.setValue('claim_key', destBedId + ':active');
+        var destAllocId = dAlloc.insert();
+        if (!destAllocId) return this._json({ success: false, conflict: true, message: 'Destination bed was just reserved by someone else.' });
+
+        val.bedGr.setValue('occupancy', 'held');
+        val.bedGr.update();
+
+        tr.setValue('dest_ward', destWardId);
+        tr.setValue('dest_bed', destBedId);
+        tr.setValue('dest_allocation', destAllocId);
+        tr.setValue('transfer_state', 'dest_held');
+        tr.setValue('accepted_by', ctx.user_id);
+        tr.setValue('accepted_at', new GlideDateTime().getValue());
+        tr.update();
+
+        return this._json({ success: true, message: 'Transfer accepted and bed ' + val.bedGr.getValue('bed_code') + ' reserved.' });
+    },
+
+    declineTransfer: function() {
+        return this.cancelTransfer();
+    },
+
+    cancelTransfer: function() {
+        if (!this._hasNurseRole()) return this._deny();
+        var ctx = this._resolveContext();
+        var trId = this.getParameter('sysparm_transfer_id') || '';
+        var reason = (this.getParameter('sysparm_reason') || '').trim() || 'Cancelled by nursing';
+        var tr = new GlideRecord('x_2307780_sentin_0_transfer');
+        if (!tr.get(trId)) return this._json({ success: false, message: 'Transfer not found.' });
+        var curSt = tr.getValue('transfer_state');
+        if (curSt === 'departed_source' || curSt === 'completed' || curSt === 'cancelled') {
+            return this._json({ success: false, conflict: true, message: 'Cannot cancel or decline a transfer in state ' + curSt + '.' });
+        }
+
+        var srcAlloc = tr.source_allocation.getRefRecord();
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var srcWardId = srcAlloc.isValidRecord() ? resolver.getBedWardId(srcAlloc.bed.getRefRecord()) : '';
+        var dstWardId = tr.getValue('dest_ward') || '';
+        if (!this._hasWardAuthority(ctx, srcWardId) && !this._hasWardAuthority(ctx, dstWardId) && !ctx.is_manager) {
+            return this._deny('Ward authority required to cancel or decline this transfer.');
+        }
+
+        var dstAllocId = tr.getValue('dest_allocation');
+        if (dstAllocId) {
+            var dAl = new GlideRecord('x_2307780_sentin_0_bed_alloc');
+            if (dAl.get(dstAllocId) && dAl.getValue('status') === 'held') {
+                dAl.setValue('status', 'released');
+                dAl.setValue('released_at', new GlideDateTime().getValue());
+                dAl.setValue('claim_key', '');
+                dAl.update();
+                var dBed = dAl.bed.getRefRecord();
+                if (dBed.isValidRecord() && dBed.getValue('occupancy') === 'held') {
+                    dBed.setValue('occupancy', 'vacant');
+                    dBed.update();
+                }
+            }
+        }
+        tr.setValue('transfer_state', 'cancelled');
+        tr.setValue('transfer_reason', (tr.getValue('transfer_reason') || '') + ' [' + reason + ']');
+        tr.update();
+        return this._json({ success: true, message: 'Transfer closed before departure; source bed remains occupied.' });
+    },
+
+    prepareTransferHandoff: function() {
+        if (!this._hasNurseRole()) return this._deny();
+        var ctx = this._resolveContext();
+        var trId = this.getParameter('sysparm_transfer_id') || '';
+        var tr = new GlideRecord('x_2307780_sentin_0_transfer');
+        if (!tr.get(trId)) return this._json({ success: false, message: 'Transfer not found.' });
+
+        var srcAlloc = tr.source_allocation.getRefRecord();
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var srcWardId = srcAlloc.isValidRecord() ? resolver.getBedWardId(srcAlloc.bed.getRefRecord()) : '';
+        var dstWardId = tr.getValue('dest_ward') || '';
+        if (!this._hasWardAuthority(ctx, srcWardId) && !this._hasWardAuthority(ctx, dstWardId) && !ctx.is_manager) {
+            return this._deny('Ward authority required to prepare handoff.');
+        }
+
+        var adm = tr.admission.getRefRecord();
+        var reqs = [];
+        if (adm.isValidRecord()) {
+            if (adm.getValue('oxygen_required') == '1') reqs.push('Oxygen');
+            if (adm.getValue('ventilator_required') == '1') reqs.push('Ventilator');
+            if (adm.getValue('isolation_required') == '1') reqs.push('Isolation');
+        }
+        var tState = tr.getValue('transfer_state');
+        var srcTxt = (tr.getDisplayValue('source_allocation.bed.room.ward') || 'Source') + ' (' + (tr.getDisplayValue('source_allocation.bed') || '?') + ')';
+        var dstTxt = (tr.getDisplayValue('dest_ward') || tr.getDisplayValue('dest_department') || 'Destination') + ' (' + (tr.getDisplayValue('dest_bed') || 'Pending') + ')';
+        var summary = [
+            'Transfer ' + tr.getValue('number') + ' · Stay ' + tr.getDisplayValue('admission'),
+            'Route: ' + srcTxt + ' -> ' + dstTxt,
+            'Stage: ' + tState + ' | Reason: ' + (tr.getValue('transfer_reason') || 'Not recorded'),
+            'Equipment/Isolation: ' + (reqs.length > 0 ? reqs.join(', ') : 'Standard'),
+            'Source milestone: ' + (tr.getDisplayValue('departed_at') || tr.getDisplayValue('requested_at') || 'Pending')
+        ];
+        return this._json({
+            success: true,
+            mode: 'factual_handoff_draft',
+            draft: summary.join('\n'),
+            disclaimer: 'Factual operational handoff draft — review before sharing. No clinical orders or transfer changes were made.'
+        });
     },
 
     recordDischargePlanned: function() {

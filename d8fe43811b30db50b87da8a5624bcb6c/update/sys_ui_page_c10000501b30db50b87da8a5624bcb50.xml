@@ -184,6 +184,35 @@
     return 'sr-b-oos';
   }
 
+  function renderTransfersSection(trs) {
+    var html = '<section class="sr-surface" aria-label="Transfers"><div class="sr-sec-head"><div><h3>Transfers</h3><p class="sr-sub">Shared transfer tracker across sending and receiving wards.</p></div><span class="sr-badge sr-b-occ">' + trs.length + '</span></div>';
+    if (trs.length === 0) {
+      html += '<div class="sr-card sr-empty">No active or recent transfers for your ward.</div>';
+    } else {
+      html += '<div class="sr-stack">';
+      for (var ti = 0; ti < trs.length; ti++) {
+        var t = trs[ti];
+        var stCls = t.transfer_state === 'completed' ? 'sr-b-ready' : (t.transfer_state === 'departed_source' ? 'sr-b-occ' : 'sr-b-held');
+        html += '<div class="sr-card sr-row-card" style="background:#FFFFFF;"><div>' +
+          '<div class="sr-pills-row"><span class="sr-mono-id">' + esc(t.number) + '</span><span class="sr-badge ' + stCls + '">' + esc(t.stage_label || t.transfer_state) + '</span><span class="sr-mono-id">' + esc(t.adm_number) + '</span></div>' +
+          '<div class="sr-pat-name">' + esc(t.patient_name) + ' · ' + esc(t.source_bed_code) + ' → ' + esc(t.dest_bed_code) + '</div>' +
+          '<div class="sr-meta">' + esc(t.source_ward_name) + ' → ' + esc(t.dest_ward_name) + ' · <strong>' + esc(t.next_owner_label || '') + '</strong></div>' +
+          (t.transfer_reason ? '<div class="sr-meta">Reason: ' + esc(t.transfer_reason) + '</div>' : '') +
+        '</div><div class="sr-actions-row">' +
+          (t.can_accept_dest ? '<button type="button" class="hr-btn-primary" onclick="window.hnOpenAcceptTransferModal(\'' + esc(t.sys_id) + '\',\'' + esc(t.dest_department_id) + '\',\'' + esc(t.number) + '\')">Accept &amp; hold bed</button>' : '') +
+          (t.can_accept_dest ? '<button type="button" class="hr-btn-danger" onclick="window.hnDeclineTransfer(\'' + esc(t.sys_id) + '\')">Decline</button>' : '') +
+          (t.can_depart_source ? '<button type="button" class="hr-btn-primary" onclick="window.hnTransferDepart(\'' + esc(t.sys_id) + '\')">Confirm departure</button>' : '') +
+          (t.can_arrive_dest ? '<button type="button" class="hr-btn-green" onclick="window.hnTransferArrive(\'' + esc(t.sys_id) + '\')">Confirm arrival</button>' : '') +
+          (t.can_cancel_source ? '<button type="button" class="hr-btn-secondary" onclick="window.hnDeclineTransfer(\'' + esc(t.sys_id) + '\')">Cancel</button>' : '') +
+          (t.transfer_state !== 'completed' ? '<button type="button" class="hr-btn-secondary" onclick="window.hnPrepareHandoff(\'' + esc(t.sys_id) + '\')">Prepare handoff</button>' : '') +
+        '</div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</section>';
+    return html;
+  }
+
   function renderHome() {
     var host = el('hnHomeHost');
     if (!host) return;
@@ -201,6 +230,9 @@
     }
 
     var html = '';
+    // Persistent Transfers section on Home
+    html += renderTransfersSection(state.data.transfers || []);
+
     var needs = state.data.needs_assignment || [];
     if (state.data.is_manager && needs.length > 0) {
       html += '<section class="sr-surface"><div class="sr-sec-head"><div><h3>Needs assignment</h3><p class="sr-sub">Stays without an on-duty assigned nurse.</p></div><span class="sr-badge sr-b-blocked">' + needs.length + ' unassigned</span></div><div class="sr-stack">';
@@ -374,25 +406,9 @@
     }
     html += '</div>';
 
-    // 3. Transfers
-    html += '<div class="sr-card sr-stack"><div class="sr-sec-head" style="margin-bottom:0;"><h4>Transfers</h4><span class="sr-badge sr-b-occ">' + trs.length + '</span></div>';
-    if (trs.length === 0) {
-      html += '<div class="sr-meta">No open transfers for your ward.</div>';
-    } else {
-      for (var ti = 0; ti < trs.length; ti++) {
-        var t = trs[ti];
-        html += '<div class="sr-card sr-row-card" style="background:#FFFFFF;"><div>' +
-          '<div class="sr-pills-row"><span class="sr-mono-id">' + esc(t.number) + '</span><span class="sr-badge sr-b-held">' + esc(t.transfer_state) + '</span><span class="sr-mono-id">' + esc(t.adm_number) + '</span></div>' +
-          '<div class="sr-pat-name">' + esc(t.patient_name) + '</div>' +
-          '<div class="sr-meta">From: ' + esc(t.source_ward_name) + ' (' + esc(t.source_bed_code) + ') → To: ' + esc(t.dest_ward_name || 'Pending') + ' (' + esc(t.dest_bed_code) + ')</div>' +
-          (t.transfer_reason ? '<div class="sr-meta">Reason: ' + esc(t.transfer_reason) + '</div>' : '') +
-        '</div><div class="sr-actions-row">' +
-          (t.can_depart_source ? '<button type="button" class="hr-btn-primary" onclick="window.hnTransferDepart(\'' + esc(t.sys_id) + '\')">Patient left source ward</button>' : '') +
-          (t.can_arrive_dest ? '<button type="button" class="hr-btn-green" onclick="window.hnTransferArrive(\'' + esc(t.sys_id) + '\')">Confirm arrival at destination</button>' : '') +
-        '</div></div>';
-      }
-    }
-    html += '</div></div>';
+    // 3. Transfers (shared persistent card)
+    html += renderTransfersSection(trs);
+    html += '</div>';
     host.innerHTML = html;
   }
 
@@ -535,6 +551,47 @@
     callAjax('confirmTransferArrival', { sysparm_transfer_id: trId }, function(res) {
       if (res && res.success) { showToast('Transfer complete', res.message); fetchDashboard(true); }
       else { showToast('Notice', (res && res.message) || 'Failed', true); fetchDashboard(true); }
+    });
+  };
+  window.hnOpenAcceptTransferModal = function(trId, deptId, trNum) {
+    openModal('Accept transfer — ' + trNum,
+      '<div><label class="sr-lbl" for="accTrBed">Select compatible destination bed</label><select id="accTrBed" class="sr-input"><option value="">Loading available beds...</option></select></div>',
+      '<button type="button" class="hr-btn-primary" onclick="window.hnConfirmAcceptTransfer(\'' + esc(trId) + '\')">Reserve &amp; accept</button>');
+    callAjax('loadDestBeds', { sysparm_department_id: deptId }, function(res) {
+      var sel = el('accTrBed');
+      if (!sel) return;
+      var beds = (res && res.beds) ? res.beds : [];
+      var h = beds.length === 0 ? '<option value="">No available bed in destination department</option>' : '';
+      for (var i = 0; i < beds.length; i++) h += '<option value="' + esc(beds[i].sys_id) + '">' + esc(beds[i].bed_code) + ' — ' + esc(beds[i].ward_name) + ' (' + esc(beds[i].room_name) + ')</option>';
+      sel.innerHTML = h;
+    });
+  };
+  window.hnConfirmAcceptTransfer = function(trId) {
+    var bid = el('accTrBed') ? el('accTrBed').value : '';
+    if (!bid) { showToast('Select bed', 'Choose an available destination bed.', true); return; }
+    callAjax('acceptTransfer', { sysparm_transfer_id: trId, sysparm_dest_bed_id: bid }, function(res) {
+      if (res && res.success) { window.hnCloseModal(); showToast('Accepted', res.message); fetchDashboard(true); }
+      else { showToast('Notice', (res && res.message) || 'Failed', true); fetchDashboard(true); }
+    });
+  };
+  window.hnDeclineTransfer = function(trId) {
+    var rsn = window.prompt('Reason for declining or cancelling transfer:', 'Unable to accommodate at this time');
+    if (rsn === null) return;
+    callAjax('cancelTransfer', { sysparm_transfer_id: trId, sysparm_reason: rsn }, function(res) {
+      if (res && res.success) { showToast('Transfer closed', res.message); fetchDashboard(true); }
+      else { showToast('Notice', (res && res.message) || 'Failed', true); fetchDashboard(true); }
+    });
+  };
+  window.hnPrepareHandoff = function(trId) {
+    callAjax('prepareTransferHandoff', { sysparm_transfer_id: trId }, function(res) {
+      if (res && res.success) {
+        openModal('Transfer handoff draft (Review)',
+          '<div class="sr-card"><pre style="white-space:pre-wrap;margin:0;font-family:inherit;">' + esc(res.draft) + '</pre></div>' +
+          '<div class="sr-meta" style="margin-top:8px;">' + esc(res.disclaimer || '') + '</div>',
+          '<button type="button" class="hr-btn-secondary" onclick="window.hnCloseModal()">Done</button>');
+      } else {
+        showToast('Notice', (res && res.message) || 'Could not prepare handoff.', true);
+      }
     });
   };
 

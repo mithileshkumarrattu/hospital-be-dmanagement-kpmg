@@ -11,15 +11,30 @@
     data: null,
     aptData: null,
     aptFilter: 'today',
+    aptSearchSeq: 0,
+    aptDocSeq: 0,
+    aptSlotSeq: 0,
     aptForm: {
-      mode: 'search', query: '', results: [], msg: '', selectedPatient: null,
+      mode: 'search', query: '', results: [], msg: '', searchLoading: false, selectedPatient: null,
       newPatient: { display_name: '', birth_date: '', gender: '', mobile_phone: '', primary_email: '', address: '' },
-      dept_id: '', doctors: [], doctor_id: '', date: '', slots: [], selectedSlot: '', reason: '', busy: false
+      dept_id: '', doctors: [], docLoading: false, docError: '', doctor_id: '', date: '', slots: [], slotLoading: false, slotError: '', selectedSlot: '', reason: '', busy: false
     },
     reqData: null,
     reqActive: null,
     reqWards: [],
     reqSelectedBedId: '',
+    refOpen: false,
+    refText: '',
+    refFileName: '',
+    refFileSize: 0,
+    refExtract: null,
+    refCoord: null,
+    refDraft: {
+      patient_name: '', mobile_phone: '', source_facility: '', referring_doctor: '',
+      referral_reference: '', department_id: '', department_name: '', care_level: 'general',
+      oxygen_required: false, ventilator_required: false, isolation_required: false,
+      is_prescription_only: false, selected_bed_id: ''
+    },
     lastSyncOk: true,
     errorMsg: '',
     selectedDeptFilter: '',
@@ -128,8 +143,8 @@
       if (state.view === 'home') renderHomeContent();
       else if (state.view === 'queue') renderQueueView();
       else if (state.view === 'wards') renderWardsView();
-      else if (state.view === 'appointments') renderAppointmentsView();
-      else if (state.view === 'requests') renderRequestsView();
+      else if (state.view === 'appointments') renderAppointmentsListOnly();
+      else if (state.view === 'requests' && !state.reqActive) renderRequestsView();
       if (!silent) showToast('Synced', 'Live capacity and queue updated.');
     });
   }
@@ -139,14 +154,14 @@
       if (res && res.success) {
         state.aptData = res;
         renderCardBadges();
-        if (state.view === 'appointments') renderAppointmentsView();
+        if (state.view === 'appointments') renderAppointmentsListOnly();
       }
     });
     callAjax('getPendingAdmissionRequests', null, function(res) {
       if (res && res.success) {
         state.reqData = res;
         renderCardBadges();
-        if (state.view === 'requests') renderRequestsView();
+        if (state.view === 'requests' && !state.reqActive) renderRequestsView();
       }
     });
   }
@@ -1267,13 +1282,23 @@
   function renderAppointmentsView() {
     var host = el('viewAppointments');
     if (!host) return;
+    if (!el('srAptFormHost') || !el('srAptListHost')) {
+      host.innerHTML = '<div id="srAptFormHost"></div><div id="srAptListHost"></div>';
+    }
+    renderAppointmentsFormOnly();
+    renderAppointmentsListOnly();
+  }
+
+  function renderAppointmentsFormOnly() {
+    var host = el('srAptFormHost');
+    if (!host) return;
     var af = state.aptForm;
     var depts = (state.data && state.data.departments) ? state.data.departments : [];
     var dOpts = '<option value="">-- Select department --</option>';
     for (var i = 0; i < depts.length; i++) {
       dOpts += '<option value="' + esc(depts[i].sys_id) + '"' + (af.dept_id === depts[i].sys_id ? ' selected' : '') + '>' + esc(depts[i].name) + '</option>';
     }
-    var docOpts = '<option value="">-- Select doctor --</option>';
+    var docOpts = '<option value="">' + (af.docLoading ? 'Loading doctors...' : (af.dept_id && af.doctors.length === 0 && !af.docError ? 'No doctor configured' : '-- Select doctor --')) + '</option>';
     for (var j = 0; j < af.doctors.length; j++) {
       var doc = af.doctors[j];
       docOpts += '<option value="' + esc(doc.user_id) + '"' + (af.doctor_id === doc.user_id ? ' selected' : '') + '>' + esc(doc.name) + ' (' + esc(doc.slot_duration_min) + 'm)</option>';
@@ -1287,8 +1312,8 @@
         '<button type="button" class="hr-btn-secondary" onclick="window.srAptClearPat()">Change</button></div>';
     } else if (af.mode === 'search') {
       patHtml = '<div class="sr-actions-row" style="margin-bottom:8px;">' +
-        '<input id="srAptPatQ" class="sr-input" style="flex:1;min-width:200px;" placeholder="Search patient name, MRN, or phone..." value="' + esc(af.query) + '" />' +
-        '<button type="button" class="hr-btn-secondary" onclick="window.srAptSearchPat()">Search</button>' +
+        '<input id="srAptPatQ" class="sr-input" style="flex:1;min-width:200px;" placeholder="Search patient name, MRN, or phone..." value="' + esc(af.query) + '" oninput="window.srAptPatQInput(this.value)" />' +
+        '<button type="button" class="hr-btn-secondary" onclick="window.srAptSearchPat()">' + (af.searchLoading ? 'Searching...' : 'Search') + '</button>' +
         '<button type="button" class="hr-btn-secondary" onclick="window.srAptPatMode(\'new\')">+ Register new</button>' +
       '</div>';
       if (af.msg) patHtml += '<div class="sr-meta" style="margin-bottom:8px;">' + esc(af.msg) + '</div>';
@@ -1305,18 +1330,24 @@
     } else {
       patHtml = '<div class="sr-card"><div class="sr-sec-head"><h4>Register new patient</h4><button type="button" class="hr-btn-secondary" onclick="window.srAptPatMode(\'search\')">Back to search</button></div>' +
         '<div class="sr-grid-2">' +
-          '<div><label class="sr-lbl">Full name *</label><input id="srAptNewName" class="sr-input" value="' + esc(af.newPatient.display_name) + '" /></div>' +
-          '<div><label class="sr-lbl">Mobile phone *</label><input id="srAptNewPhone" class="sr-input" value="' + esc(af.newPatient.mobile_phone) + '" /></div>' +
-          '<div><label class="sr-lbl">Date of birth</label><input id="srAptNewDob" type="date" class="sr-input" value="' + esc(af.newPatient.birth_date) + '" /></div>' +
-          '<div><label class="sr-lbl">Gender</label><select id="srAptNewGen" class="sr-input"><option value="">--</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></div>' +
+          '<div><label class="sr-lbl">Full name *</label><input id="srAptNewName" class="sr-input" value="' + esc(af.newPatient.display_name) + '" oninput="window.srAptNewField(\'display_name\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Mobile phone *</label><input id="srAptNewPhone" class="sr-input" value="' + esc(af.newPatient.mobile_phone) + '" oninput="window.srAptNewField(\'mobile_phone\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Date of birth</label><input id="srAptNewDob" type="date" class="sr-input" value="' + esc(af.newPatient.birth_date) + '" oninput="window.srAptNewField(\'birth_date\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Gender</label><select id="srAptNewGen" class="sr-input" onchange="window.srAptNewField(\'gender\',this.value)"><option value=""' + (!af.newPatient.gender ? ' selected' : '') + '>--</option><option value="female"' + (af.newPatient.gender === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (af.newPatient.gender === 'male' ? ' selected' : '') + '>Male</option><option value="other"' + (af.newPatient.gender === 'other' ? ' selected' : '') + '>Other</option></select></div>' +
         '</div>' +
         '<div style="margin-top:10px;"><button type="button" class="hr-btn-primary" onclick="window.srAptCreatePat()">Save &amp; select patient</button></div></div>';
     }
 
+    var docErrHtml = af.docError ? '<div class="sr-meta" style="color:#991B1B;margin-top:4px;">' + esc(af.docError) + ' <button type="button" class="hr-btn-secondary" style="padding:2px 8px;font-size:12px;" onclick="window.srAptDeptChange(state.aptForm.dept_id)">Retry</button></div>' : '';
+
     var slotHtml = '';
     if (af.dept_id && af.doctor_id && af.date) {
-      if (af.slots.length === 0) {
-        slotHtml = '<div class="sr-meta">No available slots for this doctor on ' + esc(af.date) + '.</div>';
+      if (af.slotLoading) {
+        slotHtml = '<div class="sr-meta">Loading available slots...</div>';
+      } else if (af.slotError) {
+        slotHtml = '<div class="sr-meta" style="color:#991B1B;">' + esc(af.slotError) + ' <button type="button" class="hr-btn-secondary" style="padding:2px 8px;font-size:12px;" onclick="window.srAptLoadSlots()">Retry</button></div>';
+      } else if (af.slots.length === 0) {
+        slotHtml = '<div class="sr-meta">No slots on this date (' + esc(af.date) + ').</div>';
       } else {
         slotHtml = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">';
         for (var s = 0; s < af.slots.length; s++) {
@@ -1328,21 +1359,24 @@
       }
     }
 
-    var html = '<section class="sr-surface">' +
+    host.innerHTML = '<section class="sr-surface">' +
       '<div class="sr-sec-head"><div><h3>Book outpatient appointment</h3><p class="sr-sub">Select patient, department, eligible doctor, and a real configured slot.</p></div>' +
       '<button type="button" class="hr-btn-secondary" onclick="window.srGoHome()">← Back</button></div>' +
       patHtml +
       '<div class="sr-grid-3" style="margin-top:14px;">' +
         '<div><label class="sr-lbl" for="srAptDept">Department</label><select id="srAptDept" class="sr-input" onchange="window.srAptDeptChange(this.value)">' + dOpts + '</select></div>' +
-        '<div><label class="sr-lbl" for="srAptDoc">Eligible doctor</label><select id="srAptDoc" class="sr-input" onchange="window.srAptDocChange(this.value)">' + docOpts + '</select></div>' +
+        '<div><label class="sr-lbl" for="srAptDoc">Eligible doctor</label><select id="srAptDoc" class="sr-input" onchange="window.srAptDocChange(this.value)">' + docOpts + '</select>' + docErrHtml + '</div>' +
         '<div><label class="sr-lbl" for="srAptDate">Date</label><input id="srAptDate" type="date" class="sr-input" value="' + esc(af.date) + '" onchange="window.srAptDateChange(this.value)" /></div>' +
       '</div>' +
       '<div style="margin-top:12px;"><label class="sr-lbl">Available time slots</label>' + slotHtml + '</div>' +
       '<div style="margin-top:12px;"><label class="sr-lbl" for="srAptReason">Visit reason</label><input id="srAptReason" class="sr-input" placeholder="e.g., Persistent cough and fever" value="' + esc(af.reason) + '" oninput="window.srAptReasonInput(this.value)" /></div>' +
       '<div style="margin-top:14px;"><button type="button" class="hr-btn-primary" ' + (af.busy ? 'disabled' : '') + ' onclick="window.srAptBook()">Confirm Appointment</button></div>' +
     '</section>';
+  }
 
-    // Scheduled appointments list
+  function renderAppointmentsListOnly() {
+    var host = el('srAptListHost');
+    if (!host) return;
     var apts = (state.aptData && state.aptData.appointments) ? state.aptData.appointments : [];
     var f = state.aptFilter;
     var filtered = [];
@@ -1354,7 +1388,7 @@
       if (f === 'closed' && ast !== 'completed' && ast !== 'cancelled' && ast !== 'no_show') continue;
       filtered.push(a);
     }
-    html += '<section class="sr-surface"><div class="sr-sec-head"><div><h3>Appointments</h3><p class="sr-sub">Check in arriving patients or cancel scheduled visits.</p></div>' +
+    var html = '<section class="sr-surface"><div class="sr-sec-head"><div><h3>Appointments</h3><p class="sr-sub">Check in arriving patients or cancel scheduled visits.</p></div>' +
       '<div class="sr-actions-row">' +
         '<button type="button" class="' + (f === 'today' ? 'hr-btn-primary' : 'hr-btn-secondary') + '" onclick="window.srAptFilter(\'today\')">All (' + apts.length + ')</button>' +
         '<button type="button" class="' + (f === 'scheduled' ? 'hr-btn-primary' : 'hr-btn-secondary') + '" onclick="window.srAptFilter(\'scheduled\')">Scheduled</button>' +
@@ -1390,11 +1424,89 @@
     if (!host) return;
     var reqs = (state.reqData && state.reqData.requests) ? state.reqData.requests : [];
     var html = '<section class="sr-surface">' +
-      '<div class="sr-sec-head"><div><h3>Doctor admission requests</h3><p class="sr-sub">Process clinical admission requests, complete contact/payer details, and allocate beds.</p></div>' +
+      '<div class="sr-sec-head"><div><h3>Doctor admission requests</h3><p class="sr-sub">Process clinical admission requests, review external referrals, and allocate beds.</p></div>' +
       '<div class="sr-actions-row">' +
+        '<button type="button" class="hr-btn-primary" onclick="window.srToggleReferral()">' + (state.refOpen ? 'Close referral review' : 'Review referral (AI)') + '</button>' +
         '<button type="button" class="hr-btn-secondary" onclick="window.srStartAdmission()">Direct Referral / Emergency Admission</button>' +
         '<button type="button" class="hr-btn-secondary" onclick="window.srGoHome()">← Back</button>' +
       '</div></div>';
+
+    if (state.refOpen) {
+      var rd = state.refDraft;
+      var deptsR = (state.data && state.data.departments) ? state.data.departments : [];
+      var rDeptOpts = '<option value="">-- Select department --</option>';
+      for (var di = 0; di < deptsR.length; di++) {
+        rDeptOpts += '<option value="' + esc(deptsR[di].sys_id) + '"' + (rd.department_id === deptsR[di].sys_id ? ' selected' : '') + '>' + esc(deptsR[di].name) + '</option>';
+      }
+      html += '<div class="sr-card" style="margin-bottom:16px;border-color:#032D42;background:#FFFFFF;">' +
+        '<div class="sr-sec-head"><div><h4>Review inter-hospital referral</h4><p class="sr-sub">Upload a referral PDF/image or paste referral text, review extracted facts, then run the Placement Coordinator.</p></div></div>' +
+        '<div class="sr-grid-2" style="margin-bottom:12px;">' +
+          '<div><label class="sr-lbl">Upload referral document (PDF, PNG, JPEG)</label><input id="srRefFile" type="file" accept=".pdf,.png,.jpg,.jpeg" class="sr-input" onchange="window.srRefFileChange(this)" />' +
+          (state.refFileName ? '<div class="sr-meta" style="margin-top:4px;">Selected: ' + esc(state.refFileName) + '</div>' : '') + '</div>' +
+          '<div><label class="sr-lbl">Or paste referral text (Extract from pasted text)</label><textarea id="srRefText" class="sr-input" rows="3" placeholder="Paste referral text (e.g., Reference DEMO-REF-042, Patient Tara Example, Receiving department requested: General Medicine...)" oninput="window.srRefTextInput(this.value)">' + esc(state.refText) + '</textarea></div>' +
+        '</div>' +
+        '<div class="sr-actions-row" style="margin-bottom:12px;">' +
+          '<button type="button" class="hr-btn-secondary" onclick="window.srRefExtractText()">Extract from pasted text</button>' +
+          (state.refFileName ? '<button type="button" class="hr-btn-secondary" onclick="window.srRefExtractFile()">Review uploaded file</button>' : '') +
+        '</div>';
+
+      if (state.refExtract) {
+        var ex = state.refExtract;
+        html += '<div class="sr-card" style="margin-bottom:12px;background:#F4FAFE;">' +
+          '<div class="sr-meta"><strong>' + esc(ex.label || 'Extraction') + '</strong></div>';
+        if (ex.warnings && ex.warnings.length > 0) {
+          for (var wi = 0; wi < ex.warnings.length; wi++) {
+            html += '<div class="sr-meta" style="color:#991B1B;margin-top:4px;">' + esc(ex.warnings[wi]) + '</div>';
+          }
+        }
+        html += '</div>';
+      }
+
+      html += '<div class="sr-grid-3">' +
+          '<div><label class="sr-lbl">Patient name *</label><input class="sr-input" value="' + esc(rd.patient_name) + '" oninput="window.srRefField(\'patient_name\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Mobile phone *</label><input class="sr-input" value="' + esc(rd.mobile_phone) + '" oninput="window.srRefField(\'mobile_phone\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Referral reference *</label><input class="sr-input" value="' + esc(rd.referral_reference) + '" oninput="window.srRefField(\'referral_reference\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Sending facility</label><input class="sr-input" value="' + esc(rd.source_facility) + '" oninput="window.srRefField(\'source_facility\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Referring doctor</label><input class="sr-input" value="' + esc(rd.referring_doctor) + '" oninput="window.srRefField(\'referring_doctor\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Receiving department *</label><select class="sr-input" onchange="window.srRefField(\'department_id\',this.value)">' + rDeptOpts + '</select></div>' +
+          '<div><label class="sr-lbl">Care level</label><select class="sr-input" onchange="window.srRefField(\'care_level\',this.value)"><option value="general"' + (rd.care_level === 'general' ? ' selected' : '') + '>General</option><option value="surgical"' + (rd.care_level === 'surgical' ? ' selected' : '') + '>Surgical</option><option value="hdu"' + (rd.care_level === 'hdu' ? ' selected' : '') + '>HDU</option><option value="icu"' + (rd.care_level === 'icu' ? ' selected' : '') + '>ICU</option></select></div>' +
+        '</div>' +
+        '<div class="sr-actions-row" style="margin-top:10px;">' +
+          '<label><input type="checkbox" ' + (rd.oxygen_required ? 'checked' : '') + ' onchange="window.srRefField(\'oxygen_required\',this.checked)" /> Oxygen</label>' +
+          '<label><input type="checkbox" ' + (rd.ventilator_required ? 'checked' : '') + ' onchange="window.srRefField(\'ventilator_required\',this.checked)" /> Ventilator</label>' +
+          '<label><input type="checkbox" ' + (rd.isolation_required ? 'checked' : '') + ' onchange="window.srRefField(\'isolation_required\',this.checked)" /> Isolation</label>' +
+        '</div>' +
+        '<div class="sr-actions-row" style="margin-top:12px;">' +
+          '<button type="button" class="hr-btn-primary" onclick="window.srRunCoordinator()">Run Placement Coordinator</button>' +
+        '</div>';
+
+      if (state.refCoord) {
+        var rc = state.refCoord;
+        html += '<div class="sr-card" style="margin-top:12px;background:#F8FBFD;border-color:#032D42;">' +
+          '<div class="sr-meta" style="margin-bottom:8px;"><strong>' + esc(rc.label || 'Placement Coordinator') + '</strong></div>';
+        for (var si = 0; si < (rc.steps || []).length; si++) {
+          var stp = rc.steps[si];
+          html += '<div class="sr-meta">• <strong>' + esc(stp.tool) + '</strong> (' + esc(stp.status) + '): ' + esc(stp.summary) + '</div>';
+        }
+        if (rc.proposal && rc.proposal.action === 'reserve_bed' && rc.compatible_beds && rc.compatible_beds.length > 0) {
+          var bOptsR = '';
+          for (var cb = 0; cb < rc.compatible_beds.length; cb++) {
+            var cBed = rc.compatible_beds[cb];
+            bOptsR += '<option value="' + esc(cBed.bed_id) + '"' + ((rd.selected_bed_id || rc.proposal.bed_id) === cBed.bed_id ? ' selected' : '') + '>' + esc(cBed.bed_code) + ' — ' + esc(cBed.ward_name) + ' (' + esc(cBed.room_label) + ')</option>';
+          }
+          html += '<div class="sr-actions-row" style="margin-top:10px;">' +
+            '<select id="srRefBedPick" class="sr-input" style="max-width:320px;" onchange="window.srRefField(\'selected_bed_id\',this.value)">' + bOptsR + '</select>' +
+            '<button type="button" class="hr-btn-primary" onclick="window.srCommitReferral(true)">Confirm &amp; Reserve Bed</button>' +
+          '</div>';
+        } else if (rc.proposal && rc.proposal.action === 'waitlist') {
+          html += '<div style="margin-top:10px;"><button type="button" class="hr-btn-primary" onclick="window.srCommitReferral(false)">Confirm &amp; Place in Waiting Queue</button></div>';
+        } else if (rc.proposal) {
+          html += '<div class="sr-meta" style="color:#991B1B;margin-top:8px;">' + esc(rc.proposal.reason) + '</div>';
+        }
+        html += '</div>';
+      }
+      html += '</div>';
+    }
 
     if (state.reqActive) {
       var ra = state.reqActive;
@@ -1445,27 +1557,42 @@
     host.innerHTML = html;
   }
 
-  window.srAptPatMode = function(m) { state.aptForm.mode = m; renderAppointmentsView(); };
-  window.srAptClearPat = function() { state.aptForm.selectedPatient = null; renderAppointmentsView(); };
+  window.srAptPatMode = function(m) { state.aptForm.mode = m; state.aptForm.msg = ''; renderAppointmentsFormOnly(); };
+  window.srAptClearPat = function() { state.aptForm.selectedPatient = null; renderAppointmentsFormOnly(); };
+  window.srAptPatQInput = function(v) { state.aptForm.query = v; };
+  window.srAptNewField = function(k, v) { state.aptForm.newPatient[k] = v; };
   window.srAptSearchPat = function() {
-    var q = el('srAptPatQ') ? el('srAptPatQ').value.trim() : '';
+    var q = el('srAptPatQ') ? el('srAptPatQ').value.trim() : state.aptForm.query.trim();
     state.aptForm.query = q;
     if (!q) return;
+    var seq = ++state.aptSearchSeq;
+    state.aptForm.searchLoading = true;
+    state.aptForm.msg = '';
+    renderAppointmentsFormOnly();
     callAjax('searchPatients', { sysparm_query: q }, function(res) {
-      state.aptForm.results = (res && res.success) ? (res.data || []) : [];
-      state.aptForm.msg = state.aptForm.results.length === 0 ? 'No matching patients found.' : '';
-      renderAppointmentsView();
+      if (seq !== state.aptSearchSeq || state.aptForm.mode !== 'search') return;
+      state.aptForm.searchLoading = false;
+      if (!res || !res.success) {
+        state.aptForm.results = [];
+        state.aptForm.msg = (res && res.message) || 'Search failed. Please retry.';
+      } else {
+        state.aptForm.results = res.data || [];
+        state.aptForm.msg = state.aptForm.results.length === 0 ? 'No matching patients found.' : '';
+      }
+      renderAppointmentsFormOnly();
     });
   };
   window.srAptSelectPat = function(idx) {
     state.aptForm.selectedPatient = state.aptForm.results[idx] || null;
-    renderAppointmentsView();
+    renderAppointmentsFormOnly();
   };
   window.srAptCreatePat = function() {
-    var nm = el('srAptNewName') ? el('srAptNewName').value.trim() : '';
-    var ph = el('srAptNewPhone') ? el('srAptNewPhone').value.trim() : '';
-    var dob = el('srAptNewDob') ? el('srAptNewDob').value : '';
-    var gen = el('srAptNewGen') ? el('srAptNewGen').value : '';
+    var np = state.aptForm.newPatient;
+    var nm = (el('srAptNewName') ? el('srAptNewName').value : np.display_name || '').trim();
+    var ph = (el('srAptNewPhone') ? el('srAptNewPhone').value : np.mobile_phone || '').trim();
+    var dob = el('srAptNewDob') ? el('srAptNewDob').value : np.birth_date || '';
+    var gen = el('srAptNewGen') ? el('srAptNewGen').value : np.gender || '';
+    np.display_name = nm; np.mobile_phone = ph; np.birth_date = dob; np.gender = gen;
     if (!nm || !ph) { showToast('Missing details', 'Patient name and mobile phone are required.', true); return; }
     callAjax('createPatient', {
       sysparm_payload: JSON.stringify({ display_name: nm, mobile_phone: ph, birth_date: dob, gender: gen, preferred_contact: 'phone', preferred_language: 'English' })
@@ -1473,7 +1600,8 @@
       if (res && res.success && res.data) {
         state.aptForm.selectedPatient = res.data;
         state.aptForm.mode = 'search';
-        renderAppointmentsView();
+        state.aptForm.newPatient = { display_name: '', birth_date: '', gender: '', mobile_phone: '', primary_email: '', address: '' };
+        renderAppointmentsFormOnly();
         showToast('Patient registered', res.data.display_name + ' (' + (res.data.patient_number || '') + ')');
       } else showToast('Error', (res && res.message) || 'Could not create patient.', true);
     });
@@ -1482,46 +1610,80 @@
     state.aptForm.dept_id = did;
     state.aptForm.doctor_id = '';
     state.aptForm.doctors = [];
+    state.aptForm.docError = '';
     state.aptForm.slots = [];
+    state.aptForm.slotError = '';
     state.aptForm.selectedSlot = '';
-    renderAppointmentsView();
-    if (!did) return;
+    var seq = ++state.aptDocSeq;
+    if (!did) {
+      state.aptForm.docLoading = false;
+      renderAppointmentsFormOnly();
+      return;
+    }
+    state.aptForm.docLoading = true;
+    renderAppointmentsFormOnly();
     callAjax('getEligibleDoctors', { sysparm_dept_id: did }, function(res) {
-      if (res && res.success) state.aptForm.doctors = res.doctors || [];
-      renderAppointmentsView();
+      if (seq !== state.aptDocSeq || state.aptForm.dept_id !== did) return;
+      state.aptForm.docLoading = false;
+      if (res && res.success) {
+        state.aptForm.doctors = res.doctors || [];
+        state.aptForm.docError = '';
+      } else {
+        state.aptForm.doctors = [];
+        state.aptForm.docError = (res && res.message) || 'Couldn\'t load doctors.';
+      }
+      renderAppointmentsFormOnly();
     });
   };
   window.srAptDocChange = function(docId) {
     state.aptForm.doctor_id = docId;
     state.aptForm.slots = [];
+    state.aptForm.slotError = '';
     state.aptForm.selectedSlot = '';
     window.srAptLoadSlots();
   };
   window.srAptDateChange = function(dt) {
     state.aptForm.date = dt;
     state.aptForm.slots = [];
+    state.aptForm.slotError = '';
     state.aptForm.selectedSlot = '';
     window.srAptLoadSlots();
   };
   window.srAptLoadSlots = function() {
     var af = state.aptForm;
-    renderAppointmentsView();
-    if (!af.dept_id || !af.doctor_id || !af.date) return;
+    if (!af.dept_id || !af.doctor_id || !af.date) {
+      af.slotLoading = false;
+      renderAppointmentsFormOnly();
+      return;
+    }
+    var seq = ++state.aptSlotSeq;
+    af.slotLoading = true;
+    af.slotError = '';
+    renderAppointmentsFormOnly();
     callAjax('getAvailableAppointmentSlots', {
       sysparm_dept_id: af.dept_id, sysparm_doctor_id: af.doctor_id, sysparm_date: af.date
     }, function(res) {
-      if (res && res.success) state.aptForm.slots = res.slots || [];
-      renderAppointmentsView();
+      if (seq !== state.aptSlotSeq || state.aptForm.doctor_id !== af.doctor_id || state.aptForm.date !== af.date) return;
+      state.aptForm.slotLoading = false;
+      if (res && res.success) {
+        state.aptForm.slots = res.slots || [];
+        state.aptForm.slotError = '';
+      } else {
+        state.aptForm.slots = [];
+        state.aptForm.slotError = (res && res.message) || 'Couldn\'t load slots.';
+      }
+      renderAppointmentsFormOnly();
     });
   };
-  window.srAptPickSlot = function(st) { state.aptForm.selectedSlot = st; renderAppointmentsView(); };
+  window.srAptPickSlot = function(st) { state.aptForm.selectedSlot = st; renderAppointmentsFormOnly(); };
   window.srAptReasonInput = function(v) { state.aptForm.reason = v; };
   window.srAptBook = function() {
     var af = state.aptForm;
+    if (af.busy) return;
     if (!af.selectedPatient) { showToast('Select patient', 'Please select or register a patient first.', true); return; }
     if (!af.dept_id || !af.doctor_id || !af.selectedSlot) { showToast('Select slot', 'Department, doctor, and time slot are required.', true); return; }
     af.busy = true;
-    renderAppointmentsView();
+    renderAppointmentsFormOnly();
     callAjax('bookAppointment', {
       sysparm_payload: JSON.stringify({
         patient_id: af.selectedPatient.sys_id,
@@ -1538,14 +1700,15 @@
         showToast('Appointment booked', (res.appointment ? res.appointment.number : '') + ' scheduled.');
         af.selectedSlot = '';
         af.reason = '';
+        renderAppointmentsFormOnly();
         loadAptAndReqSummaries();
       } else {
         showToast('Booking failed', (res && res.message) || 'Could not book slot.', true);
-        renderAppointmentsView();
+        renderAppointmentsFormOnly();
       }
     });
   };
-  window.srAptFilter = function(f) { state.aptFilter = f; renderAppointmentsView(); };
+  window.srAptFilter = function(f) { state.aptFilter = f; renderAppointmentsListOnly(); };
   window.srAptCheckIn = function(id, ver) {
     callAjax('checkInAppointment', { sysparm_apt_id: id, sysparm_version: String(ver) }, function(res) {
       if (res && res.success) { showToast('Checked in', 'Patient is ready for doctor consultation.'); loadAptAndReqSummaries(); }
@@ -1607,6 +1770,92 @@
     callAjax('returnForClarification', { sysparm_adm_id: admId, sysparm_reason: reason }, function(res) {
       if (res && res.success) { showToast('Returned', 'Sent back to doctor for clarification.'); loadAptAndReqSummaries(); }
       else showToast('Error', (res && res.message) || 'Failed.', true);
+    });
+  };
+
+  window.srToggleReferral = function() { state.refOpen = !state.refOpen; renderRequestsView(); };
+  window.srRefTextInput = function(v) { state.refText = v; };
+  window.srRefFileChange = function(inp) {
+    var f = inp && inp.files && inp.files[0];
+    state.refFileName = f ? f.name : '';
+    state.refFileSize = f ? f.size : 0;
+    renderRequestsView();
+  };
+  window.srRefField = function(k, v) { state.refDraft[k] = v; };
+  window.srRefExtractText = function() {
+    var txt = (el('srRefText') ? el('srRefText').value : state.refText || '').trim();
+    state.refText = txt;
+    callAjax('extractReferral', { sysparm_payload: JSON.stringify({ mode: 'text', text: txt }) }, function(res) {
+      if (!res || !res.success) { showToast('Notice', (res && res.message) || 'Extraction failed.', true); return; }
+      state.refExtract = res;
+      var p = res.proposed || {};
+      var d = state.refDraft;
+      if (!d.patient_name && p.patient_name) d.patient_name = p.patient_name;
+      if (!d.mobile_phone && p.mobile_phone) d.mobile_phone = p.mobile_phone;
+      if (!d.source_facility && p.source_facility) d.source_facility = p.source_facility;
+      if (!d.referring_doctor && p.referring_doctor) d.referring_doctor = p.referring_doctor;
+      if (!d.referral_reference && p.referral_reference) d.referral_reference = p.referral_reference;
+      if (!d.department_id && p.department_id) { d.department_id = p.department_id; d.department_name = p.department_name || ''; }
+      if (p.care_level) d.care_level = p.care_level;
+      d.oxygen_required = d.oxygen_required || !!p.oxygen_required;
+      d.ventilator_required = d.ventilator_required || !!p.ventilator_required;
+      d.isolation_required = d.isolation_required || !!p.isolation_required;
+      d.is_prescription_only = !!res.is_prescription_only;
+      renderRequestsView();
+    });
+  };
+  window.srRefExtractFile = function() {
+    callAjax('extractReferral', { sysparm_payload: JSON.stringify({ mode: 'file', file_name: state.refFileName, file_size: state.refFileSize, text: state.refText }) }, function(res) {
+      if (!res || !res.success) { showToast('Notice', (res && res.message) || 'File review failed.', true); return; }
+      state.refExtract = res;
+      renderRequestsView();
+    });
+  };
+  window.srRunCoordinator = function() {
+    callAjax('runPlacementCoordinator', { sysparm_payload: JSON.stringify(state.refDraft) }, function(res) {
+      if (!res || !res.success) { showToast('Notice', (res && res.message) || 'Coordinator failed.', true); return; }
+      state.refCoord = res;
+      if (res.proposal && res.proposal.bed_id) state.refDraft.selected_bed_id = res.proposal.bed_id;
+      renderRequestsView();
+    });
+  };
+  window.srCommitReferral = function(withBed) {
+    var d = state.refDraft;
+    if (!d.patient_name || !d.mobile_phone || !d.department_id || !d.referral_reference) {
+      showToast('Missing details', 'Patient name, mobile, department, and referral reference are required.', true); return;
+    }
+    callAjax('createPatient', {
+      sysparm_payload: JSON.stringify({ display_name: d.patient_name, mobile_phone: d.mobile_phone, preferred_contact: 'phone', preferred_language: 'English' })
+    }, function(pRes) {
+      if (!pRes || !pRes.success || !pRes.data) { showToast('Error', (pRes && pRes.message) || 'Could not register patient.', true); return; }
+      var bedId = withBed ? (el('srRefBedPick') ? el('srRefBedPick').value : d.selected_bed_id) : '';
+      callAjax('submitAdmission', {
+        sysparm_payload: JSON.stringify({
+          patient: pRes.data.sys_id,
+          department: d.department_id,
+          admission_type: 'referral',
+          priority: 'urgent',
+          care_level: d.care_level || 'general',
+          authorized_by: d.referring_doctor || d.source_facility || d.referral_reference,
+          oxygen_required: !!d.oxygen_required,
+          ventilator_required: !!d.ventilator_required,
+          isolation_required: !!d.isolation_required,
+          bed_id: bedId || '',
+          wait_location: 'en_route',
+          short_description: 'Referral ' + d.referral_reference + (d.source_facility ? ' from ' + d.source_facility : ''),
+          idempotency_key: 'ref_' + d.referral_reference + '_' + pRes.data.sys_id
+        })
+      }, function(aRes) {
+        if (aRes && aRes.success) {
+          showToast('Referral admitted', aRes.message || 'Admission recorded.');
+          state.refOpen = false;
+          state.refCoord = null;
+          state.refExtract = null;
+          fetchDashboard(true);
+        } else {
+          showToast('Error', (aRes && aRes.message) || 'Could not save referral admission.', true);
+        }
+      });
     });
   };
 
