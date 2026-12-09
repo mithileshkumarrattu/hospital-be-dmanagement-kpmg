@@ -236,11 +236,12 @@
           </div>
           <div>
             <h1>Hospital Housekeeping</h1>
-            <div class="sr-meta">Signed in as <strong id="hkStaffName">${jvar_staff_name}</strong></div>
+            <div class="sr-meta">Signed in as&#160;<strong id="hkStaffName">${jvar_staff_name}</strong></div>
           </div>
         </div>
         <div class="sr-actions-row">
           <span class="sr-pill" id="hkFreshness">Updating...</span>
+          <a class="hr-btn-secondary" style="text-decoration:none;" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
           <button type="button" class="hr-btn-secondary" onclick="window.hkRetry()">Refresh</button>
         </div>
       </header>

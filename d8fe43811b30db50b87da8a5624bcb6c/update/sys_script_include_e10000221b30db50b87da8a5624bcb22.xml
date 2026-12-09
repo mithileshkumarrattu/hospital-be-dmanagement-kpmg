@@ -21,7 +21,8 @@ DoctorAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             return this._json(new x_2307780_sentin_0.DoctorService().getDoctorDashboard(
                 this.getParameter('sysparm_dept_id') || '',
                 this.getParameter('sysparm_status') || '',
-                this.getParameter('sysparm_search') || ''
+                this.getParameter('sysparm_search') || '',
+                this.getParameter('sysparm_date') || ''
             ));
         } catch (ex) {
             return this._json({ success: false, message: 'Doctor dashboard error: ' + ex.message });

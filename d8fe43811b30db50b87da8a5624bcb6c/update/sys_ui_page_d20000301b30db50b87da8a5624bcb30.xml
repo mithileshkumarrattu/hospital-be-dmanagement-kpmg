@@ -549,7 +549,10 @@
               <div class="cp-sub">Signed in as&#160;<strong>${jvar_staff_name}</strong> &#183; Live capacity, delays, movement, and planning</div>
             </div>
           </div>
-          <button id="capRefreshBtn" type="button" class="cp-btn-sec" onclick="window.cpRefresh()">Refresh</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <a class="cp-btn-sec" style="text-decoration:none;" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
+            <button id="capRefreshBtn" type="button" class="cp-btn-sec" onclick="window.cpRefresh()">Refresh</button>
+          </div>
         </header>
         <main id="capMain"><div class="cp-card cp-empty">Loading hospital capacity...</div></main>
       </div>

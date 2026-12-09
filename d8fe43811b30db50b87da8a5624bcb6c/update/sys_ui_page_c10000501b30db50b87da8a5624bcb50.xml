@@ -938,12 +938,13 @@
           </div>
           <div>
             <h1>Hospital Nursing</h1>
-            <div class="sr-meta">Signed in as <strong id="hnStaffName">${jvar_staff_name}</strong></div>
+            <div class="sr-meta">Signed in as&#160;<strong id="hnStaffName">${jvar_staff_name}</strong></div>
           </div>
         </div>
         <div class="sr-actions-row">
           <span id="hnWardSwitcher"></span>
           <span class="sr-pill" id="hnFreshness">Updating...</span>
+          <a class="hr-btn-secondary" style="text-decoration:none;" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
           <a class="hr-btn-secondary" id="hnMgrBtn" style="display:none;text-decoration:none;" href="/x_2307780_sentin_0_hsp_nurse_manager.do">Head Nurse Coverage ↗</a>
           <button type="button" class="hr-btn-secondary" onclick="window.hnSetView('home')">Home</button>
           <button type="button" class="hr-btn-secondary" onclick="window.hnGoWards()">My ward</button>

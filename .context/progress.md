@@ -207,3 +207,9 @@
 - **[LEFT TO DO]**:
   - Owner manual walkthrough of the 111-case checklist (`Sentinels-Manual-Checks.html`) on `sentinels-lab`.
   - If native Now Assist model output is desired in `hsp_capacity.do`, activate both custom skills (`581d44337cfc13107f4420271381ebee`, `411d84337cfc13107f4420271381eb63`) via **All -> Now Assist Admin -> Features -> Custom skills -> Activate skill**.
+
+## [2026-12-09 11:09] Role-Card Home, Reception-to-Doctor Handoff & AI Diagnostics Complete
+- **[BUILT] Public Role-Card Home (`hsp_home.do`, `WorkspaceAccess`, `sys_public`, `All roles` links)**: 8 role cards render in initial HTML, route through native ServiceNow login, prevent generic `admin` from becoming Doctor/Family, and return via `All roles`.
+- **[BUILT] Doctor Date/Number Search & Check-In Gate (`DoctorService`, `DoctorAjax`, `hsp_doctor.do`, `AppointmentService`)**: Verified `APT100002` (`2026-12-08`, `cancelled`, `Dr. Ananya Rao`) and new `APT100003` (`Priya Sharma Lab`, `PAT0100001`, 15s poll survival -> `Scheduled · awaiting Reception check-in` -> `Check in` -> `Checked in · ready for consultation`).
+- **[BUILT] Capacity AI Execution Diagnostics (`CapacityService`)**: Verified `581d44337cfc13107f4420271381ebee` (196ms) and `411d84337cfc13107f4420271381eb63` (405ms) both execute `sn_skill_builder.execute_skill` and return empty provider objects, cleanly surfaced as `Calculated summary · AI unavailable` / `Calculated plan · AI unavailable`.
+- **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.

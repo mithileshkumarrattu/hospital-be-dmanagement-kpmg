@@ -1438,8 +1438,18 @@
       for (var di = 0; di < deptsR.length; di++) {
         rDeptOpts += '<option value="' + esc(deptsR[di].sys_id) + '"' + (rd.department_id === deptsR[di].sys_id ? ' selected' : '') + '>' + esc(deptsR[di].name) + '</option>';
       }
+      var stp1 = !!state.refExtract;
+      var stp2 = !!(rd.patient_name && rd.mobile_phone && rd.department_id && rd.referral_reference && !rd.is_prescription_only);
+      var stp3 = !!(state.refCoord && state.refCoord.steps && state.refCoord.steps.length >= 3);
+      var stp4 = !!(state.refCoord && state.refCoord.proposal && (state.refCoord.proposal.action === 'reserve_bed' || state.refCoord.proposal.action === 'waitlist'));
       html += '<div class="sr-card" style="margin-bottom:16px;border-color:#032D42;background:#FFFFFF;">' +
         '<div class="sr-sec-head"><div><h4>Review inter-hospital referral</h4><p class="sr-sub">Upload a referral PDF/image or paste referral text, review extracted facts, then run the Placement Coordinator.</p></div></div>' +
+        '<div class="sr-actions-row" style="margin-bottom:12px;">' +
+          '<span class="sr-badge ' + (stp1 ? 'sr-b-ready' : 'sr-b-oos') + '">1. Referral reviewed</span>' +
+          '<span class="sr-badge ' + (stp2 ? 'sr-b-ready' : 'sr-b-oos') + '">2. Requirements confirmed</span>' +
+          '<span class="sr-badge ' + (stp3 ? 'sr-b-ready' : 'sr-b-oos') + '">3. Eligible beds checked</span>' +
+          '<span class="sr-badge ' + (stp4 ? 'sr-b-held' : 'sr-b-oos') + '">4. Awaiting your confirmation</span>' +
+        '</div>' +
         '<div class="sr-grid-2" style="margin-bottom:12px;">' +
           '<div><label class="sr-lbl">Upload referral document (PDF, PNG, JPEG)</label><input id="srRefFile" type="file" accept=".pdf,.png,.jpg,.jpeg" class="sr-input" onchange="window.srRefFileChange(this)" />' +
           (state.refFileName ? '<div class="sr-meta" style="margin-top:4px;">Selected: ' + esc(state.refFileName) + '</div>' : '') + '</div>' +
@@ -1697,7 +1707,7 @@
     }, function(res) {
       af.busy = false;
       if (res && res.success) {
-        showToast('Appointment booked', (res.appointment ? res.appointment.number : '') + ' scheduled.');
+        showToast('Appointment booked', res.message || ((res.appointment ? res.appointment.number : '') + ' scheduled.'));
         af.selectedSlot = '';
         af.reason = '';
         renderAppointmentsFormOnly();
@@ -2055,11 +2065,12 @@
           </div>
           <div>
             <h1>Hospital Reception</h1>
-            <div class="sr-meta">Signed in as <strong id="srStaffName">${jvar_staff_name}</strong></div>
+            <div class="sr-meta">Signed in as&#160;<strong id="srStaffName">${jvar_staff_name}</strong></div>
           </div>
         </div>
         <div class="sr-actions-row">
           <span class="sr-pill" id="srFreshness">Updating...</span>
+          <a class="hr-btn-secondary" style="text-decoration:none;" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
           <button type="button" class="hr-btn-secondary" onclick="window.srGoHome()">Home</button>
           <button type="button" class="hr-btn-secondary" onclick="window.srGoWards()">Wards</button>
           <button type="button" class="hr-btn-secondary" onclick="window.srRetry()">Refresh</button>

@@ -259,9 +259,11 @@ AppointmentService.prototype = {
                 department_name: saved.getDisplayValue('department'),
                 doctor_name: saved.getDisplayValue('doctor'),
                 scheduled_start: saved.getDisplayValue('scheduled_start'),
+                appointment_date: dateStr,
+                timezone: gs.getSession().getTimeZoneName() || 'UTC',
                 status: saved.getValue('consultation_status')
             },
-            message: 'Appointment ' + saved.getValue('number') + ' confirmed.'
+            message: 'Appointment ' + saved.getValue('number') + ' confirmed with ' + saved.getDisplayValue('doctor') + ' on ' + saved.getDisplayValue('scheduled_start') + ' (' + (gs.getSession().getTimeZoneName() || 'UTC') + ').'
         };
     },
 

@@ -4,11 +4,11 @@
         <admin_overrides>true</admin_overrides>
         <advanced>true</advanced>
         <condition/>
-        <description>Allow any authenticated user to load hsp_home; WorkspaceAccess enforces role-based routing.</description>
+        <description>Allow public/authenticated visitors to view the static Sentinels role directory (hsp_home); all operational pages remain protected.</description>
         <local_or_existing>Local</local_or_existing>
         <name>x_2307780_sentin_0_hsp_home</name>
         <operation display_value="read">read</operation>
-        <script><![CDATA[answer = gs.isLoggedIn();]]></script>
+        <script><![CDATA[answer = true;]]></script>
         <security_attribute/>
         <sys_class_name>sys_security_acl</sys_class_name>
         <sys_created_by>admin</sys_created_by>
@@ -24,4 +24,20 @@
         <sys_updated_on>2026-12-08 20:42:00</sys_updated_on>
         <type display_value="ui_page">ui_page</type>
     </sys_security_acl>
+    <sys_security_acl_role action="INSERT_OR_UPDATE">
+        <sys_class_name>sys_security_acl_role</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-09 10:55:00</sys_created_on>
+        <sys_id>e20000121b30db50b87da8a5624bcb12</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>x_2307780_sentin_0_hsp_home.public</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_security_acl display_value="x_2307780_sentin_0_hsp_home">e20000111b30db50b87da8a5624bcb11</sys_security_acl>
+        <sys_update_name>sys_security_acl_role_e20000121b30db50b87da8a5624bcb12</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-09 10:55:00</sys_updated_on>
+        <sys_user_role display_value="public">b0593b350a0a0aa7001d689e4542dc28</sys_user_role>
+    </sys_security_acl_role>
 </record_update>

@@ -72,7 +72,7 @@ DoctorService.prototype = {
         return steps;
     },
 
-    getDoctorDashboard: function(deptFilter, statusFilter, search) {
+    getDoctorDashboard: function(deptFilter, statusFilter, search, dateFilter) {
         var ctx = this._getDoctorContext();
         if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
 
@@ -80,6 +80,7 @@ DoctorService.prototype = {
         var nowMs = nowDT.getNumericValue();
         var todayStr = nowDT.getLocalDate().getValue();
         var q = (search || '').trim().toLowerCase();
+        var dFilter = (dateFilter || '').trim();
 
         var activeDept = (deptFilter && ctx.dept_set[deptFilter]) ? deptFilter : '';
 
@@ -99,12 +100,17 @@ DoctorService.prototype = {
             if (st === 'checked_in') counts.waiting++;
             if (st === 'in_consultation') counts.in_consultation++;
 
-            if (statusFilter === 'today' && apDate !== todayStr) continue;
-            if (statusFilter === 'upcoming' && (apDate < todayStr || st === 'completed' || st === 'cancelled')) continue;
-            if (statusFilter === 'waiting' && st !== 'checked_in') continue;
-            if (statusFilter === 'in_consultation' && st !== 'in_consultation') continue;
-            if (statusFilter === 'completed' && st !== 'completed') continue;
-            if (statusFilter === 'cancelled' && st !== 'cancelled' && st !== 'no_show') continue;
+            if (dFilter) {
+                if (apDate !== dFilter) continue;
+            } else {
+                if (statusFilter === 'today' && apDate !== todayStr) continue;
+                if (statusFilter === 'upcoming' && (apDate < todayStr || st === 'completed' || st === 'cancelled')) continue;
+                if (statusFilter === 'recent' && apDate > todayStr) continue;
+                if (statusFilter === 'waiting' && st !== 'checked_in') continue;
+                if (statusFilter === 'in_consultation' && st !== 'in_consultation') continue;
+                if (statusFilter === 'completed' && st !== 'completed') continue;
+                if (statusFilter === 'cancelled' && st !== 'cancelled' && st !== 'no_show') continue;
+            }
 
             var patRec = apGr.patient.getRefRecord();
             var patName = patRec.isValidRecord() ? patRec.getValue('display_name') : apGr.getDisplayValue('patient');

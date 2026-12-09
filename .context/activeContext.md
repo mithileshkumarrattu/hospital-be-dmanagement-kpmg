@@ -120,3 +120,10 @@ Building /hsp_reception SP Portal route + hospital branding + seed inventory + h
   - **Capacity AI Diagnostics (`CapacityService` + `CapacityAjax`)**: Added `getAiDiagnostics` and cleaned fallback labels (`Calculated summary · AI unavailable`).
 - **Clean Lab Baseline (`sentinels-lab`)**:
   - Private backup saved outside Git; 11 disposable tables cleared in dependency order; all 10 beds `vacant / ready`; Nurse A (`Medical Ward A`) & Nurse B (`Medical Ward B`) staffed with 8-hour shifts; 3 doctor profiles preserved.
+
+## [2026-12-09 11:09] Final Corrections for December Demo Deployed & Pushed
+- **Latest Rollback Context**: `016a5ae1ac4913107f44862df860703c`.
+- **Changes**:
+  - `hsp_home.do` (`e2000010...`), `WorkspaceAccess` (`e2000001...`), `sys_security_acl_e2000011...`, `sys_public` (`60885e21ac0913107f44862df860703e`): Static 8-role card grid rendered in initial HTML with `public` role ACL (no data exposed pre-login), `Signed in as` spacing fixed, generic `admin` blocked from Doctor/Family impersonation, `All roles` link added to all 8 operational pages.
+  - `DoctorService` (`e1000021...`), `DoctorAjax` (`e1000022...`), `hsp_doctor.do` (`e1000030...`), `AppointmentService` (`e1000020...`): Added date selector + `Recent` filter + `APT...` search; `APT100002` diagnosed (`cancelled`, `2026-12-08 17:00:00`, `Dr. Ananya Rao`); `Start consultation` disabled until Reception checks patient in; timezone shown on booking confirmation.
+  - `CapacityService` (`d2000010...`): Updated `_unwrapAiOutput` to handle Flow Dynamic Objects + `capabilities[capId].response` + `__action_status__`; both skills (`581d44337cfc13107f4420271381ebee`, `411d84337cfc13107f4420271381eb63`) cleanly report `Calculated summary · AI unavailable` / `Calculated plan · AI unavailable` (`Empty provider output object`).

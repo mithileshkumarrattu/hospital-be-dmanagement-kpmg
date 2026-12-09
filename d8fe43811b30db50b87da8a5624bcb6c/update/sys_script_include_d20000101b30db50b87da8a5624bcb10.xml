@@ -802,22 +802,52 @@ CapacityService.prototype = {
         };
     },
 
-    _unwrapAiOutput: function(out) {
+    _unwrapAiOutput: function(out, capId) {
         if (!out) return { ok: false, text: '', reason: 'Empty flow output' };
+        var actSt = out.__action_status__;
+        if (actSt && typeof actSt === 'object' && actSt.code && parseInt(actSt.code, 10) !== 0) {
+            return { ok: false, text: '', reason: 'Action status ' + actSt.code + ': ' + (actSt.message || 'Execution failed') };
+        }
         var v = out.output;
+        if (!v && capId && out.capabilities && out.capabilities[capId]) {
+            v = out.capabilities[capId];
+        }
         if (!v) return { ok: false, text: '', reason: 'Empty output property' };
         if (typeof v === 'string') {
             var s = v.trim();
-            if (!s || s === '[object Object]') return { ok: false, text: '', reason: 'Blank or unserialized output' };
-            return { ok: true, text: s };
+            if (!s || s === '[object Object]' || s === '{}') return { ok: false, text: '', reason: 'Blank or unserialized output' };
+            if (s.charAt(0) === '{') {
+                try {
+                    var parsedStr = JSON.parse(s);
+                    v = parsedStr;
+                } catch (ignore) {
+                    return { ok: true, text: s };
+                }
+            } else {
+                return { ok: true, text: s };
+            }
         }
         if (typeof v === 'object') {
             if (v.error || v.errorMessage || v.status === 'error' || v.success === false) {
-                return { ok: false, text: '', reason: String(v.errorMessage || v.error || v.message || JSON.stringify(v)) };
+                return { ok: false, text: '', reason: String(v.errorMessage || v.error || v.message || 'Skill execution error') };
             }
-            var txt = v.response || v.text || v.output || v.result || v.answer || v.content || '';
+            if (capId && v.capabilities && v.capabilities[capId]) {
+                var capOut = v.capabilities[capId].response || v.capabilities[capId].model_output || '';
+                if (typeof capOut === 'string' && capOut.trim()) {
+                    try {
+                        var inner = JSON.parse(capOut);
+                        if (inner && typeof inner.model_output === 'string' && inner.model_output.trim()) return { ok: true, text: inner.model_output.trim() };
+                    } catch (e2) {}
+                    return { ok: true, text: capOut.trim() };
+                }
+            }
+            var txt = v.model_output || v.response || v.text || v.output || v.result || v.answer || v.content || '';
             if (typeof txt === 'string' && txt.trim()) return { ok: true, text: txt.trim() };
-            return { ok: false, text: '', reason: 'AI skill returned structured object: ' + JSON.stringify(v) };
+            if (typeof v.toString === 'function') {
+                var vs = String(v.toString()).trim();
+                if (vs && vs !== '[object Object]' && vs !== '{}') return { ok: true, text: vs };
+            }
+            return { ok: false, text: '', reason: 'Empty provider output object' };
         }
         return { ok: true, text: String(v) };
     },
@@ -885,13 +915,15 @@ CapacityService.prototype = {
                     message: 'Now Assist skill not published; showing deterministic template summary from live counts.'
                 };
             }
+            var tStart = new GlideDateTime().getNumericValue();
             var res = sn_fd.FlowAPI.getRunner()
                 .action('sn_skill_builder.execute_skill')
                 .inForeground()
                 .withInputs({ skill_config: skillGr.getUniqueValue(), skill_inputs: JSON.stringify({ input_payload: JSON.stringify(aggregateInput) }) })
                 .run();
+            var elapsedMs = new GlideDateTime().getNumericValue() - tStart;
             var out = res ? res.getOutputs() : null;
-            var parsed = this._unwrapAiOutput(out);
+            var parsed = this._unwrapAiOutput(out, 'ff0d80337cfc13107f4420271381eb55');
             if (!parsed.ok) {
                 var fbObs = [];
                 if (aggregateInput.out_of_use > 0) fbObs.push({ text: aggregateInput.out_of_use + ' bed(s) blocked or out of use — review Maintenance queue.', filter_state: 'out_of_use' });
@@ -902,7 +934,7 @@ CapacityService.prototype = {
                     authorized: true,
                     success: true,
                     mode: 'template_fallback',
-                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (fallback: ' + parsed.reason + ')',
+                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (' + elapsedMs + 'ms; ' + parsed.reason + ')',
                     label: 'Calculated summary · AI unavailable',
                     aggregate_input: aggregateInput,
                     as_of: snap.as_of,
@@ -982,19 +1014,21 @@ CapacityService.prototype = {
                     message: 'Now Assist skill not published; showing deterministic template brief.'
                 };
             }
+            var tStartP = new GlideDateTime().getNumericValue();
             var res = sn_fd.FlowAPI.getRunner()
                 .action('sn_skill_builder.execute_skill')
                 .inForeground()
                 .withInputs({ skill_config: skillGr.getUniqueValue(), skill_inputs: JSON.stringify({ input_payload: JSON.stringify(aggregateInput) }) })
                 .run();
+            var elapsedMsP = new GlideDateTime().getNumericValue() - tStartP;
             var out = res ? res.getOutputs() : null;
-            var parsed = this._unwrapAiOutput(out);
+            var parsed = this._unwrapAiOutput(out, '681d84337cfc13107f4420271381eb2f');
             if (!parsed.ok) {
                 return {
                     authorized: true,
                     success: true,
                     mode: 'template_fallback',
-                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (fallback: ' + parsed.reason + ')',
+                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (' + elapsedMsP + 'ms; ' + parsed.reason + ')',
                     label: 'Calculated plan · AI unavailable',
                     aggregate_input: aggregateInput,
                     brief: 'For ' + plan.target_date + ', projected ready supply is ' + plan.projected_ready_estimate + ' bed(s) (' + plan.measured_ready_now + ' ready now + ' + plan.estimated_discharges_by_date + ' expected discharge(s) - ' + plan.measured_incoming_transfers + ' incoming transfer(s)). Largest driver: ' + (plan.measured_blocked_or_turnover > 0 ? (plan.measured_blocked_or_turnover + ' bed(s) blocked or in turnover') : 'current ready inventory') + '. Main uncertainty: expected_discharge_day is a date-only estimate and does not guarantee cleaning or nurse inspection completion.'

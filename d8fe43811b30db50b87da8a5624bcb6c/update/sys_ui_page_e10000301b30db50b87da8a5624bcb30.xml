@@ -9,6 +9,7 @@
     view: 'home', // 'home' | 'appointments' | 'requests'
     deptFilter: '',
     statusFilter: 'today',
+    dateFilter: '',
     search: '',
     loading: false,
     busy: false,
@@ -49,7 +50,8 @@
     callAjax('getDashboard', {
       sysparm_dept_id: state.deptFilter,
       sysparm_status: state.view === 'home' ? 'today' : state.statusFilter,
-      sysparm_search: state.search
+      sysparm_search: state.search,
+      sysparm_date: state.view === 'home' ? '' : state.dateFilter
     }, function(res) {
       if (mySeq !== reqSeq) return;
       state.loading = false;
@@ -68,27 +70,33 @@
 
   function statusPill(st) {
     var cls = 'dc-p-neutral';
-    if (st === 'checked_in' || st === 'waiting') cls = 'dc-p-amber';
+    var lbl = (st || '').replace(/_/g, ' ');
+    if (st === 'scheduled') lbl = 'Scheduled · awaiting Reception check-in';
+    else if (st === 'checked_in') { cls = 'dc-p-amber'; lbl = 'Checked in · ready for consultation'; }
+    else if (st === 'waiting') { cls = 'dc-p-amber'; lbl = 'Waiting'; }
     else if (st === 'in_consultation' || st === 'held') cls = 'dc-p-blue';
     else if (st === 'completed' || st === 'admitted' || st === 'in_stay') cls = 'dc-p-green';
     else if (st === 'cancelled' || st === 'no_show') cls = 'dc-p-red';
-    return '<span class="dc-pill ' + cls + '">' + esc((st || '').replace(/_/g, ' ')) + '</span>';
+    return '<span class="dc-pill ' + cls + '">' + esc(lbl) + '</span>';
   }
 
   function renderApptList(list, title) {
     var h = '<div class="dc-card"><div class="dc-sec-head"><h2 style="margin:0;font-size:17px;">' + esc(title) + ' (' + list.length + ')</h2></div>';
     if (state.view === 'appointments') {
       h += '<div class="dc-filter-bar">' +
-        '<input id="dcSearchInp" type="text" class="dc-input" placeholder="Search appointment # or patient..." value="' + esc(state.search) + '" oninput="window.dcSearch(this.value)" />' +
+        '<input id="dcSearchInp" type="text" class="dc-input" placeholder="Search appointment # (e.g. APT100002) or patient..." value="' + esc(state.search) + '" oninput="window.dcSearch(this.value)" />' +
+        '<input id="dcDateInp" type="date" class="dc-input" style="max-width:170px;" value="' + esc(state.dateFilter) + '" onchange="window.dcDate(this.value)" title="Filter by appointment date" />' +
         '<select class="dc-select" onchange="window.dcStatus(this.value)">' +
           '<option value="today"' + (state.statusFilter === 'today' ? ' selected' : '') + '>Today</option>' +
           '<option value="upcoming"' + (state.statusFilter === 'upcoming' ? ' selected' : '') + '>Upcoming</option>' +
-          '<option value="waiting"' + (state.statusFilter === 'waiting' ? ' selected' : '') + '>Waiting (Checked in)</option>' +
+          '<option value="recent"' + (state.statusFilter === 'recent' ? ' selected' : '') + '>Recent</option>' +
+          '<option value="waiting"' + (state.statusFilter === 'waiting' ? ' selected' : '') + '>Checked in (Ready)</option>' +
           '<option value="in_consultation"' + (state.statusFilter === 'in_consultation' ? ' selected' : '') + '>In consultation</option>' +
           '<option value="completed"' + (state.statusFilter === 'completed' ? ' selected' : '') + '>Completed</option>' +
           '<option value="cancelled"' + (state.statusFilter === 'cancelled' ? ' selected' : '') + '>Cancelled / No show</option>' +
           '<option value="all"' + (state.statusFilter === 'all' ? ' selected' : '') + '>All assigned</option>' +
         '</select>' +
+        (state.dateFilter ? '<button type="button" class="dc-btn-sec dc-btn-sm" onclick="window.dcDate(\'\')">Clear date</button>' : '') +
       '</div>';
     }
     if (list.length === 0) {
@@ -246,7 +254,9 @@
           (a.existing_open_adm ? '<div class="dc-err" style="margin-top:8px;">Existing open admission: ' + esc(a.existing_open_adm.number) + ' (' + esc(a.existing_open_adm.state) + ')</div>' : '') +
         '</div>';
 
-    if (a.consultation_status === 'scheduled' || a.consultation_status === 'checked_in') {
+    if (a.consultation_status === 'scheduled') {
+      h += '<div class="dc-sec"><button type="button" class="dc-btn-sec" style="width:100%;" disabled>Scheduled · awaiting Reception check-in</button></div>';
+    } else if (a.consultation_status === 'checked_in') {
       h += '<div class="dc-sec"><button type="button" class="dc-btn-primary" style="width:100%;" onclick="window.dcStartConsult()"' + (state.busy ? ' disabled' : '') + '>Start consultation</button></div>';
     }
 
@@ -325,8 +335,9 @@
   window.dcRefresh = function() { fetchDashboard(false); };
   window.dcView = function(v) { state.view = v; fetchDashboard(false); };
   window.dcDept = function(d) { state.deptFilter = d; fetchDashboard(false); };
-  window.dcStatus = function(s) { state.statusFilter = s; fetchDashboard(false); };
-  window.dcSearch = function(q) { state.search = q; fetchDashboard(true); };
+  window.dcStatus = function(s) { state.statusFilter = s; state.dateFilter = ''; fetchDashboard(false); };
+  window.dcDate = function(dt) { state.dateFilter = dt || ''; if (dt) state.statusFilter = 'all'; fetchDashboard(false); };
+  window.dcSearch = function(q) { state.search = q; if (q && state.statusFilter === 'today') state.statusFilter = 'all'; fetchDashboard(true); };
   window.dcOpenApt = function(id) {
     callAjax('getAppointmentDetails', { sysparm_apt_id: id }, function(res) {
       if (res && res.success && res.appointment) {
@@ -538,7 +549,10 @@
               <div class="dc-sub">Signed in as&#160;<strong>${jvar_doc_name}</strong> &#183; Consultations, admission requests, and urgent placement</div>
             </div>
           </div>
-          <button id="docRefreshBtn" type="button" class="dc-btn-sec" onclick="window.dcRefresh()">Refresh</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <a class="dc-btn-sec" style="text-decoration:none;" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
+            <button id="docRefreshBtn" type="button" class="dc-btn-sec" onclick="window.dcRefresh()">Refresh</button>
+          </div>
         </header>
         <main id="docMain"><div class="dc-card dc-empty">Loading Hospital Doctor workspace...</div></main>
       </div>

@@ -246,9 +246,10 @@
       <header class="sr-topbar">
         <div>
           <h1 style="margin:0;font-size:22px;font-weight:700;">Head Nurse — Ward Coverage</h1>
-          <div class="sr-meta">Signed in as <strong>${jvar_staff_name}</strong> · Acting role: <strong>${jvar_role_label}</strong></div>
+          <div class="sr-meta">Signed in as&#160;<strong>${jvar_staff_name}</strong> · Acting role: <strong>${jvar_role_label}</strong></div>
         </div>
         <div class="sr-actions-row">
+          <a class="hr-btn-secondary" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
           <a class="hr-btn-secondary" href="/x_2307780_sentin_0_hsp_nurse.do">← Back to Hospital Nursing</a>
         </div>
       </header>
