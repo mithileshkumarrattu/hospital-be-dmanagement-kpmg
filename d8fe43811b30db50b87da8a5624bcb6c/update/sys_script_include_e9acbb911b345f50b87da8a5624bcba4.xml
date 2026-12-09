@@ -769,7 +769,7 @@ BedOpsCommandHandler.prototype = {
             bed: bedId,
             allocation: alloc.getUniqueValue(),
             new_state: "departed",
-            summary: "Patient departed; bed awaiting cleaning"
+            summary: "Patient departed; bed awaiting cleaning (30m turnover SLA started)"
         });
         return { success: true, message: "Physical departure recorded; bed awaiting cleaning" };
     },
@@ -933,6 +933,65 @@ BedOpsCommandHandler.prototype = {
         return (!isNaN(val) && val > 0) ? val : fallback;
     },
 
+    _pickCleanerForTurnover: function(ward) {
+        var candidateIds = [];
+        var seen = {};
+        var hkGrp = (ward && ward.isValidRecord()) ? (ward.getValue("housekeeping_group") || "") : "";
+        if (hkGrp) {
+            var gm = new GlideRecord("sys_user_grmember");
+            gm.addQuery("group", hkGrp);
+            gm.query();
+            while (gm.next()) {
+                var u = gm.user.getRefRecord();
+                if (u && u.isValidRecord() && u.active && !seen[u.getUniqueValue()]) {
+                    seen[u.getUniqueValue()] = true;
+                    candidateIds.push(u.getUniqueValue());
+                }
+            }
+        }
+        if (candidateIds.length === 0) {
+            var hr = new GlideRecord("sys_user_has_role");
+            hr.addQuery("role.name", "x_2307780_sentin_0.housekeeping");
+            hr.addQuery("user.active", true);
+            hr.query();
+            while (hr.next()) {
+                var uid = hr.getValue("user");
+                if (uid && !seen[uid]) {
+                    var usr = hr.user.getRefRecord();
+                    if (usr && usr.isValidRecord() && usr.getValue("user_name") !== "admin") {
+                        seen[uid] = true;
+                        candidateIds.push(uid);
+                    }
+                }
+            }
+        }
+        if (candidateIds.length === 0) return "";
+        var scored = [];
+        for (var i = 0; i < candidateIds.length; i++) {
+            var cid = candidateIds[i];
+            var ga = new GlideAggregate("x_2307780_sentin_0_bed_work");
+            ga.addQuery("assigned_to", cid);
+            ga.addQuery("state", "IN", "1,2");
+            ga.addAggregate("COUNT");
+            ga.query();
+            var openCount = ga.next() ? parseInt(ga.getAggregate("COUNT") || "0", 10) : 0;
+
+            var lastGr = new GlideRecord("x_2307780_sentin_0_bed_work");
+            lastGr.addQuery("assigned_to", cid);
+            lastGr.orderByDesc("sys_created_on");
+            lastGr.setLimit(1);
+            lastGr.query();
+            var lastMs = lastGr.next() ? new GlideDateTime(lastGr.getValue("sys_created_on")).getNumericValue() : 0;
+            scored.push({ uid: cid, openCount: openCount, lastMs: lastMs });
+        }
+        scored.sort(function(a, b) {
+            if (a.openCount !== b.openCount) return a.openCount - b.openCount;
+            if (a.lastMs !== b.lastMs) return a.lastMs - b.lastMs;
+            return a.uid < b.uid ? -1 : (a.uid > b.uid ? 1 : 0);
+        });
+        return scored[0].uid;
+    },
+
     _createWorkTask: function(bedId, workType, bed, opts) {
         opts = opts || {};
         var task = new GlideRecord("x_2307780_sentin_0_bed_work");
@@ -953,12 +1012,22 @@ BedOpsCommandHandler.prototype = {
         if (opts.issue_description) task.setValue("issue_description", opts.issue_description);
 
         var room = new GlideRecord("x_2307780_sentin_0_room");
+        var ward = null;
         if (room.get(bed.getValue("room"))) {
-            var ward = new GlideRecord("x_2307780_sentin_0_ward");
+            ward = new GlideRecord("x_2307780_sentin_0_ward");
             if (ward.get(room.getValue("ward"))) {
                 var grpField = workType === "maintenance_repair" ? "maintenance_group" : (workType === "readiness_inspection" ? "nursing_group" : "housekeeping_group");
                 if (ward.getValue(grpField)) task.setValue("assignment_group", ward.getValue(grpField));
             }
+        }
+        if (workType === "turnover_cleaning" || workType === "re_cleaning") {
+            if (!opts.assigned_to) {
+                var autoCleaner = this._pickCleanerForTurnover(ward);
+                if (autoCleaner) task.setValue("assigned_to", autoCleaner);
+            }
+            var dueDt = new GlideDateTime();
+            dueDt.addSeconds(1800);
+            task.setValue("due_date", dueDt.getValue());
         }
         var tid = task.insert();
         if (tid) {

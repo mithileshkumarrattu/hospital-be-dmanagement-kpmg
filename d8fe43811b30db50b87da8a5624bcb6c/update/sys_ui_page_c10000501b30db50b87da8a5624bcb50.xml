@@ -327,7 +327,7 @@
       '<div class="sr-actions-row">' +
         '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenDischargeEstModal(\'' + esc(p.admission_id) + '\')">Expected discharge</button>' +
         (p.bed_id ? '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenTransferModal(\'' + esc(p.admission_id) + '\')">Request transfer</button>' : '') +
-        (p.bed_id ? '<button type="button" class="hr-btn-primary" onclick="window.hnOpenDepartureModal(\'' + esc(p.admission_id) + '\')">Patient left the ward</button>' : '') +
+        (p.bed_id ? '<button type="button" class="hr-btn-primary" onclick="window.hnOpenDepartureModal(\'' + esc(p.admission_id) + '\')">Discharge patient</button>' : '') +
         '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenHandoverModal(\'' + esc(p.admission_id) + '\')">Hand over care</button>' +
       '</div></div></div>';
     }
@@ -569,8 +569,20 @@
   window.hnConfirmAcceptTransfer = function(trId) {
     var bid = el('accTrBed') ? el('accTrBed').value : '';
     if (!bid) { showToast('Select bed', 'Choose an available destination bed.', true); return; }
+    if (state.trBusy && state.trBusy[trId]) return;
+    state.trBusy = state.trBusy || {};
+    state.trBusy[trId] = true;
     callAjax('acceptTransfer', { sysparm_transfer_id: trId, sysparm_dest_bed_id: bid }, function(res) {
-      if (res && res.success) { window.hnCloseModal(); showToast('Accepted', res.message); fetchDashboard(true); }
+      state.trBusy[trId] = false;
+      window.hnCloseModal();
+      if (res && res.transfer && state.data && state.data.transfers) {
+        for (var i = 0; i < state.data.transfers.length; i++) {
+          if (state.data.transfers[i].sys_id === res.transfer.sys_id) { state.data.transfers[i] = res.transfer; break; }
+        }
+        renderHome();
+        renderTasksView();
+      }
+      if (res && res.success) { showToast('Accepted', res.message); fetchDashboard(true); }
       else { showToast('Notice', (res && res.message) || 'Failed', true); fetchDashboard(true); }
     });
   };
@@ -598,12 +610,12 @@
   window.hnOpenDepartureModal = function(admId) {
     var p = findPatient(admId);
     if (!p) return;
-    openModal('Record discharge & departure — ' + p.adm_number,
+    openModal('Confirm physical departure — ' + p.adm_number,
       '<div class="sr-card"><div><strong>Patient:</strong> ' + esc(p.patient_name) + '</div><div><strong>Occupied bed:</strong> ' + esc(p.bed_code) + ' (' + esc(p.ward_name) + ')</div></div>' +
-      '<div class="sr-meta"><strong>Discharge planned</strong> keeps the bed occupied while waiting for pickup. <strong>Patient left the ward</strong> ends occupancy and starts bed cleaning.</div>',
+      '<div class="sr-meta"><strong>Discharge planned</strong> keeps the bed occupied while waiting for departure. <strong>Confirm physical departure</strong> records departure time, ends occupancy, and starts automated bed cleaning.</div>',
       '<button type="button" class="hr-btn-secondary" onclick="window.hnCloseModal()">Cancel</button>' +
       '<button type="button" class="hr-btn-secondary" onclick="window.hnDoPlanDischarge(\'' + esc(admId) + '\')">Discharge planned</button>' +
-      '<button type="button" class="hr-btn-danger" onclick="window.hnDoPhysicalDeparture(\'' + esc(admId) + '\')">Patient left the ward</button>');
+      '<button type="button" class="hr-btn-danger" onclick="window.hnDoPhysicalDeparture(\'' + esc(admId) + '\')">Confirm physical departure</button>');
   };
   window.hnDoPlanDischarge = function(admId) {
     var p = findPatient(admId);
@@ -772,7 +784,7 @@
           h += '<div class="sr-actions-row" style="margin-top:8px;">' +
             '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenDischargeEstModal(\'' + esc(b.admission_id) + '\')">Expected discharge</button>' +
             '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenTransferModal(\'' + esc(b.admission_id) + '\')">Request transfer</button>' +
-            '<button type="button" class="hr-btn-primary" onclick="window.hnOpenDepartureModal(\'' + esc(b.admission_id) + '\')">Patient left the ward</button>' +
+            '<button type="button" class="hr-btn-primary" onclick="window.hnOpenDepartureModal(\'' + esc(b.admission_id) + '\')">Discharge patient</button>' +
             '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenHandoverModal(\'' + esc(b.admission_id) + '\')">Hand over care</button>' +
           '</div>';
         } else {

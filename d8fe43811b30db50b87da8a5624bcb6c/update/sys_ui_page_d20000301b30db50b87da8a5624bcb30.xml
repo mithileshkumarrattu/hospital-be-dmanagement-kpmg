@@ -184,6 +184,26 @@
       h += '</div>';
 
       h += '<div class="cp-card"><h2 style="margin:0 0 8px;font-size:16px;">Movement today &amp; turnaround split</h2>' +
+        (function() {
+          var mvVals = [
+            { lbl: 'Admissions', val: mv.admissions_created || 0, col: '#032D42' },
+            { lbl: 'Arrivals', val: mv.arrivals_confirmed || 0, col: '#16A34A' },
+            { lbl: 'Transfers', val: (mv.transfers_completed || 0) + (mv.transfers_pending || 0), col: '#0284C7' },
+            { lbl: 'Departures', val: (mv.departures_completed || 0) + (mv.departures_pending || 0), col: '#D97706' }
+          ];
+          var maxV = 1;
+          for (var mi = 0; mi < mvVals.length; mi++) if (mvVals[mi].val > maxV) maxV = mvVals[mi].val;
+          var svg = '<svg viewBox="0 0 360 72" width="100%" height="72" role="img" aria-label="Hospital movement bar chart" style="margin-bottom:8px;">';
+          for (var mj = 0; mj < mvVals.length; mj++) {
+            var x = 10 + mj * 88;
+            var bh = Math.max(4, Math.round((mvVals[mj].val / maxV) * 36));
+            var y = 46 - bh;
+            svg += '<rect x="' + x + '" y="' + y + '" width="44" height="' + bh + '" rx="4" fill="' + mvVals[mj].col + '"></rect>' +
+              '<text x="' + (x + 22) + '" y="' + (y - 3) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#032D42">' + mvVals[mj].val + '</text>' +
+              '<text x="' + (x + 22) + '" y="62" text-anchor="middle" font-size="10" fill="#42474C">' + mvVals[mj].lbl + '</text>';
+          }
+          return svg + '</svg>';
+        })() +
         '<div class="cp-mv-grid">' +
           '<div><span class="cp-muted">Admissions</span><br/><strong>' + esc(mv.admissions_created || 0) + '</strong></div>' +
           '<div><span class="cp-muted">Arrivals</span><br/><strong>' + esc(mv.arrivals_confirmed || 0) + '</strong></div>' +
@@ -197,6 +217,55 @@
           '<div><strong>Discharge auth &rarr; Departure:</strong> ' + fmtAvg(tu.da_to_dep_avg_min, tu.da_to_dep_n) + '</div>' +
         '</div>' +
       '</div></div>';
+
+      // Stacked Ward Capacity Chart (clickable segments filter the bed map)
+      h += '<div class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;">' +
+        '<h2 style="margin:0;font-size:16px;">Ward capacity distribution <span class="cp-muted" style="font-weight:500;">(Click a segment to filter beds)</span></h2>' +
+        '<div class="cp-legend">' +
+          '<span class="cp-leg"><i class="cp-dot cp-d-avail"></i>Ready</span>' +
+          '<span class="cp-leg"><i class="cp-dot cp-d-res"></i>Reserved</span>' +
+          '<span class="cp-leg"><i class="cp-dot cp-d-occ"></i>Occupied</span>' +
+          '<span class="cp-leg"><i class="cp-dot cp-d-clean"></i>Turnover</span>' +
+          '<span class="cp-leg"><i class="cp-dot cp-d-oos"></i>Blocked</span>' +
+        '</div></div>';
+      for (var wbi = 0; wbi < (d.scoped_wards || []).length; wbi++) {
+        var wb = d.scoped_wards[wbi];
+        var segs = { available: 0, reserved: 0, occupied: 0, turnover: 0, out_of_use: 0 };
+        var wTot = 0;
+        for (var wri = 0; wri < (wb.rooms || []).length; wri++) {
+          var wrm = wb.rooms[wri];
+          for (var wbd = 0; wbd < (wrm.beds || []).length; wbd++) {
+            var sk = wrm.beds[wbd].state_key;
+            wTot++;
+            if (sk === 'available') segs.available++;
+            else if (sk === 'reserved') segs.reserved++;
+            else if (sk === 'occupied') segs.occupied++;
+            else if (sk === 'awaiting_cleaning' || sk === 'cleaning_in_progress' || sk === 'awaiting_nurse_check') segs.turnover++;
+            else segs.out_of_use++;
+          }
+        }
+        var denom = Math.max(1, wTot);
+        var segDefs = [
+          { key: 'available', cnt: segs.available, col: '#16A34A', title: 'Ready' },
+          { key: 'reserved', cnt: segs.reserved, col: '#F59E0B', title: 'Reserved' },
+          { key: 'occupied', cnt: segs.occupied, col: '#032D42', title: 'Occupied' },
+          { key: 'awaiting_cleaning', cnt: segs.turnover, col: '#0284C7', title: 'Cleaning / Inspection' },
+          { key: 'out_of_use', cnt: segs.out_of_use, col: '#DC2626', title: 'Blocked' }
+        ];
+        h += '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">' +
+          '<div style="min-width:170px;font-size:13px;"><strong>' + esc(wb.name) + '</strong> <span class="cp-muted">(' + wTot + ')</span></div>' +
+          '<div style="flex:1;height:20px;background:#EEF4F8;border-radius:9999px;overflow:hidden;display:flex;">';
+        for (var sgi = 0; sgi < segDefs.length; sgi++) {
+          var sg = segDefs[sgi];
+          if (sg.cnt <= 0) continue;
+          var pct = (sg.cnt / denom) * 100;
+          h += '<button type="button" title="' + esc(wb.name + ': ' + sg.cnt + ' ' + sg.title) + '" ' +
+            'onclick="window.cpFilter(\'ward\',\'' + esc(wb.sys_id) + '\');window.cpFilter(\'state\',\'' + esc(sg.key) + '\')" ' +
+            'style="width:' + pct.toFixed(2) + '%;height:100%;border:0;padding:0;cursor:pointer;background:' + sg.col + ';color:#fff;font-size:11px;font-weight:700;">' + sg.cnt + '</button>';
+        }
+        h += '</div></div>';
+      }
+      h += '</div>';
 
       // Outpatient & Admission Request Flow (separate from inpatient occupancy)
       var pf = d.patient_flow || {};

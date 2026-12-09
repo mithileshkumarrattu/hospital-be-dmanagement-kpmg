@@ -19,9 +19,9 @@ WorkspaceAccess.prototype = {
             { key: 'doctor', title: 'Doctor', badge: 'Clinical', desc: 'Assigned consultations, routine admission orders, and critical holds.', url: '/x_2307780_sentin_0_hsp_doctor.do', tier: 'primary' },
             { key: 'nurse', title: 'Ward Nursing', badge: 'Nursing', desc: 'Expected arrivals, occupied stays, two-nurse transfers, and readiness checks.', url: '/x_2307780_sentin_0_hsp_nurse.do', tier: 'primary' },
             { key: 'family', title: 'Patient & Attendant', badge: 'Family', desc: 'Consented stay progress, permitted location, and bedside requests.', url: '/x_2307780_sentin_0_hsp_family.do', tier: 'primary' },
-            { key: 'housekeeping', title: 'Housekeeping', badge: 'Turnover', desc: 'Bed turnover cleaning and bedside linen requests.', url: '/x_2307780_sentin_0_hsp_housekeeping.do', tier: 'primary' },
-            { key: 'maintenance', title: 'Maintenance', badge: 'Engineering', desc: 'Bed faults, repair assignments, escalations, and verification.', url: '/x_2307780_sentin_0_hsp_maintenance.do', tier: 'primary' },
-            { key: 'capacity', title: 'Hospital Administration', badge: 'Operations', desc: 'Live hospital occupancy, delays, date planning, and operational insights.', url: '/x_2307780_sentin_0_hsp_capacity.do', tier: 'primary' },
+            { key: 'housekeeping', title: 'Housekeeping', badge: 'Turnover', desc: 'Auto-assigned bed turnover cleaning, 30-min SLA, and linen requests.', url: '/x_2307780_sentin_0_hsp_housekeeping.do', tier: 'primary' },
+            { key: 'capacity', title: 'Hospital Administration', badge: 'Operations', desc: 'Ward occupancy charts, movement, bottlenecks, and date planning.', url: '/x_2307780_sentin_0_hsp_capacity.do', tier: 'primary' },
+            { key: 'maintenance', title: 'Maintenance & Escalations', badge: 'Engineering', desc: 'Escalated facility faults, complaints, repairs, and verification.', url: '/x_2307780_sentin_0_hsp_maintenance.do', tier: 'secondary' },
             { key: 'ward_manager', title: 'Head Nurse / Ward Coverage', badge: 'Coverage Setup', desc: 'Pre-shift ward coverage setup and unassigned stay reconciliation.', url: '/x_2307780_sentin_0_hsp_nurse_manager.do', tier: 'secondary' }
         ];
     },
@@ -39,14 +39,16 @@ WorkspaceAccess.prototype = {
         if (!gs.isLoggedIn()) return { ok: false, reason: 'not_logged_in', msg: '' };
         var uid = gs.getUserID();
         var isAdmin = gs.hasRole('admin');
+        // System Administrator can open and operate every workspace with explicit context selectors
+        if (isAdmin) return { ok: true };
+
         if (key === 'reception') {
-            if (isAdmin || gs.hasRole('x_2307780_sentin_0.reception')) return { ok: true };
+            if (gs.hasRole('x_2307780_sentin_0.reception')) return { ok: true };
             return { ok: false, reason: 'missing_role', msg: 'Your account does not hold the Reception role (x_2307780_sentin_0.reception).' };
         }
         if (key === 'doctor') {
-            // Require explicit doctor role AND active doctor_profile (never let generic admin impersonate a doctor)
             if (!this._hasExplicitRole('x_2307780_sentin_0.doctor')) {
-                return { ok: false, reason: 'missing_role', msg: 'This account does not have a Doctor role and profile. Sign in with a doctor account (for example Dr. Ananya Rao).' };
+                return { ok: false, reason: 'missing_role', msg: 'This account does not have a Doctor role. Sign in with a doctor account.' };
             }
             var dp = new GlideRecord('x_2307780_sentin_0_doctor_profile');
             dp.addQuery('user', uid);
@@ -59,34 +61,34 @@ WorkspaceAccess.prototype = {
             return { ok: true };
         }
         if (key === 'nurse') {
-            if (isAdmin || gs.hasRole('x_2307780_sentin_0.nurse')) return { ok: true };
+            if (gs.hasRole('x_2307780_sentin_0.nurse')) return { ok: true };
             return { ok: false, reason: 'missing_role', msg: 'Your account does not hold the Ward Nursing role (x_2307780_sentin_0.nurse).' };
         }
         if (key === 'ward_manager') {
-            if (isAdmin || gs.hasRole('x_2307780_sentin_0.ward_manager') || gs.hasRole('x_2307780_sentin_0.hospital_admin')) return { ok: true };
+            if (gs.hasRole('x_2307780_sentin_0.ward_manager') || gs.hasRole('x_2307780_sentin_0.hospital_admin')) return { ok: true };
             return { ok: false, reason: 'missing_role', msg: 'Ward Manager authority (x_2307780_sentin_0.ward_manager) is required.' };
         }
         if (key === 'housekeeping') {
-            if (isAdmin || gs.hasRole('x_2307780_sentin_0.housekeeping')) return { ok: true };
+            if (gs.hasRole('x_2307780_sentin_0.housekeeping')) return { ok: true };
             return { ok: false, reason: 'missing_role', msg: 'Housekeeping authority (x_2307780_sentin_0.housekeeping) is required.' };
         }
         if (key === 'maintenance') {
-            if (isAdmin || gs.hasRole('x_2307780_sentin_0.maintenance')) return { ok: true };
+            if (gs.hasRole('x_2307780_sentin_0.maintenance')) return { ok: true };
             return { ok: false, reason: 'missing_role', msg: 'Maintenance authority (x_2307780_sentin_0.maintenance) is required.' };
         }
         if (key === 'capacity') {
-            if (isAdmin || gs.hasRole('x_2307780_sentin_0.hospital_admin') || gs.hasRole('x_2307780_sentin_0.bed_admin') || gs.hasRole('x_2307780_sentin_0.ward_manager')) return { ok: true };
+            if (gs.hasRole('x_2307780_sentin_0.hospital_admin') || gs.hasRole('x_2307780_sentin_0.bed_admin') || gs.hasRole('x_2307780_sentin_0.ward_manager')) return { ok: true };
             return { ok: false, reason: 'missing_role', msg: 'Hospital Administration authority is required.' };
         }
         if (key === 'family') {
-            if (this._hasExplicitRole('x_2307780_sentin_0.family') && !isAdmin) return { ok: true };
+            if (this._hasExplicitRole('x_2307780_sentin_0.family')) return { ok: true };
             var ag = new GlideRecord('x_2307780_sentin_0_acc_grant');
             ag.addQuery('portal_user', uid);
             ag.addQuery('access_status', 'active');
             ag.setLimit(1);
             ag.query();
             if (ag.hasNext()) return { ok: true };
-            return { ok: false, reason: 'missing_grant', msg: 'This account does not have an active Patient or Attendant stay grant. Sign in with an attendant account or ask Reception to issue a pass.' };
+            return { ok: false, reason: 'missing_grant', msg: 'This account does not have an active Patient or Attendant stay grant.' };
         }
         return { ok: false, reason: 'unknown_role', msg: 'Unknown workspace selection.' };
     },
@@ -138,13 +140,13 @@ WorkspaceAccess.prototype = {
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-08 20:42:00</sys_created_on>
         <sys_id>e20000011b30db50b87da8a5624bcb01</sys_id>
-        <sys_mod_count>2</sys_mod_count>
+        <sys_mod_count>3</sys_mod_count>
         <sys_name>WorkspaceAccess</sys_name>
         <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
         <sys_policy/>
         <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
         <sys_update_name>sys_script_include_e20000011b30db50b87da8a5624bcb01</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-09 10:45:00</sys_updated_on>
+        <sys_updated_on>2026-12-10 01:00:00</sys_updated_on>
     </sys_script_include>
 </record_update>

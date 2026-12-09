@@ -1538,6 +1538,15 @@
           '<div><label class="sr-lbl">Payer type</label><select id="reqPayer" class="sr-input"><option value="self_pay">Self pay</option><option value="insurance">Insurance</option><option value="government">Government</option><option value="corporate">Corporate</option></select></div>' +
           '<div><label class="sr-lbl">Requested bed tier</label><select id="reqTier" class="sr-input"><option value="">Any</option><option value="general_ward">General ward</option><option value="semi_private">Semi-private</option><option value="private">Private</option><option value="icu">ICU</option></select></div>' +
           (ra.bed_code ? '' : '<div><label class="sr-lbl">Reserve compatible bed (optional)</label><select id="reqBedId" class="sr-input">' + bedOpts + '</select></div>') +
+          '<div><label class="sr-lbl">Attendant portal access (optional)</label><select id="reqAttUser" class="sr-input"><option value="">-- No family pass --</option>' +
+            (function() {
+              var uo = '';
+              var au = state.attendantUsers || [];
+              for (var ui = 0; ui < au.length; ui++) uo += '<option value="' + esc(au[ui].sys_id) + '">' + esc(au[ui].name) + ' (' + esc(au[ui].user_name) + ')</option>';
+              return uo;
+            })() +
+          '</select></div>' +
+          '<div style="display:flex;align-items:flex-end;padding-bottom:8px;"><label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0F172A;cursor:pointer;"><input type="checkbox" id="reqAttConsent" /> Patient/attendant consent verified (issue Family pass)</label></div>' +
         '</div>' +
         '<div class="sr-actions-row" style="margin-top:14px;"><button type="button" class="hr-btn-primary" onclick="window.srReqSubmit(\'' + esc(ra.sys_id) + '\')">Complete Processing &amp; Reserve</button></div>' +
       '</div>';
@@ -1740,6 +1749,12 @@
     state.reqActive = r;
     state.reqSelectedBedId = '';
     state.reqBeds = [];
+    if (!state.attendantUsers) {
+      callAjax('listAttendantUsers', null, function(res) {
+        state.attendantUsers = (res && res.success) ? (res.users || []) : [];
+        if (state.reqActive) renderRequestsView();
+      });
+    }
     if (!r.bed_code) {
       callAjax('loadCompatibleBeds', { sysparm_department_id: r.department_id, sysparm_care_level: r.care_level || 'general' }, function(res) {
         state.reqBeds = (res && res.success) ? (res.compatibleBeds || []) : [];
@@ -1754,6 +1769,8 @@
     var cphone = el('reqContactPhone') ? el('reqContactPhone').value.trim() : '';
     if (!cname || !cphone) { showToast('Missing details', 'Emergency contact name and phone are required.', true); return; }
     var bedEl = el('reqBedId');
+    var attUserId = el('reqAttUser') ? el('reqAttUser').value : '';
+    var attConsent = el('reqAttConsent') ? !!el('reqAttConsent').checked : false;
     var payload = {
       admission_id: admId,
       payer_type: el('reqPayer') ? el('reqPayer').value : 'self_pay',
@@ -1764,7 +1781,8 @@
         phone: cphone,
         relationship: el('reqRel') ? el('reqRel').value : 'spouse',
         is_guarantor: true
-      }
+      },
+      attendant: attUserId ? { portal_user_id: attUserId, consent_confirmed: attConsent, grant_type: 'primary_attendant' } : null
     };
     callAjax('processAdmissionRequest', { sysparm_payload: JSON.stringify(payload) }, function(res) {
       if (res && res.success) {

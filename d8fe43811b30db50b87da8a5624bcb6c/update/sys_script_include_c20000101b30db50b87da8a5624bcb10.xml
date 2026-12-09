@@ -72,6 +72,24 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
     getHousekeepingDashboard: function() {
         if (!this._hasHkRole()) return this._deny();
         var uid = gs.getUserID();
+        var isAdminOrMgr = gs.hasRole('admin') || this._isManager();
+        var actingCleanerId = isAdminOrMgr ? (this.getParameter('sysparm_acting_cleaner_id') || '') : '';
+        var effectiveUid = actingCleanerId || uid;
+        var adminCleaners = [];
+        if (isAdminOrMgr) {
+            var seenC = {};
+            var hr = new GlideRecord('sys_user_has_role');
+            hr.addQuery('role.name', 'x_2307780_sentin_0.housekeeping');
+            hr.addQuery('user.active', true);
+            hr.query();
+            while (hr.next()) {
+                var cu = hr.user.getRefRecord();
+                if (cu && cu.isValidRecord() && !seenC[cu.getUniqueValue()] && cu.getValue('user_name') !== 'admin') {
+                    seenC[cu.getUniqueValue()] = true;
+                    adminCleaners.push({ sys_id: cu.getUniqueValue(), name: cu.getDisplayValue('name'), user_name: cu.getValue('user_name') });
+                }
+            }
+        }
         var auth = this._getAuthorizedWardIds();
         var nowDT = new GlideDateTime();
         var nowMs = nowDT.getNumericValue();
@@ -99,14 +117,25 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
                 var pol = auth.wardPolicyMap[loc.ward_id] || { pickup_target_min: 15, cleaning_target_min: 45 };
                 var st = tGr.getValue('state');
                 var dispStr = tGr.getValue('planned_at') || tGr.getValue('sys_created_on');
-                var ageMin = dispStr ? Math.max(0, Math.floor((nowMs - new GlideDateTime(dispStr).getNumericValue()) / 60000)) : 0;
+                var dispMs = dispStr ? new GlideDateTime(dispStr).getNumericValue() : nowMs;
+                var ageMin = dispStr ? Math.max(0, Math.floor((nowMs - dispMs) / 60000)) : 0;
                 var wt = tGr.getValue('work_type');
                 var wtLabels = { turnover_cleaning: 'Turnover cleaning', re_cleaning: 'Re-cleaning required', routine_linen: 'Bed sheet change' };
 
+                // Compute 30m turnover SLA countdown directly from due_date / planned_at (no cross-scope task_sla read needed)
+                var slaTargetMin = (wt === 'turnover_cleaning' || wt === 're_cleaning') ? 30 : pol.cleaning_target_min;
+                var dueMs = tGr.getValue('due_date') ? new GlideDateTime(tGr.getValue('due_date')).getNumericValue() : (dispMs + slaTargetMin * 60000);
+                var dueDisplay = tGr.getDisplayValue('due_date') || '';
+                var remMin = Math.ceil((dueMs - nowMs) / 60000);
+                var slaPct = Math.min(100, Math.max(0, Math.round(((nowMs - dispMs) / (slaTargetMin * 60000)) * 100)));
+                var slaBreached = remMin < 0;
+
+                var assignedTo = tGr.getValue('assigned_to') || '';
                 var job = {
                     sys_id: tGr.getUniqueValue(),
                     mod_count: parseInt(tGr.getValue('sys_mod_count') || '0', 10),
                     number: tGr.getValue('number'),
+                    task_state: st,
                     work_type: wt,
                     work_type_label: wtLabels[wt] || tGr.getDisplayValue('work_type'),
                     bed_id: bedRec.getUniqueValue(),
@@ -118,17 +147,25 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
                     issue_description: tGr.getValue('issue_description') || '',
                     dispatched_at: tGr.getDisplayValue('planned_at') || tGr.getDisplayValue('sys_created_on'),
                     accepted_at: tGr.getDisplayValue('accepted_at') || '',
+                    assigned_to: assignedTo,
+                    assigned_name: tGr.getDisplayValue('assigned_to') || '',
                     age_min: ageMin,
                     pickup_target_min: pol.pickup_target_min,
-                    cleaning_target_min: pol.cleaning_target_min,
-                    overdue: (st === '1' && ageMin > pol.pickup_target_min) || (st === '2' && ageMin > pol.cleaning_target_min)
+                    cleaning_target_min: slaTargetMin,
+                    sla_target_min: slaTargetMin,
+                    sla_remaining_min: remMin,
+                    sla_pct: Math.min(100, Math.max(0, slaPct)),
+                    sla_breached: slaBreached,
+                    sla_due_display: dueDisplay,
+                    overdue: slaBreached || (st === '1' && !assignedTo && ageMin > pol.pickup_target_min) || (st === '2' && ageMin > slaTargetMin)
                 };
 
-                if (st === '1' && !tGr.getValue('assigned_to')) {
+                if (st === '1' && !assignedTo) {
                     pickupJobs.push(job);
-                } else if (st === '2' && (tGr.getValue('assigned_to') === uid || auth.isManager)) {
-                    job.assigned_name = tGr.getDisplayValue('assigned_to') || '';
-                    myJobs.push(job);
+                } else if ((st === '1' && assignedTo) || st === '2') {
+                    if (assignedTo === effectiveUid || (isAdminOrMgr && !actingCleanerId)) {
+                        myJobs.push(job);
+                    }
                 }
             }
         }
@@ -137,6 +174,9 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
             success: true,
             staffName: gs.getUserDisplayName(),
             freshness: nowDT.getDisplayValue(),
+            is_admin: isAdminOrMgr,
+            acting_cleaner_id: actingCleanerId,
+            admin_cleaners: adminCleaners,
             pickup_jobs: pickupJobs,
             my_jobs: myJobs
         });
@@ -150,11 +190,12 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
         if (!tGr.get(workId)) return this._json({ success: false, message: 'Cleaning task not found.' });
 
         var curOwner = tGr.getValue('assigned_to') || '';
-        if (tGr.getValue('state') !== '1' || curOwner) {
+        var canStart = (tGr.getValue('state') === '1') && (!curOwner || curOwner === gs.getUserID() || gs.hasRole('admin') || this._isManager());
+        if (!canStart) {
             return this._json({
                 success: false,
                 conflict: true,
-                message: curOwner ? ('Already picked up by ' + tGr.getDisplayValue('assigned_to') + '.') : 'Task is no longer open for pickup.'
+                message: curOwner ? ('Already assigned to ' + tGr.getDisplayValue('assigned_to') + '.') : 'Task is no longer open to start.'
             });
         }
         if (expMod !== '' && expMod !== null && parseInt(tGr.getValue('sys_mod_count') || '0', 10) !== parseInt(expMod, 10)) {
@@ -162,7 +203,7 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
         }
 
         var nowStr = new GlideDateTime().getDisplayValue();
-        tGr.setValue('assigned_to', gs.getUserID());
+        if (!curOwner) tGr.setValue('assigned_to', gs.getUserID());
         tGr.setValue('accepted_at', nowStr);
         tGr.setValue('started_at', nowStr);
         tGr.setValue('state', '2');
@@ -188,7 +229,7 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
         var tGr = new GlideRecord('x_2307780_sentin_0_bed_work');
         if (!tGr.get(workId)) return this._json({ success: false, message: 'Cleaning task not found.' });
         if (tGr.getValue('state') === '3') return this._json({ success: true, message: 'Cleaning was already completed.' });
-        if (!this._isManager() && tGr.getValue('assigned_to') !== gs.getUserID()) {
+        if (!this._isManager() && !gs.hasRole('admin') && tGr.getValue('assigned_to') !== gs.getUserID()) {
             return this._deny('This job is assigned to another cleaner.');
         }
         if (expMod !== '' && expMod !== null && parseInt(tGr.getValue('sys_mod_count') || '0', 10) !== parseInt(expMod, 10)) {

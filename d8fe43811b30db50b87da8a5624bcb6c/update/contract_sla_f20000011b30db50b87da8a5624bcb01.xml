@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="contract_sla">
+    <contract_sla action="INSERT_OR_UPDATE">
+        <active>true</active>
+        <collection>x_2307780_sentin_0_bed_work</collection>
+        <duration>1970-01-01 00:30:00</duration>
+        <duration_type/>
+        <enable_logging>false</enable_logging>
+        <name>Sentinels General Turnover 30m SLA</name>
+        <pause_condition/>
+        <relative_duration_works_on>Task record</relative_duration_works_on>
+        <reset_action>cancel</reset_action>
+        <reset_condition/>
+        <resume_condition/>
+        <retroactive>false</retroactive>
+        <retroactive_pause>true</retroactive_pause>
+        <schedule/>
+        <start_condition>work_type=turnover_cleaning^active=true</start_condition>
+        <stop_condition>state=3^ORactive=false</stop_condition>
+        <sys_class_name>contract_sla</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-09 18:00:00</sys_created_on>
+        <sys_domain>global</sys_domain>
+        <sys_domain_path>/</sys_domain_path>
+        <sys_id>f20000011b30db50b87da8a5624bcb01</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>Sentinels General Turnover 30m SLA</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>contract_sla_f20000011b30db50b87da8a5624bcb01</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-09 18:00:00</sys_updated_on>
+        <target>resolution</target>
+        <type>SLA</type>
+        <when_to_cancel>on_condition</when_to_cancel>
+        <when_to_resume>on_condition</when_to_resume>
+    </contract_sla>
+</record_update>

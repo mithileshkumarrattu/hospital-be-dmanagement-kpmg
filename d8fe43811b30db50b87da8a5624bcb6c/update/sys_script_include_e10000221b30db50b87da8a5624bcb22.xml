@@ -22,7 +22,8 @@ DoctorAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 this.getParameter('sysparm_dept_id') || '',
                 this.getParameter('sysparm_status') || '',
                 this.getParameter('sysparm_search') || '',
-                this.getParameter('sysparm_date') || ''
+                this.getParameter('sysparm_date') || '',
+                this.getParameter('sysparm_acting_doctor_id') || ''
             ));
         } catch (ex) {
             return this._json({ success: false, message: 'Doctor dashboard error: ' + ex.message });
@@ -43,7 +44,8 @@ DoctorAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         try {
             return this._json(new x_2307780_sentin_0.DoctorService().startConsultation(
                 this.getParameter('sysparm_apt_id') || '',
-                this.getParameter('sysparm_version') || ''
+                this.getParameter('sysparm_version') || '',
+                this.getParameter('sysparm_acting_doctor_id') || ''
             ));
         } catch (ex) {
             return this._json({ success: false, message: 'Start consultation failed: ' + ex.message });
@@ -56,7 +58,8 @@ DoctorAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 this.getParameter('sysparm_apt_id') || '',
                 this.getParameter('sysparm_outcome') || 'outpatient_completed',
                 this.getParameter('sysparm_note') || '',
-                this.getParameter('sysparm_version') || ''
+                this.getParameter('sysparm_version') || '',
+                this.getParameter('sysparm_acting_doctor_id') || ''
             ));
         } catch (ex) {
             return this._json({ success: false, message: 'Complete consultation failed: ' + ex.message });
@@ -68,7 +71,8 @@ DoctorAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             var opts = JSON.parse(this.getParameter('sysparm_payload') || '{}');
             return this._json(new x_2307780_sentin_0.DoctorService().requestAdmission(
                 this.getParameter('sysparm_apt_id') || '',
-                opts
+                opts,
+                this.getParameter('sysparm_acting_doctor_id') || ''
             ));
         } catch (ex) {
             return this._json({ success: false, message: 'Admission request failed: ' + ex.message });
@@ -80,7 +84,8 @@ DoctorAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             var opts = JSON.parse(this.getParameter('sysparm_payload') || '{}');
             return this._json(new x_2307780_sentin_0.DoctorService().findImmediateBeds(
                 this.getParameter('sysparm_dept_id') || '',
-                opts
+                opts,
+                this.getParameter('sysparm_acting_doctor_id') || ''
             ));
         } catch (ex) {
             return this._json({ success: false, message: 'Bed search failed: ' + ex.message });
@@ -90,7 +95,10 @@ DoctorAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
     requestCriticalPlacement: function() {
         try {
             var opts = JSON.parse(this.getParameter('sysparm_payload') || '{}');
-            return this._json(new x_2307780_sentin_0.DoctorService().requestCriticalPlacement(opts));
+            return this._json(new x_2307780_sentin_0.DoctorService().requestCriticalPlacement(
+                opts,
+                this.getParameter('sysparm_acting_doctor_id') || ''
+            ));
         } catch (ex) {
             return this._json({ success: false, message: 'Critical placement failed: ' + ex.message });
         }

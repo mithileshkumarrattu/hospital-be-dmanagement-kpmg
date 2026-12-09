@@ -1029,8 +1029,24 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
 
         var tr = new GlideRecord('x_2307780_sentin_0_transfer');
         if (!tr.get(trId)) return this._json({ success: false, message: 'Transfer not found.' });
+        var resolver = new x_2307780_sentin_0.BedStateResolver();
         if (tr.getValue('transfer_state') !== 'requested') {
-            return this._json({ success: false, conflict: true, message: 'Transfer is no longer awaiting acceptance (currently ' + tr.getValue('transfer_state') + ').' });
+            var curSt = tr.getValue('transfer_state');
+            return this._json({
+                success: false,
+                conflict: true,
+                transfer: {
+                    sys_id: tr.getUniqueValue(),
+                    transfer_state: curSt,
+                    stage_label: curSt === 'dest_held' ? 'Accepted' : (curSt === 'departed_source' ? 'In transit' : curSt),
+                    next_owner_label: curSt === 'dest_held' ? ('Next: ' + (tr.getDisplayValue('source_allocation.bed.room.ward') || 'Source ward') + ' confirms departure') : '',
+                    dest_bed_code: tr.getDisplayValue('dest_bed') || 'Pending acceptance',
+                    can_accept_dest: false,
+                    can_depart_source: curSt === 'dest_held' && !!ctx.ward_map[resolver.getBedWardId(tr.source_allocation.bed.getRefRecord())],
+                    can_arrive_dest: curSt === 'departed_source' && !!ctx.ward_map[tr.getValue('dest_ward')]
+                },
+                message: 'Transfer was already updated (currently ' + curSt + ').'
+            });
         }
 
         var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
@@ -1062,7 +1078,21 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         tr.setValue('accepted_at', new GlideDateTime().getValue());
         tr.update();
 
-        return this._json({ success: true, message: 'Transfer accepted and bed ' + val.bedGr.getValue('bed_code') + ' reserved.' });
+        return this._json({
+            success: true,
+            transfer: {
+                sys_id: tr.getUniqueValue(),
+                transfer_state: 'dest_held',
+                stage_label: 'Accepted',
+                next_owner_label: 'Next: ' + (tr.getDisplayValue('source_allocation.bed.room.ward') || 'Source ward') + ' confirms departure',
+                dest_bed_code: val.bedGr.getValue('bed_code'),
+                can_accept_dest: false,
+                can_cancel_source: false,
+                can_depart_source: false,
+                can_arrive_dest: false
+            },
+            message: 'Transfer accepted and bed ' + val.bedGr.getValue('bed_code') + ' reserved.'
+        });
     },
 
     declineTransfer: function() {

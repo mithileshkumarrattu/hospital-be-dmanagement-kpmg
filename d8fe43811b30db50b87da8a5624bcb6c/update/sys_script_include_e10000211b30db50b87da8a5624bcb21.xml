@@ -13,7 +13,7 @@
 DoctorService.prototype = {
     initialize: function() {},
 
-    _getDoctorContext: function() {
+    _getDoctorContext: function(actingDoctorId) {
         if (!gs.isLoggedIn()) return { ok: false, access_denied: true, message: 'Session expired. Please sign in.' };
         var isAdmin = gs.hasRole('admin');
         var isDoc = gs.hasRole('x_2307780_sentin_0.doctor');
@@ -21,9 +21,43 @@ DoctorService.prototype = {
             return { ok: false, access_denied: true, message: 'Doctor role (x_2307780_sentin_0.doctor) required.' };
         }
         var uid = gs.getUserID();
+        var actorName = gs.getUserDisplayName();
+        var adminDoctors = [];
+        var isAdminCtx = false;
+
+        if (isAdmin) {
+            var allDp = new GlideRecord('x_2307780_sentin_0_doctor_profile');
+            allDp.addQuery('active', true);
+            allDp.orderBy('department');
+            allDp.query();
+            while (allDp.next()) {
+                var uRec = allDp.user.getRefRecord();
+                if (!uRec.isValidRecord() || !uRec.active) continue;
+                adminDoctors.push({
+                    user_id: uRec.getUniqueValue(),
+                    name: uRec.getDisplayValue(),
+                    department_id: allDp.getValue('department') || '',
+                    department_name: allDp.getDisplayValue('department') || '',
+                    specialty: allDp.getValue('specialty') || '',
+                    can_critical_reserve: allDp.getValue('can_critical_reserve') == '1'
+                });
+            }
+            var targetId = (actingDoctorId || '').trim();
+            var matched = null;
+            for (var ai = 0; ai < adminDoctors.length; ai++) {
+                if (targetId && adminDoctors[ai].user_id === targetId) { matched = adminDoctors[ai]; break; }
+            }
+            if (!matched && adminDoctors.length > 0) matched = adminDoctors[0];
+            if (matched) {
+                uid = matched.user_id;
+                isAdminCtx = true;
+            }
+        }
+
         var depts = [];
         var deptSet = {};
-        var canCrit = isAdmin;
+        var canCrit = false;
+        var subjectName = actorName;
 
         var dp = new GlideRecord('x_2307780_sentin_0_doctor_profile');
         dp.addQuery('user', uid);
@@ -36,8 +70,9 @@ DoctorService.prototype = {
                 depts.push({ sys_id: did, name: dp.getDisplayValue('department'), specialty: dp.getValue('specialty') || '' });
             }
             if (dp.getValue('can_critical_reserve') == '1') canCrit = true;
+            if (isAdminCtx) subjectName = dp.getDisplayValue('user') || actorName;
         }
-        if (isAdmin && depts.length === 0) {
+        if (isAdmin && !isAdminCtx && depts.length === 0) {
             var dg = new GlideRecord('x_2307780_sentin_0_dept');
             dg.addQuery('active', true);
             dg.orderBy('name');
@@ -51,8 +86,11 @@ DoctorService.prototype = {
         return {
             ok: true,
             user_id: uid,
-            user_name: gs.getUserDisplayName(),
+            user_name: subjectName,
+            actor_name: actorName,
             is_admin: isAdmin,
+            is_admin_ctx: isAdminCtx,
+            admin_doctors: adminDoctors,
             departments: depts,
             dept_set: deptSet,
             can_critical_reserve: canCrit
@@ -72,8 +110,8 @@ DoctorService.prototype = {
         return steps;
     },
 
-    getDoctorDashboard: function(deptFilter, statusFilter, search, dateFilter) {
-        var ctx = this._getDoctorContext();
+    getDoctorDashboard: function(deptFilter, statusFilter, search, dateFilter, actingDoctorId) {
+        var ctx = this._getDoctorContext(actingDoctorId);
         if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
 
         var nowDT = new GlideDateTime();
@@ -199,6 +237,9 @@ DoctorService.prototype = {
         return {
             success: true,
             doctor_name: ctx.user_name,
+            actor_name: ctx.actor_name,
+            is_admin_ctx: ctx.is_admin_ctx,
+            admin_doctors: ctx.admin_doctors || [],
             user_id: ctx.user_id,
             today: todayStr,
             freshness: nowDT.getDisplayValue(),
@@ -255,8 +296,8 @@ DoctorService.prototype = {
         };
     },
 
-    startConsultation: function(aptId, expectedVer) {
-        var ctx = this._getDoctorContext();
+    startConsultation: function(aptId, expectedVer, actingDoctorId) {
+        var ctx = this._getDoctorContext(actingDoctorId);
         if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
         var ap = new GlideRecord('x_2307780_sentin_0_appointment');
         if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
@@ -279,8 +320,8 @@ DoctorService.prototype = {
         return { success: true, message: 'Consultation started.' };
     },
 
-    completeConsultation: function(aptId, outcome, note, expectedVer) {
-        var ctx = this._getDoctorContext();
+    completeConsultation: function(aptId, outcome, note, expectedVer, actingDoctorId) {
+        var ctx = this._getDoctorContext(actingDoctorId);
         if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
         var ap = new GlideRecord('x_2307780_sentin_0_appointment');
         if (!ap.get(aptId)) return { success: false, message: 'Appointment not found.' };
@@ -307,8 +348,8 @@ DoctorService.prototype = {
         return { success: true, message: 'Outpatient consultation completed. No inpatient bed allocation created.' };
     },
 
-    requestAdmission: function(aptId, opts) {
-        var ctx = this._getDoctorContext();
+    requestAdmission: function(aptId, opts, actingDoctorId) {
+        var ctx = this._getDoctorContext(actingDoctorId);
         if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
         opts = opts || {};
         var ap = new GlideRecord('x_2307780_sentin_0_appointment');
@@ -380,8 +421,8 @@ DoctorService.prototype = {
         };
     },
 
-    findImmediateBeds: function(deptId, opts) {
-        var ctx = this._getDoctorContext();
+    findImmediateBeds: function(deptId, opts, actingDoctorId) {
+        var ctx = this._getDoctorContext(actingDoctorId);
         if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
         if (!ctx.can_critical_reserve) return { success: false, access_denied: true, message: 'Critical bed reservation authority required.' };
         opts = opts || {};
@@ -399,8 +440,8 @@ DoctorService.prototype = {
         return { success: true, wards: wards };
     },
 
-    requestCriticalPlacement: function(opts) {
-        var ctx = this._getDoctorContext();
+    requestCriticalPlacement: function(opts, actingDoctorId) {
+        var ctx = this._getDoctorContext(actingDoctorId);
         if (!ctx.ok) return { success: false, access_denied: true, message: ctx.message };
         if (!ctx.can_critical_reserve) {
             return { success: false, access_denied: true, message: 'You do not hold critical bed reservation authority.' };

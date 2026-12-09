@@ -4,7 +4,7 @@
         <client_script><![CDATA[(function() {
   if (typeof window.__HK_ALLOWED__ !== 'undefined' && !window.__HK_ALLOWED__) return;
 
-  var state = { view: 'pickup', data: null, lastSyncOk: true, errorMsg: '', reqSeq: 0, inFlight: false, modalOpen: false };
+  var state = { view: 'myjobs', actingCleanerId: '', data: null, lastSyncOk: true, errorMsg: '', reqSeq: 0, inFlight: false, modalOpen: false };
   function el(id) { return document.getElementById(id); }
   function esc(s) { return s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function plural(n, s, p) { return n + ' ' + (n === 1 ? s : (p || (s + 's'))); }
@@ -33,7 +33,7 @@
     if (state.inFlight && silent) return;
     state.inFlight = true;
     var seq = ++state.reqSeq;
-    callAjax('getHousekeepingDashboard', null, function(res) {
+    callAjax('getHousekeepingDashboard', state.actingCleanerId ? { sysparm_acting_cleaner_id: state.actingCleanerId } : null, function(res) {
       state.inFlight = false;
       if (seq < state.reqSeq) return;
       if (!res || !res.success) {
@@ -47,6 +47,21 @@
       state.data = res;
       if (el('hkFreshness')) el('hkFreshness').textContent = 'Updated at ' + res.freshness;
       if (el('hkStaffName')) el('hkStaffName').textContent = res.staffName;
+      var admWrap = el('hkAdminWrap');
+      var admSel = el('hkAdminCleaner');
+      if (admWrap && admSel) {
+        var acs = res.admin_cleaners || [];
+        if (res.is_admin && acs.length > 0) {
+          var opts = '<option value="">Admin view · All cleaners</option>';
+          for (var c = 0; c < acs.length; c++) {
+            opts += '<option value="' + esc(acs[c].sys_id) + '"' + (state.actingCleanerId === acs[c].sys_id ? ' selected' : '') + '>' + esc(acs[c].name) + '</option>';
+          }
+          admSel.innerHTML = opts;
+          admWrap.style.display = 'inline-flex';
+        } else {
+          admWrap.style.display = 'none';
+        }
+      }
       if (el('hkCard01Badge')) el('hkCard01Badge').textContent = plural((res.pickup_jobs || []).length, 'job to pick up', 'jobs to pick up');
       if (el('hkCard02Badge')) el('hkCard02Badge').textContent = plural((res.my_jobs || []).length, 'active job', 'active jobs');
       renderBanner();
@@ -91,19 +106,28 @@
     html += '<div class="sr-stack">';
     for (var i = 0; i < list.length; i++) {
       var j = list[i];
-      var targetMin = state.view === 'pickup' ? j.pickup_target_min : j.cleaning_target_min;
+      var targetMin = state.view === 'pickup' ? j.pickup_target_min : (j.sla_target_min || j.cleaning_target_min || 30);
+      var slaText = j.sla_breached ? ('Breached +' + Math.abs(j.sla_remaining_min || 0) + 'm') : ((j.sla_remaining_min != null ? j.sla_remaining_min : targetMin) + 'm left · ' + targetMin + 'm SLA');
+      var slaColor = j.sla_breached ? '#DC2626' : ((j.sla_pct || 0) >= 75 ? '#D97706' : '#16A34A');
+      var slaBar = state.view === 'myjobs'
+        ? '<div style="margin-top:8px;max-width:340px;"><div style="display:flex;justify-content:space-between;font-size:11.5px;color:#42474C;margin-bottom:3px;"><span>SLA Progress (' + (j.sla_pct || 0) + '%)</span><span>' + esc(slaText) + '</span></div><div style="height:6px;background:#E2E8F0;border-radius:9999px;overflow:hidden;"><div style="height:100%;width:' + (j.sla_pct || 0) + '%;background:' + slaColor + ';border-radius:9999px;"></div></div></div>'
+        : '';
       html += '<div class="sr-card sr-row-card"><div>' +
         '<div class="sr-pills-row">' +
           '<span class="sr-mono-id">' + esc(j.number) + '</span>' +
           '<span class="sr-badge ' + (j.work_type === 're_cleaning' ? 'sr-b-blocked' : 'sr-b-clean') + '">' + esc(j.work_type_label) + '</span>' +
-          '<span class="sr-badge ' + (j.overdue ? 'sr-b-blocked' : 'sr-b-oos') + '">' + j.age_min + 'm / target ' + targetMin + 'm</span>' +
+          '<span class="sr-badge ' + (j.overdue ? 'sr-b-blocked' : 'sr-b-oos') + '">' + esc(slaText) + '</span>' +
+          (j.assigned_name ? '<span class="sr-badge sr-b-held">Assigned: ' + esc(j.assigned_name) + '</span>' : '') +
         '</div>' +
         '<div class="sr-pat-name">Bed ' + esc(j.bed_code) + ' · ' + esc(j.ward_name) + ' (' + esc(j.room_name) + ')</div>' +
-        '<div class="sr-meta">Dispatched: ' + esc(j.dispatched_at) + (j.parent_work_num ? ' · From: ' + esc(j.parent_work_num) : '') + (j.issue_description ? ' · Note: ' + esc(j.issue_description) : '') + '</div>' +
+        '<div class="sr-meta">Dispatched: ' + esc(j.dispatched_at) + (j.sla_due_display ? ' · SLA due: ' + esc(j.sla_due_display) : '') + (j.parent_work_num ? ' · From: ' + esc(j.parent_work_num) : '') + (j.issue_description ? ' · Note: ' + esc(j.issue_description) : '') + '</div>' +
+        slaBar +
       '</div><div class="sr-actions-row">' +
         (state.view === 'pickup'
-          ? '<button type="button" class="hr-btn-primary" onclick="window.hkPickup(\'' + esc(j.sys_id) + '\',' + j.mod_count + ')">Accept and start cleaning</button>'
-          : '<button type="button" class="hr-btn-green" onclick="window.hkComplete(\'' + esc(j.sys_id) + '\',' + j.mod_count + ')">Complete cleaning</button>' +
+          ? '<button type="button" class="hr-btn-primary" onclick="window.hkPickup(\'' + esc(j.sys_id) + '\',' + j.mod_count + ')">Start cleaning</button>'
+          : (j.task_state === '1'
+              ? '<button type="button" class="hr-btn-primary" onclick="window.hkPickup(\'' + esc(j.sys_id) + '\',' + j.mod_count + ')">Start cleaning</button>'
+              : '<button type="button" class="hr-btn-green" onclick="window.hkComplete(\'' + esc(j.sys_id) + '\',' + j.mod_count + ')">Complete cleaning</button>') +
             '<button type="button" class="hr-btn-danger" onclick="window.hkOpenProblem(\'' + esc(j.sys_id) + '\',\'' + esc(j.bed_code) + '\')">Report a problem</button>') +
       '</div></div>';
     }
@@ -112,6 +136,7 @@
   }
 
   window.hkSetView = setView;
+  window.hkSetActingCleaner = function(cid) { state.actingCleanerId = cid || ''; fetchDashboard(true); };
   window.hkRetry = function() { fetchDashboard(false); };
   window.hkPickup = function(id, mod) {
     callAjax('acceptAndStartJob', { sysparm_work_id: id, sysparm_expected_mod: String(mod) }, function(res) {
@@ -240,6 +265,9 @@
           </div>
         </div>
         <div class="sr-actions-row">
+          <div id="hkAdminWrap" style="display:none;align-items:center;gap:6px;">
+            <select id="hkAdminCleaner" class="sr-input" style="padding:6px 10px;font-size:12.5px;min-width:190px;" onchange="window.hkSetActingCleaner(this.value)"></select>
+          </div>
           <span class="sr-pill" id="hkFreshness">Updating...</span>
           <a class="hr-btn-secondary" style="text-decoration:none;" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
           <button type="button" class="hr-btn-secondary" onclick="window.hkRetry()">Refresh</button>
@@ -250,7 +278,7 @@
         <button type="button" class="hr-btn-secondary" onclick="window.hkRetry()">Retry</button>
       </div>
       <section class="sr-hero-grid">
-        <div class="folder-card active" data-view="pickup" role="button" tabindex="0" onclick="window.hkSetView('pickup')">
+        <div class="folder-card" data-view="pickup" role="button" tabindex="0" onclick="window.hkSetView('pickup')">
           <div>
             <div style="height:76px;background:#032D42;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;">
               <span style="color:#B9E3FF;font-size:12px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;">Turnover</span>
@@ -264,7 +292,7 @@
             <div class="folder-body"><h2 class="folder-title">Jobs to pick up</h2><p class="folder-desc">Claim open turnover and re-cleaning tasks for your wards.</p><span class="sr-badge sr-b-clean" id="hkCard01Badge">Loading...</span></div>
           </div>
         </div>
-        <div class="folder-card" data-view="myjobs" role="button" tabindex="0" onclick="window.hkSetView('myjobs')">
+        <div class="folder-card active" data-view="myjobs" role="button" tabindex="0" onclick="window.hkSetView('myjobs')">
           <div>
             <div style="height:76px;background:#EAFBE7;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;">
               <span style="color:#046E00;font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Active</span>

@@ -863,13 +863,14 @@ CapacityService.prototype = {
             return { authorized: true, success: true, mode: 'empty', summary: ['No beds exist in the current filter scope to summarize.'], as_of: snap.as_of };
         }
 
-        // Build strictly aggregate, zero-PII input
+        // Build strictly aggregate, zero-PII grounded payload + evidence allowlist
         var overdueList = [];
         for (var i = 0; i < snap.delays.length; i++) {
             if (snap.delays[i].overdue) overdueList.push(snap.delays[i]);
         }
         var aggregateInput = {
             scope: deptFilter || wardFilter || 'All hospital',
+            total_beds: snap.counts.total_inventory,
             available: snap.counts.available,
             reserved: snap.counts.reserved,
             occupied: snap.counts.occupied,
@@ -881,28 +882,80 @@ CapacityService.prototype = {
             open_delays: snap.delays.length,
             overdue_delays: overdueList.length
         };
+        var evidenceItems = [
+            { evidenceId: 'ev_ready', metric: 'available_beds', value: aggregateInput.available, total: aggregateInput.total_beds },
+            { evidenceId: 'ev_occ', metric: 'occupied_beds', value: aggregateInput.occupied, total: aggregateInput.total_beds },
+            { evidenceId: 'ev_res', metric: 'reserved_beds', value: aggregateInput.reserved },
+            { evidenceId: 'ev_clean', metric: 'cleaning_turnover_beds', value: aggregateInput.cleaning_wait + aggregateInput.cleaning_active },
+            { evidenceId: 'ev_insp', metric: 'awaiting_nurse_check_beds', value: aggregateInput.nurse_check_wait },
+            { evidenceId: 'ev_oos', metric: 'blocked_or_out_of_use_beds', value: aggregateInput.out_of_use },
+            { evidenceId: 'ev_wait', metric: 'waiting_admissions', value: aggregateInput.waiting_demand },
+            { evidenceId: 'ev_delay', metric: 'overdue_delays', value: aggregateInput.overdue_delays }
+        ];
+        var evMap = {};
+        for (var ei = 0; ei < evidenceItems.length; ei++) evMap[evidenceItems[ei].evidenceId] = true;
+        for (var wi = 0; wi < (snap.ward_comparison || []).length; wi++) {
+            var wc = snap.ward_comparison[wi];
+            var widEv = 'ev_ward_' + wi;
+            evMap[widEv] = true;
+            evidenceItems.push({
+                evidenceId: widEv,
+                ward: wc.name,
+                department: wc.department_name,
+                occupied: wc.occupied,
+                in_service: wc.in_service,
+                ready: wc.ready,
+                waiting: wc.waiting_demand,
+                oldest_blocker: wc.oldest_blocker
+            });
+        }
+        var permittedActions = [
+            { actionId: 'act_open_maint', label: 'Review Maintenance queue', filter_state: 'out_of_use' },
+            { actionId: 'act_filter_clean', label: 'Inspect Cleaning turnover', filter_state: 'awaiting_cleaning' },
+            { actionId: 'act_filter_insp', label: 'Inspect Nurse readiness queue', filter_state: 'awaiting_nurse_check' },
+            { actionId: 'act_view_demand', label: 'Review Waiting demand', filter_state: '' }
+        ];
+        var groundedPayload = {
+            scope: aggregateInput.scope,
+            counts: aggregateInput,
+            evidenceItems: evidenceItems,
+            permittedActions: permittedActions
+        };
 
-        // Attempt Now Assist Skill Kit runtime if a Sentinels bottleneck skill is published; otherwise report exact status
+        var buildDeterministicObs = function() {
+            var obs = [];
+            if (aggregateInput.out_of_use > 0) {
+                obs.push({ text: aggregateInput.out_of_use + ' bed(s) blocked or out of use out of ' + aggregateInput.total_beds + ' — review Maintenance queue.', filter_state: 'out_of_use' });
+            }
+            if (aggregateInput.cleaning_wait + aggregateInput.cleaning_active > 0) {
+                obs.push({ text: (aggregateInput.cleaning_wait + aggregateInput.cleaning_active) + ' bed(s) in housekeeping turnover.', filter_state: 'awaiting_cleaning' });
+            }
+            if (aggregateInput.nurse_check_wait > 0) {
+                obs.push({ text: aggregateInput.nurse_check_wait + ' cleaned bed(s) awaiting Ward Nursing readiness check.', filter_state: 'awaiting_nurse_check' });
+            }
+            if (aggregateInput.waiting_demand > 0) {
+                obs.push({ text: aggregateInput.waiting_demand + ' patient(s) waiting for placement; ' + aggregateInput.available + ' bed(s) ready now.', filter_state: 'available' });
+            }
+            if (obs.length === 0) {
+                obs.push({ text: aggregateInput.available + ' of ' + aggregateInput.total_beds + ' bed(s) ready, ' + aggregateInput.occupied + ' occupied, ' + aggregateInput.reserved + ' reserved, and 0 waiting admissions.', filter_state: 'available' });
+            }
+            return obs.slice(0, 3);
+        };
+
+        var nowDT = new GlideDateTime();
+        // Attempt Now Assist Skill Kit runtime (prefer Sentinels Bottleneck Explainer 86becc71ac8d53107f44862df8607015)
         try {
             var skillGr = new GlideRecord('sn_nowassist_skill_config');
-            skillGr.addQuery('name', 'CONTAINS', 'Sentinels Capacity Bottlenecks');
-            skillGr.addQuery('state', 'IN', '1,Published,published');
-            skillGr.setLimit(1);
-            skillGr.query();
-            if (!skillGr.next()) {
-                var obs = [];
-                if (aggregateInput.out_of_use > 0) {
-                    obs.push({ text: aggregateInput.out_of_use + ' bed(s) blocked or out of use — review Maintenance queue.', filter_state: 'out_of_use' });
-                }
-                if (aggregateInput.cleaning_wait + aggregateInput.cleaning_active > 0) {
-                    obs.push({ text: (aggregateInput.cleaning_wait + aggregateInput.cleaning_active) + ' bed(s) in cleaning turnover.', filter_state: 'awaiting_cleaning' });
-                }
-                if (aggregateInput.nurse_check_wait > 0) {
-                    obs.push({ text: aggregateInput.nurse_check_wait + ' cleaned bed(s) awaiting Ward Nursing inspection.', filter_state: 'awaiting_nurse_check' });
-                }
-                if (obs.length === 0) {
-                    obs.push({ text: aggregateInput.available + ' ready bed(s) and ' + aggregateInput.waiting_demand + ' waiting admission(s) in scope.', filter_state: 'available' });
-                }
+            var hasSkill = skillGr.get('86becc71ac8d53107f44862df8607015') && (skillGr.getValue('active') == '1' || skillGr.getValue('active') === 'true' || String(skillGr.getValue('state')).toLowerCase() === 'published' || skillGr.getValue('state') === '1');
+            if (!hasSkill) {
+                skillGr = new GlideRecord('sn_nowassist_skill_config');
+                skillGr.addQuery('name', 'CONTAINS', 'Sentinels Capacity Bottlenecks');
+                skillGr.addQuery('state', 'IN', '1,Published,published');
+                skillGr.setLimit(1);
+                skillGr.query();
+                hasSkill = skillGr.next();
+            }
+            if (!hasSkill) {
                 return {
                     authorized: true,
                     success: true,
@@ -911,25 +964,25 @@ CapacityService.prototype = {
                     label: 'Calculated summary · AI unavailable',
                     aggregate_input: aggregateInput,
                     as_of: snap.as_of,
-                    observations: obs.slice(0, 3),
-                    message: 'Now Assist skill not published; showing deterministic template summary from live counts.'
+                    observations: buildDeterministicObs(),
+                    message: 'Now Assist skill not published; showing grounded live summary.'
                 };
             }
             var tStart = new GlideDateTime().getNumericValue();
+            var payloadJson = JSON.stringify(groundedPayload);
             var res = sn_fd.FlowAPI.getRunner()
                 .action('sn_skill_builder.execute_skill')
                 .inForeground()
-                .withInputs({ skill_config: skillGr.getUniqueValue(), skill_inputs: JSON.stringify({ input_payload: JSON.stringify(aggregateInput) }) })
+                .withInputs({
+                    skill_config: skillGr.getUniqueValue(),
+                    skill_inputs: JSON.stringify({ inputPayload: payloadJson, input_payload: payloadJson })
+                })
                 .run();
             var elapsedMs = new GlideDateTime().getNumericValue() - tStart;
             var out = res ? res.getOutputs() : null;
-            var parsed = this._unwrapAiOutput(out, 'ff0d80337cfc13107f4420271381eb55');
+            var capLookup = skillGr.getUniqueValue() === '86becc71ac8d53107f44862df8607015' ? 'f1be8c71ac8d53107f44862df86070c1' : 'ff0d80337cfc13107f4420271381eb55';
+            var parsed = this._unwrapAiOutput(out, capLookup);
             if (!parsed.ok) {
-                var fbObs = [];
-                if (aggregateInput.out_of_use > 0) fbObs.push({ text: aggregateInput.out_of_use + ' bed(s) blocked or out of use — review Maintenance queue.', filter_state: 'out_of_use' });
-                if (aggregateInput.cleaning_wait + aggregateInput.cleaning_active > 0) fbObs.push({ text: (aggregateInput.cleaning_wait + aggregateInput.cleaning_active) + ' bed(s) in cleaning turnover.', filter_state: 'awaiting_cleaning' });
-                if (aggregateInput.nurse_check_wait > 0) fbObs.push({ text: aggregateInput.nurse_check_wait + ' cleaned bed(s) awaiting Ward Nursing inspection.', filter_state: 'awaiting_nurse_check' });
-                if (fbObs.length === 0) fbObs.push({ text: aggregateInput.available + ' ready bed(s), ' + aggregateInput.overdue_delays + ' overdue delay(s), and ' + aggregateInput.waiting_demand + ' waiting admission(s).', filter_state: 'available' });
                 return {
                     authorized: true,
                     success: true,
@@ -938,19 +991,55 @@ CapacityService.prototype = {
                     label: 'Calculated summary · AI unavailable',
                     aggregate_input: aggregateInput,
                     as_of: snap.as_of,
-                    observations: fbObs.slice(0, 3)
+                    observations: buildDeterministicObs()
                 };
             }
             var rawText = parsed.text;
+            // Reject ungrounded template hallucinations (e.g., 92% ICU, 85% ED, 20% unfilled shifts)
+            var isUngrounded = /\b(92%|85%|20%\s*unfilled|emergency department|ED\s+boarding)\b/i.test(rawText);
             var obsAi = [];
-            var lines = rawText.split(/\n+/).filter(function(l) { return l.trim().length > 0; }).slice(0, 3);
-            for (var li = 0; li < lines.length; li++) {
-                var lt = lines[li].replace(/^[-*\d.)\s]+/, '').trim();
-                var fst = '';
-                if (/block|out of use|fault|maint/i.test(lt)) fst = 'out_of_use';
-                else if (/clean/i.test(lt)) fst = 'awaiting_cleaning';
-                else if (/inspect|nurse/i.test(lt)) fst = 'awaiting_nurse_check';
-                obsAi.push({ text: lt, filter_state: fst });
+            if (!isUngrounded) {
+                try {
+                    var jOut = JSON.parse(rawText);
+                    var items = jOut.observations || jOut.findings || jOut.bottlenecks || (jOut.summary ? [{ text: jOut.summary }] : []);
+                    if (Array.isArray(items)) {
+                        for (var ji = 0; ji < items.length && obsAi.length < 3; ji++) {
+                            var it = items[ji];
+                            if (it && it.evidenceId && !evMap[it.evidenceId]) { isUngrounded = true; break; }
+                            var txt = typeof it === 'string' ? it : (it && (it.text || it.observation || it.summary || it.detail) ? String(it.text || it.observation || it.summary || it.detail) : '');
+                            if (txt.trim()) {
+                                var fState = (it && it.filter_state) ? String(it.filter_state) : '';
+                                if (!fState && /block|out of use|fault|maint/i.test(txt)) fState = 'out_of_use';
+                                else if (!fState && /clean/i.test(txt)) fState = 'awaiting_cleaning';
+                                else if (!fState && /inspect|nurse/i.test(txt)) fState = 'awaiting_nurse_check';
+                                obsAi.push({ text: txt.trim(), filter_state: fState });
+                            }
+                        }
+                    }
+                } catch (eJson) {
+                    var lines = rawText.split(/\n+/).filter(function(l) { return l.trim().length > 0; }).slice(0, 3);
+                    for (var li = 0; li < lines.length; li++) {
+                        var lt = lines[li].replace(/^[-*\d.)\s]+/, '').trim();
+                        if (!lt) continue;
+                        var fst = '';
+                        if (/block|out of use|fault|maint/i.test(lt)) fst = 'out_of_use';
+                        else if (/clean/i.test(lt)) fst = 'awaiting_cleaning';
+                        else if (/inspect|nurse/i.test(lt)) fst = 'awaiting_nurse_check';
+                        obsAi.push({ text: lt, filter_state: fst });
+                    }
+                }
+            }
+            if (isUngrounded || obsAi.length === 0) {
+                return {
+                    authorized: true,
+                    success: true,
+                    mode: 'template_fallback',
+                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (grounded fallback)',
+                    label: 'Calculated summary · Grounded live metrics',
+                    aggregate_input: aggregateInput,
+                    as_of: snap.as_of,
+                    observations: buildDeterministicObs()
+                };
             }
             return {
                 authorized: true,

@@ -74,26 +74,75 @@ FamilyPortalService.prototype = {
         var nowDT = new GlideDateTime();
         var nowMs = nowDT.getNumericValue();
         var resolver = new x_2307780_sentin_0.BedStateResolver();
+        var isAdmin = gs.hasRole('admin');
+        var adminGrants = [];
         var validGrants = this._loadValidGrantsForUser(uid, nowMs);
 
-        if (validGrants.length === 0) {
+        if (isAdmin) {
+            var agAll = new GlideRecord('x_2307780_sentin_0_acc_grant');
+            agAll.addQuery('access_status', 'active');
+            agAll.orderByDesc('sys_created_on');
+            agAll.setLimit(25);
+            agAll.query();
+            while (agAll.next()) {
+                if (agAll.getValue('revoked_at')) continue;
+                var aRec = agAll.admission.getRefRecord();
+                if (!aRec.isValidRecord()) continue;
+                var ast = aRec.getValue('admission_state') || '';
+                if (ast === 'departed' || ast === 'discharged' || ast === 'cancelled') continue;
+                adminGrants.push({
+                    grant_id: agAll.getUniqueValue(),
+                    label: aRec.getValue('number') + ' · ' + (agAll.getDisplayValue('portal_user') || 'Attendant'),
+                    portal_user_id: agAll.getValue('portal_user') || uid,
+                    portal_user_name: agAll.getDisplayValue('portal_user') || 'Attendant',
+                    adm_id: aRec.getUniqueValue(),
+                    adm_number: aRec.getValue('number'),
+                    stay_status: ast,
+                    expected_discharge_day: aRec.getValue('expected_discharge_day') || '',
+                    arrived_at: aRec.getDisplayValue('arrived_at') || '',
+                    queue_entered_at: aRec.getDisplayValue('queue_entered_at') || '',
+                    grant_type_label: agAll.getDisplayValue('grant_type') || 'Authorized Attendant',
+                    valid_until_disp: agAll.getDisplayValue('valid_until') || '',
+                    can_view_location: agAll.getValue('can_view_location') == '1',
+                    can_view_transfer: agAll.getValue('can_view_transfer') == '1',
+                    can_request_linen: agAll.getValue('can_request_linen') == '1'
+                });
+            }
+        }
+
+        if (validGrants.length === 0 && adminGrants.length === 0) {
             return {
                 authorized: true,
                 has_grants: false,
+                is_admin_preview: isAdmin,
+                admin_grants: adminGrants,
                 choices: [],
                 stay: null,
                 updates: [],
                 requests: [],
                 access: null,
-                message: 'No stay is shared with this account. If you expected access, ask Reception to check the account linked to your pass.'
+                message: isAdmin
+                    ? 'No active stay grants exist yet. Issue or auto-assign an Attendant pass in Reception to preview Family updates.'
+                    : 'No stay is shared with this account. If you expected access, ask Reception to check the account linked to your pass.'
             };
         }
 
-        var selected = validGrants[0];
+        var isAdminPreview = false;
+        var selected = validGrants.length > 0 ? validGrants[0] : adminGrants[0];
+        var effectiveUid = uid;
+        if (validGrants.length === 0 && adminGrants.length > 0) {
+            isAdminPreview = true;
+            effectiveUid = selected.portal_user_id;
+        }
         if (requestedGrantId) {
-            for (var i = 0; i < validGrants.length; i++) {
-                if (validGrants[i].grant_id === requestedGrantId) {
-                    selected = validGrants[i];
+            var pool = (isAdmin && adminGrants.length > 0) ? adminGrants : validGrants;
+            for (var i = 0; i < pool.length; i++) {
+                if (pool[i].grant_id === requestedGrantId) {
+                    selected = pool[i];
+                    if (isAdmin && pool === adminGrants) {
+                        isAdminPreview = true;
+                        effectiveUid = selected.portal_user_id;
+                    }
                     break;
                 }
             }
@@ -111,12 +160,15 @@ FamilyPortalService.prototype = {
 
         var stay = this._projectFourFacts(selected, nowMs, resolver);
         var updates = this._projectUpdates(selected, stay);
-        var reqInfo = this._projectRequests(selected, stay, uid);
-        var access = this._projectAccessCard(selected);
+        var reqInfo = this._projectRequests(selected, stay, effectiveUid);
+        var access = this._projectAccessCard(selected, isAdminPreview ? selected.portal_user_name : '');
 
         return {
             authorized: true,
             has_grants: true,
+            is_admin_preview: isAdminPreview,
+            admin_grants: adminGrants,
+            preview_user_name: isAdminPreview ? selected.portal_user_name : '',
             selected_grant_id: selected.grant_id,
             choices: choices,
             stay: stay,
@@ -312,7 +364,7 @@ FamilyPortalService.prototype = {
         return { can_request_sheet_change: canReq, items: items };
     },
 
-    _projectAccessCard: function(sel) {
+    _projectAccessCard: function(sel, overrideName) {
         var shared = [];
         shared.push('Stay status');
         if (sel.can_view_location) shared.push('Current location');
@@ -321,7 +373,7 @@ FamilyPortalService.prototype = {
         var gid = sel.grant_id || '';
         var masked = gid.length >= 6 ? ('ACC-' + gid.slice(-6).toUpperCase()) : 'ACC-ACTIVE';
         return {
-            recipient_name: gs.getUserDisplayName() || 'Authorized Attendant',
+            recipient_name: overrideName || gs.getUserDisplayName() || 'Authorized Attendant',
             status_label: 'Active digital access',
             grant_type_label: sel.grant_type_label,
             valid_until: sel.valid_until_disp || 'No expiry set',

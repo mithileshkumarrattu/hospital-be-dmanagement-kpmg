@@ -10,6 +10,7 @@
     deptFilter: '',
     statusFilter: 'today',
     dateFilter: '',
+    actingDoctorId: '',
     search: '',
     loading: false,
     busy: false,
@@ -33,6 +34,7 @@
   function callAjax(method, params, cb) {
     var ga = new GlideAjax('x_2307780_sentin_0.DoctorAjax');
     ga.addParam('sysparm_name', method);
+    if (state.actingDoctorId) ga.addParam('sysparm_acting_doctor_id', state.actingDoctorId);
     if (params) {
       for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) ga.addParam(k, params[k]);
     }
@@ -61,6 +63,7 @@
         return;
       }
       state.data = res;
+      if (res.is_admin_ctx && res.user_id) state.actingDoctorId = res.user_id;
       if (!state.deptFilter && res.departments && res.departments.length === 1) {
         state.deptFilter = res.departments[0].sys_id;
       }
@@ -189,6 +192,16 @@
     for (var di = 0; di < (d.departments || []).length; di++) {
       var dp = d.departments[di];
       deptOpts += '<option value="' + esc(dp.sys_id) + '"' + (state.deptFilter === dp.sys_id ? ' selected' : '') + '>' + esc(dp.name) + '</option>';
+    }
+    if (d.admin_doctors && d.admin_doctors.length > 0) {
+      var docOpts = '';
+      for (var adi = 0; adi < d.admin_doctors.length; adi++) {
+        var ad = d.admin_doctors[adi];
+        docOpts += '<option value="' + esc(ad.user_id) + '"' + (d.user_id === ad.user_id ? ' selected' : '') + '>' + esc(ad.department_name) + ' — ' + esc(ad.name) + (ad.can_critical_reserve ? ' (Critical)' : '') + '</option>';
+      }
+      h += '<div class="dc-meta-bar" style="background:#EEF4F8;border-color:#032D42;">' +
+        '<span><strong>Admin view</strong> · Acting as <strong>' + esc(d.doctor_name) + '</strong></span>' +
+        '<select class="dc-select" onchange="window.dcSwitchDoc(this.value)">' + docOpts + '</select></div>';
     }
     h += '<div class="dc-meta-bar">' +
       '<span>Date: <strong>' + esc(d.today) + '</strong> &middot; Updated ' + esc(d.freshness) + '</span>' +
@@ -333,6 +346,7 @@
   }
 
   window.dcRefresh = function() { fetchDashboard(false); };
+  window.dcSwitchDoc = function(docId) { state.actingDoctorId = docId; state.deptFilter = ''; state.drawerApt = null; fetchDashboard(false); };
   window.dcView = function(v) { state.view = v; fetchDashboard(false); };
   window.dcDept = function(d) { state.deptFilter = d; fetchDashboard(false); };
   window.dcStatus = function(s) { state.statusFilter = s; state.dateFilter = ''; fetchDashboard(false); };

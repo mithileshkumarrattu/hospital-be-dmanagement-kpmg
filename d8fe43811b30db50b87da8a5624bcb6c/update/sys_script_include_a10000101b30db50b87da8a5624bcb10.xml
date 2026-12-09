@@ -823,12 +823,30 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             cnt.insert();
         }
 
+        // Auto-issue one Attendant Access Grant if verified attendant + consent provided
+        var grantMsg = '';
+        if (payload.attendant && payload.attendant.portal_user_id && payload.attendant.consent_confirmed) {
+            var gRes = new x_2307780_sentin_0.FamilyPortalService().issueAttendantGrant(
+                admId,
+                payload.attendant.portal_user_id,
+                payload.attendant.grant_type || 'primary_attendant',
+                72,
+                true,
+                'Consent verified during Reception admission processing',
+                true,
+                true
+            );
+            if (gRes && gRes.success) {
+                grantMsg = ' Attendant pass ' + (gRes.masked_ref || 'issued') + ' active.';
+            }
+        }
+
         // If already held or occupied (e.g. critical admission), preserve physical state without creating a second allocation
         if (curState === 'held' || curState === 'admitted' || curState === 'in_stay' || curState === 'discharge_authorized') {
             return this._json({
                 success: true,
                 data: { number: adm.getValue('number'), state: curState },
-                message: 'Administrative details completed for ' + adm.getValue('number') + ' (existing placement preserved).'
+                message: 'Administrative details completed for ' + adm.getValue('number') + ' (existing placement preserved).' + grantMsg
             });
         }
 
@@ -840,6 +858,7 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 adm.update();
             }
             var res = handler.offerBedToWaitingAdmission(admId, payload.bed_id);
+            if (res && res.success && grantMsg) res.message = (res.message || '') + grantMsg;
             return this._json(res);
         }
 
@@ -850,7 +869,7 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         return this._json({
             success: true,
             data: { number: adm.getValue('number'), state: 'waiting' },
-            message: adm.getValue('number') + ' processed and placed in Waiting queue.'
+            message: adm.getValue('number') + ' processed and placed in Waiting queue.' + grantMsg
         });
     },
 

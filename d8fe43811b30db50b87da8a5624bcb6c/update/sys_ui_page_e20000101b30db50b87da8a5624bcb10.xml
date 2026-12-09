@@ -53,17 +53,21 @@
   .sh-btn-pri:hover { background: #07425E; color: #FFFFFF; }
   .sh-notice { background: #FFFBEB; border: 1.5px solid #F59E0B; border-radius: 18px; padding: 16px 20px; margin-bottom: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .sh-sec-lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #42474C; margin: 0 0 12px 4px; }
-  .sh-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
-  .sh-card { display: flex; flex-direction: column; justify-content: space-between; background: #FFFFFF; border: 1.5px solid #D8E2E8; border-radius: 20px; padding: 20px; text-decoration: none; color: #032D42; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; min-height: 184px; }
+  .sh-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 24px; }
+  .sh-card { display: flex; flex-direction: column; justify-content: space-between; background: #FFFFFF; border: 1.5px solid #D8E2E8; border-radius: 20px; overflow: hidden; text-decoration: none; color: #032D42; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; box-shadow: 0 8px 20px -10px rgba(3,45,66,0.10); }
   .sh-card:hover, .sh-card:focus-visible { transform: translateY(-2px); border-color: #032D42; box-shadow: 0 14px 28px -12px rgba(3,45,66,0.16); outline: 3px solid #62D84E; outline-offset: 2px; }
-  .sh-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-  .sh-card-ico { width: 38px; height: 38px; border-radius: 12px; background: #EEF4F8; color: #032D42; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .sh-badge { display: inline-block; padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; background: #EAFBE7; color: #046E00; }
-  .sh-card h2 { margin: 0 0 6px; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 17.5px; font-weight: 700; color: #032D42; }
+  .sh-card-head { height: 68px; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; }
+  .sh-h-navy { background: #032D42; color: #B9E3FF; }
+  .sh-h-green { background: #EAFBE7; color: #046E00; }
+  .sh-head-lbl { font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+  .sh-card-body { padding: 16px 20px 18px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .sh-card h2 { margin: 0 0 6px; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 18px; font-weight: 700; color: #032D42; }
   .sh-card p { margin: 0 0 14px; font-size: 13.5px; color: #42474C; line-height: 1.45; }
-  .sh-go { font-weight: 600; font-size: 13.5px; color: #032D42; display: inline-flex; align-items: center; gap: 6px; }
-  .sh-sec-row { display: grid; grid-template-columns: minmax(0, 420px); gap: 16px; }
-  @media (max-width: 1024px) { .sh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .sh-foot { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 13.5px; color: #032D42; }
+  .sh-arrow { width: 30px; height: 30px; border-radius: 9999px; border: 1.5px solid #DCE5EC; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+  .sh-card:hover .sh-arrow { background: #032D42; border-color: #032D42; color: #62D84E; }
+  .sh-sec-links { display: flex; flex-wrap: wrap; gap: 10px; }
+  @media (max-width: 960px) { .sh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) { .sh-grid { grid-template-columns: 1fr; } .sh-wrap { padding: 14px 12px 36px; } }
 </style>
 
@@ -95,7 +99,7 @@
             <h1>Sentinels Hospital Operations</h1>
             <j:choose>
               <j:when test="${jvar_logged_in}">
-                <div class="sh-meta">Signed in as&#160;<strong>${jvar_user_name}</strong>&#160;· Choose a role workspace</div>
+                <div class="sh-meta">Signed in as&#160;<strong>${jvar_user_name}</strong>&#160;· Choose a workspace</div>
               </j:when>
               <j:otherwise>
                 <div class="sh-meta">Choose your role to sign in and open your Sentinels workspace</div>
@@ -132,103 +136,76 @@
       <div class="sh-sec-lbl">Hospital &amp; Patient Workspaces</div>
       <div class="sh-grid">
         <a class="sh-card" href="/x_2307780_sentin_0_hsp_home.do?role=reception">
-          <div>
-            <div class="sh-card-top">
-              <span class="sh-card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" stroke="#032D42" stroke-width="2"/><path d="M9 10H15M9 14H13" stroke="#032D42" stroke-width="2" stroke-linecap="round"/></svg></span>
-              <span class="sh-badge">Front Desk</span>
-            </div>
-            <h2>Reception</h2>
-            <p>Patient registration, appointments, referral review, and bed holds.</p>
+          <div class="sh-card-head sh-h-navy">
+            <span class="sh-head-lbl">Front Desk</span>
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5" stroke="#FFFFFF" stroke-width="1.8"/><path d="M9 4V2.5H15V4" stroke="#62D84E" stroke-width="1.8"/><path d="M8.5 10H15.5M8.5 14H13.5" stroke="#B9E3FF" stroke-width="1.8" stroke-linecap="round"/></svg>
           </div>
-          <span class="sh-go">Open Reception →</span>
+          <div class="sh-card-body">
+            <div><h2>Reception</h2><p>Patient registration, appointments, referral review, and bed holds.</p></div>
+            <div class="sh-foot"><span>Open Reception</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
+          </div>
         </a>
 
         <a class="sh-card" href="/x_2307780_sentin_0_hsp_home.do?role=doctor">
-          <div>
-            <div class="sh-card-top">
-              <span class="sh-card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 5V19M5 12H19" stroke="#032D42" stroke-width="2.2" stroke-linecap="round"/></svg></span>
-              <span class="sh-badge">Clinical</span>
-            </div>
-            <h2>Doctor</h2>
-            <p>Assigned consultations, routine admission orders, and critical holds.</p>
+          <div class="sh-card-head sh-h-green">
+            <span class="sh-head-lbl">Clinical</span>
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 4v5a5 5 0 0 0 10 0V4" stroke="#032D42" stroke-width="1.9" stroke-linecap="round"/><circle cx="18" cy="14" r="2.2" stroke="#032D42" stroke-width="1.8"/><path d="M11 14v3a3.5 3.5 0 0 0 7 0v-1" stroke="#032D42" stroke-width="1.8"/></svg>
           </div>
-          <span class="sh-go">Open Doctor →</span>
+          <div class="sh-card-body">
+            <div><h2>Doctor</h2><p>Assigned consultations, routine admission orders, and critical holds.</p></div>
+            <div class="sh-foot"><span>Open Doctor</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
+          </div>
         </a>
 
         <a class="sh-card" href="/x_2307780_sentin_0_hsp_home.do?role=nurse">
-          <div>
-            <div class="sh-card-top">
-              <span class="sh-card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 12H20M4 17H20M7 7H17" stroke="#032D42" stroke-width="2" stroke-linecap="round"/></svg></span>
-              <span class="sh-badge">Nursing</span>
-            </div>
-            <h2>Ward Nursing</h2>
-            <p>Expected arrivals, occupied stays, two-nurse transfers, and readiness checks.</p>
+          <div class="sh-card-head sh-h-navy">
+            <span class="sh-head-lbl">Nursing</span>
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" stroke="#FFFFFF" stroke-width="1.8"/><path d="M8 9.5L10 11.5L13 8.5M14.5 10H17M8 15H16" stroke="#62D84E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
-          <span class="sh-go">Open Ward Nursing →</span>
+          <div class="sh-card-body">
+            <div><h2>Ward Nursing</h2><p>Expected arrivals, occupied stays, two-nurse transfers, and readiness checks.</p></div>
+            <div class="sh-foot"><span>Open Ward Nursing</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
+          </div>
         </a>
 
         <a class="sh-card" href="/x_2307780_sentin_0_hsp_home.do?role=family">
-          <div>
-            <div class="sh-card-top">
-              <span class="sh-card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" stroke="#032D42" stroke-width="2"/><path d="M5 20C5 16.7 8.1 14 12 14C15.9 14 19 16.7 19 20" stroke="#032D42" stroke-width="2" stroke-linecap="round"/></svg></span>
-              <span class="sh-badge">Family</span>
-            </div>
-            <h2>Patient &amp; Attendant</h2>
-            <p>Consented stay progress, permitted location, and bedside requests.</p>
+          <div class="sh-card-head sh-h-green">
+            <span class="sh-head-lbl">Family</span>
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3" stroke="#032D42" stroke-width="1.8"/><circle cx="9.5" cy="11" r="2" stroke="#032D42" stroke-width="1.6"/><path d="M6.5 16C7 14.5 8.1 14 9.5 14C10.9 14 12 14.5 12.5 16M14.5 10.5H17.5M14.5 13.5H17.5" stroke="#046E00" stroke-width="1.8" stroke-linecap="round"/></svg>
           </div>
-          <span class="sh-go">Open Patient &amp; Attendant →</span>
+          <div class="sh-card-body">
+            <div><h2>Patient &amp; Attendant</h2><p>Consented stay progress, permitted location, and bedside requests.</p></div>
+            <div class="sh-foot"><span>Open Patient &amp; Attendant</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
+          </div>
         </a>
 
         <a class="sh-card" href="/x_2307780_sentin_0_hsp_home.do?role=housekeeping">
-          <div>
-            <div class="sh-card-top">
-              <span class="sh-card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M5 19L19 5M14 5H19V10" stroke="#032D42" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-              <span class="sh-badge">Turnover</span>
-            </div>
-            <h2>Housekeeping</h2>
-            <p>Bed turnover cleaning and bedside linen requests.</p>
+          <div class="sh-card-head sh-h-navy">
+            <span class="sh-head-lbl">Turnover</span>
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6H7L9 15H18L20 9H8" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="18.5" r="1.5" fill="#62D84E"/><circle cx="17" cy="18.5" r="1.5" fill="#62D84E"/></svg>
           </div>
-          <span class="sh-go">Open Housekeeping →</span>
-        </a>
-
-        <a class="sh-card" href="/x_2307780_sentin_0_hsp_home.do?role=maintenance">
-          <div>
-            <div class="sh-card-top">
-              <span class="sh-card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M14.7 6.3A4 4 0 0 0 9.3 11.7L4 17V20H7L12.3 14.7A4 4 0 0 0 17.7 9.3L15 12L12 9L14.7 6.3Z" stroke="#032D42" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
-              <span class="sh-badge">Engineering</span>
-            </div>
-            <h2>Maintenance</h2>
-            <p>Bed faults, repair assignments, escalations, and verification.</p>
+          <div class="sh-card-body">
+            <div><h2>Housekeeping</h2><p>Auto-assigned bed turnover cleaning, 30-min SLA, and linen requests.</p></div>
+            <div class="sh-foot"><span>Open Housekeeping</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
           </div>
-          <span class="sh-go">Open Maintenance →</span>
         </a>
 
         <a class="sh-card" href="/x_2307780_sentin_0_hsp_home.do?role=capacity">
-          <div>
-            <div class="sh-card-top">
-              <span class="sh-card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 19V11M10 19V5M16 19V13M22 19V8" stroke="#032D42" stroke-width="2.2" stroke-linecap="round"/></svg></span>
-              <span class="sh-badge">Operations</span>
-            </div>
-            <h2>Hospital Administration</h2>
-            <p>Live hospital occupancy, delays, date planning, and operational insights.</p>
+          <div class="sh-card-head sh-h-green">
+            <span class="sh-head-lbl">Operations</span>
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19V11M9.5 19V5M15 19V13M20.5 19V8" stroke="#032D42" stroke-width="2.2" stroke-linecap="round"/></svg>
           </div>
-          <span class="sh-go">Open Administration →</span>
+          <div class="sh-card-body">
+            <div><h2>Hospital Administration</h2><p>Ward occupancy charts, movement, bottlenecks, and date planning.</p></div>
+            <div class="sh-foot"><span>Open Administration</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
+          </div>
         </a>
       </div>
 
-      <div class="sh-sec-lbl">Supervisor Setup</div>
-      <div class="sh-sec-row">
-        <a class="sh-card" href="/x_2307780_sentin_0_hsp_home.do?role=ward_manager" style="min-height:140px;">
-          <div>
-            <div class="sh-card-top">
-              <span class="sh-card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3L4 7V12C4 16.5 7.4 20.7 12 22C16.6 20.7 20 16.5 20 12V7L12 3Z" stroke="#032D42" stroke-width="2"/></svg></span>
-              <span class="sh-badge" style="background:#EEF4F8;color:#032D42;">Setup</span>
-            </div>
-            <h2>Head Nurse / Ward Coverage</h2>
-            <p>Pre-shift ward coverage setup and unassigned stay reconciliation.</p>
-          </div>
-          <span class="sh-go">Open Coverage Setup →</span>
-        </a>
+      <div class="sh-sec-lbl">Operations &amp; Coverage Setup</div>
+      <div class="sh-sec-links">
+        <a class="sh-btn" href="/x_2307780_sentin_0_hsp_home.do?role=maintenance">Maintenance &amp; escalations ↗</a>
+        <a class="sh-btn" href="/x_2307780_sentin_0_hsp_home.do?role=ward_manager">Head Nurse / Ward Coverage ↗</a>
       </div>
     </div>
   </j:otherwise>
@@ -241,13 +218,13 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-08 20:42:00</sys_created_on>
         <sys_id>e20000101b30db50b87da8a5624bcb10</sys_id>
-        <sys_mod_count>2</sys_mod_count>
+        <sys_mod_count>3</sys_mod_count>
         <sys_name>hsp_home</sys_name>
         <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
         <sys_policy/>
         <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
         <sys_update_name>sys_ui_page_e20000101b30db50b87da8a5624bcb10</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-09 10:45:00</sys_updated_on>
+        <sys_updated_on>2026-12-10 01:00:00</sys_updated_on>
     </sys_ui_page>
 </record_update>
