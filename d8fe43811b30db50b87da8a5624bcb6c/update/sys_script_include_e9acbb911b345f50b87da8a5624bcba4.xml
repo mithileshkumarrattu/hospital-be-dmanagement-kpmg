@@ -972,6 +972,15 @@ BedOpsCommandHandler.prototype = {
         if (!this._isDepartmentCompatible(ward.getValue("department"), req)) {
             return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed's department (" + ward.getDisplayValue("department") + ") does not match the request's department." };
         }
+        // Ward gender policy (Male / Female / Flexible)
+        var wName = String(ward.getValue("name") || "");
+        var pGender = String(req.patient_gender || "").toLowerCase();
+        if (pGender === "male" && /\bfemale\b/i.test(wName)) {
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: wName + " is designated Female-only." };
+        }
+        if (pGender === "female" && /\bmale\b/i.test(wName) && !/\bfemale\b/i.test(wName)) {
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: wName + " is designated Male-only." };
+        }
         if (req.care_level) {
             var bCare = bed.getValue("care_level") || ward.getValue("care_level") || "general";
             if (!this._isCareLevelCompatible(bCare, req.care_level, !!req.accept_alternative_tier)) {
@@ -1227,6 +1236,55 @@ BedOpsCommandHandler.prototype = {
         return null;
     },
 
+    autoPlaceAdmission: function(admId) {
+        var adm = new GlideRecord("x_2307780_sentin_0_adm");
+        if (!adm.get(admId)) return { reserved: false, reason: "Admission not found" };
+        var pat = adm.patient.getRefRecord();
+        var req = {
+            department: adm.getValue("department"),
+            care_level: adm.getValue("required_care_level"),
+            requested_tier: adm.getValue("requested_tier"),
+            accept_alternative_tier: adm.getValue("accept_alternative_tier") == "1",
+            oxygen_required: adm.getValue("oxygen_required") == "1",
+            ventilator_required: adm.getValue("ventilator_required") == "1",
+            isolation_required: adm.getValue("isolation_required") == "1",
+            patient_gender: pat.isValidRecord() ? String(pat.getValue("gender") || "").toLowerCase() : ""
+        };
+        var candidates = [];
+        var bGr = new GlideRecord("x_2307780_sentin_0_bed");
+        bGr.addQuery("in_service", true);
+        bGr.addQuery("occupancy", "vacant");
+        bGr.addQuery("readiness", "ready");
+        bGr.orderBy("display_order");
+        bGr.setLimit(60);
+        bGr.query();
+        while (bGr.next()) {
+            var chk = this._validateBedForPlacement(bGr.getUniqueValue(), req);
+            if (!chk.eligible) continue;
+            var wName = String(chk.wardGr.getValue("name") || "");
+            var isFlex = /flexible/i.test(wName);
+            candidates.push({
+                bed_id: bGr.getUniqueValue(),
+                bed_code: bGr.getValue("bed_code"),
+                ward_name: wName,
+                rank: isFlex ? 2 : 1
+            });
+        }
+        if (candidates.length === 0) {
+            return { reserved: false, reason: "No inspected compatible bed currently available" };
+        }
+        candidates.sort(function(a, b) {
+            if (a.rank !== b.rank) return a.rank - b.rank;
+            return a.bed_code < b.bed_code ? -1 : (a.bed_code > b.bed_code ? 1 : 0);
+        });
+        var best = candidates[0];
+        var res = this.offerBedToWaitingAdmission(admId, best.bed_id);
+        if (res && res.success) {
+            return { reserved: true, bed_id: best.bed_id, bed_code: best.bed_code, ward_name: best.ward_name, rank: best.rank };
+        }
+        return { reserved: false, reason: (res && res.message) || "Unable to hold bed" };
+    },
+
     matchWaitingQueue: function() {
         var matched = [];
         var bGr = new GlideRecord("x_2307780_sentin_0_bed");
@@ -1241,6 +1299,117 @@ BedOpsCommandHandler.prototype = {
             if (res && res.success) matched.push(res);
         }
         return { success: true, matched_count: matched.length, matches: matched };
+    },
+
+    investigateWaitingDelay: function(admId) {
+        var adm = new GlideRecord("x_2307780_sentin_0_adm");
+        if (!adm.get(admId)) return { success: false, message: "Admission not found." };
+        var pat = adm.patient.getRefRecord();
+        var req = {
+            department: adm.getValue("department"),
+            care_level: adm.getValue("required_care_level"),
+            requested_tier: adm.getValue("requested_tier"),
+            accept_alternative_tier: adm.getValue("accept_alternative_tier") == "1",
+            oxygen_required: adm.getValue("oxygen_required") == "1",
+            ventilator_required: adm.getValue("ventilator_required") == "1",
+            isolation_required: adm.getValue("isolation_required") == "1",
+            patient_gender: pat.isValidRecord() ? String(pat.getValue("gender") || "").toLowerCase() : ""
+        };
+        var trace = [];
+        trace.push({
+            tool: "readWaitingRequest",
+            status: "ok",
+            summary: adm.getValue("number") + " (" + (req.patient_gender || "unspecified") + ", " + adm.getDisplayValue("department") + ", " + req.care_level + ")"
+        });
+
+        // Tool 2: Find permitted alternatives (Dedicated vs Flexible)
+        var flexBeds = [];
+        var dedBeds = [];
+        var bGr = new GlideRecord("x_2307780_sentin_0_bed");
+        bGr.addQuery("in_service", true);
+        bGr.addQuery("occupancy", "vacant");
+        bGr.addQuery("readiness", "ready");
+        bGr.orderBy("display_order");
+        bGr.query();
+        while (bGr.next()) {
+            var chk = this._validateBedForPlacement(bGr.getUniqueValue(), req);
+            if (!chk.eligible) continue;
+            var wName = String(chk.wardGr.getValue("name") || "");
+            var entry = { bed_id: bGr.getUniqueValue(), bed_code: bGr.getValue("bed_code"), ward_name: wName };
+            if (/flexible/i.test(wName)) flexBeds.push(entry);
+            else dedBeds.push(entry);
+        }
+        trace.push({
+            tool: "findPermittedAlternatives",
+            status: "ok",
+            summary: dedBeds.length + " dedicated + " + flexBeds.length + " eligible Flexible bed(s) ready"
+        });
+
+        if (dedBeds.length > 0 || flexBeds.length > 0) {
+            var chosen = dedBeds.length > 0 ? dedBeds[0] : flexBeds[0];
+            var offRes = this.offerBedToWaitingAdmission(admId, chosen.bed_id);
+            trace.push({
+                tool: "prepareAuthorizedFollowUp",
+                status: (offRes && offRes.success) ? "committed" : "blocked",
+                summary: (offRes && offRes.success)
+                    ? ("Reserved eligible " + (/flexible/i.test(chosen.ward_name) ? "Flexible " : "") + "bed " + chosen.bed_code + " (" + chosen.ward_name + ")")
+                    : ((offRes && offRes.message) || "Unable to reserve")
+            });
+            return {
+                success: true,
+                path: "flexible_or_eligible_placement",
+                mode: "tool_assisted_workflow",
+                trace: trace,
+                outcome: trace[2].summary,
+                next_owner: "Ward Nursing (" + chosen.ward_name + ")"
+            };
+        }
+
+        // Tool 3: Inspect active turnover (awaiting_nurse_check / cleaning) for compatible beds
+        var inspList = [];
+        var cleanList = [];
+        var tw = new GlideRecord("x_2307780_sentin_0_bed_work");
+        tw.addQuery("work_type", "IN", "readiness_inspection,turnover_cleaning,re_cleaning");
+        tw.addQuery("state", "IN", "1,2");
+        tw.setLimit(20);
+        tw.query();
+        while (tw.next()) {
+            var tb = tw.bed.getRefRecord();
+            if (!tb.isValidRecord()) continue;
+            var trm = tb.room.getRefRecord();
+            var twd = trm.isValidRecord() ? trm.ward.getRefRecord() : null;
+            if (!twd || !twd.isValidRecord()) continue;
+            if (!this._isDepartmentCompatible(twd.getValue("department"), req)) continue;
+            var info = tw.getValue("number") + " (" + tb.getValue("bed_code") + " · " + twd.getValue("name") + ")";
+            if (tw.getValue("work_type") === "readiness_inspection") inspList.push({ num: tw.getValue("number"), info: info, ward: twd.getValue("name") });
+            else cleanList.push({ num: tw.getValue("number"), info: info, ward: twd.getValue("name") });
+        }
+        trace.push({
+            tool: "inspectActiveTurnover",
+            status: "ok",
+            summary: inspList.length + " awaiting nurse inspection, " + cleanList.length + " in housekeeping turnover"
+        });
+
+        var followMsg = "";
+        var nextOwner = "Hospital Administration (Capacity Review)";
+        if (inspList.length > 0) {
+            followMsg = "Existing inspection task " + inspList[0].info + " is awaiting nurse sign-off (no duplicate created).";
+            nextOwner = "Ward Nursing (" + inspList[0].ward + ")";
+        } else if (cleanList.length > 0) {
+            followMsg = "Existing cleaning task " + cleanList[0].info + " is active (no duplicate created).";
+            nextOwner = "Housekeeping (" + cleanList[0].ward + ")";
+        } else {
+            followMsg = "All compatible beds are occupied or restricted; capacity review recommended.";
+        }
+        trace.push({ tool: "prepareAuthorizedFollowUp", status: "ok", summary: followMsg });
+        return {
+            success: true,
+            path: inspList.length > 0 ? "awaiting_inspection_followup" : "capacity_review_needed",
+            mode: "tool_assisted_workflow",
+            trace: trace,
+            outcome: followMsg,
+            next_owner: nextOwner
+        };
     },
 
     type: "BedOpsCommandHandler"

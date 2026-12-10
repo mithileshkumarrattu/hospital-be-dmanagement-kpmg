@@ -6,6 +6,34 @@
   if (window.__SENTINELS_REDIRECT__) {
     window.location.replace(window.__SENTINELS_REDIRECT__);
   }
+  window.shToggleAct = function() {
+    var b = document.getElementById('shActBox');
+    if (b) b.style.display = (b.style.display === 'none' || !b.style.display) ? 'block' : 'none';
+  };
+  window.shActivateAttendant = function() {
+    var mob = document.getElementById('shActMob') ? document.getElementById('shActMob').value.trim() : '';
+    var code = document.getElementById('shActCode') ? document.getElementById('shActCode').value.trim() : '';
+    var pwd = document.getElementById('shActPwd') ? document.getElementById('shActPwd').value : '';
+    var msgEl = document.getElementById('shActMsg');
+    if (msgEl) { msgEl.style.color = '#42474C'; msgEl.textContent = 'Activating...'; }
+    var ga = new GlideAjax('x_2307780_sentin_0.FamilyAjax');
+    ga.addParam('sysparm_name', 'activateAttendantByMobile');
+    ga.addParam('sysparm_mobile', mob);
+    ga.addParam('sysparm_code', code);
+    ga.addParam('sysparm_password', pwd);
+    ga.getXMLAnswer(function(ans) {
+      var res = null;
+      try { res = JSON.parse(ans); } catch (e) {}
+      if (res && res.success) {
+        if (msgEl) {
+          msgEl.style.color = '#046E00';
+          msgEl.innerHTML = 'Activated! Username: <strong>' + res.user_name + '</strong>. <a class="sh-btn sh-btn-pri" style="margin-left:8px;padding:6px 12px;" href="' + res.login_url + '">Sign in now ↗</a>';
+        }
+      } else {
+        if (msgEl) { msgEl.style.color = '#991B1B'; msgEl.textContent = (res && res.message) || 'Activation failed.'; }
+      }
+    });
+  };
 })();]]></client_script>
         <description>Public-safe role directory and authenticated router for Sentinels Bed Operations Pilot.</description>
         <direct>false</direct>
@@ -211,6 +239,20 @@
       <div class="sh-sec-links">
         <a class="sh-btn" href="/x_2307780_sentin_0_hsp_home.do?role=maintenance">Maintenance &amp; escalations ↗</a>
         <a class="sh-btn" href="/x_2307780_sentin_0_hsp_home.do?role=ward_manager">Head Nurse / Ward Coverage ↗</a>
+        <button type="button" class="sh-btn" onclick="window.shToggleAct()">First-time Attendant Activation</button>
+      </div>
+      <div id="shActBox" style="display:none;margin-top:14px;background:#FFFFFF;border:1px solid #C8DCEB;border-radius:18px;padding:16px;max-width:540px;">
+        <div style="font-weight:700;font-size:14px;color:#032D42;margin-bottom:4px;">Activate Patient &amp; Attendant Access</div>
+        <div class="sh-meta" style="margin-bottom:10px;">Enter the mobile number given to Reception, your 6-digit activation code, and choose a password (8+ characters).</div>
+        <div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:10px;">
+          <input id="shActMob" type="text" placeholder="10-digit mobile" style="padding:8px 10px;border:1px solid #C2C7CD;border-radius:10px;" />
+          <input id="shActCode" type="text" placeholder="6-digit code" style="padding:8px 10px;border:1px solid #C2C7CD;border-radius:10px;" />
+          <input id="shActPwd" type="password" placeholder="Set password (8+ chars)" style="padding:8px 10px;border:1px solid #C2C7CD;border-radius:10px;" />
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="sh-btn sh-btn-pri" onclick="window.shActivateAttendant()">Activate pass</button>
+          <span id="shActMsg" class="sh-meta"></span>
+        </div>
       </div>
       </div>
     </div>

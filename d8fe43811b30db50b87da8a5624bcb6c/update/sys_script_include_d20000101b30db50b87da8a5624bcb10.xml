@@ -943,6 +943,15 @@ CapacityService.prototype = {
         };
 
         var nowDT = new GlideDateTime();
+        var groundedPayload = {
+            scope: aggregateInput.scope,
+            snapshotTime: snap.as_of,
+            snapshotAgeMinutes: 0,
+            counts: aggregateInput,
+            evidenceItems: evidenceItems,
+            permittedActions: permittedActions,
+            missingInfo: snap.counts.total_inventory === 0 ? ['No beds in current scope'] : []
+        };
         // Attempt Now Assist Skill Kit runtime (prefer Sentinels Bottleneck Explainer 86becc71ac8d53107f44862df8607015)
         try {
             var skillGr = new GlideRecord('sn_nowassist_skill_config');
@@ -961,7 +970,7 @@ CapacityService.prototype = {
                     success: true,
                     mode: 'template_fallback',
                     invocation_ref: 'fallback:bottlenecks:' + nowDT.getNumericValue(),
-                    label: 'Calculated summary · AI unavailable',
+                    label: 'Calculated operational summary',
                     aggregate_input: aggregateInput,
                     as_of: snap.as_of,
                     observations: buildDeterministicObs(),
@@ -970,31 +979,63 @@ CapacityService.prototype = {
             }
             var tStart = new GlideDateTime().getNumericValue();
             var payloadJson = JSON.stringify(groundedPayload);
-            var res = sn_fd.FlowAPI.getRunner()
-                .action('sn_skill_builder.execute_skill')
-                .inForeground()
-                .withInputs({
-                    skill_config: skillGr.getUniqueValue(),
-                    skill_inputs: JSON.stringify({ inputPayload: payloadJson, input_payload: payloadJson })
-                })
-                .run();
-            var elapsedMs = new GlideDateTime().getNumericValue() - tStart;
-            var out = res ? res.getOutputs() : null;
             var capLookup = skillGr.getUniqueValue() === '86becc71ac8d53107f44862df8607015' ? 'f1be8c71ac8d53107f44862df86070c1' : 'ff0d80337cfc13107f4420271381eb55';
-            var parsed = this._unwrapAiOutput(out, capLookup);
-            if (!parsed.ok) {
+            var rawText = '';
+            var failReason = '';
+
+            // 1. Primary documented Skill Kit invocation: sn_one_extend.OneExtendUtil.executeSecure with lowercase inputpayload
+            try {
+                if (typeof sn_one_extend !== 'undefined' && sn_one_extend.OneExtendUtil) {
+                    var reqObj = {
+                        executionRequests: [{
+                            payload: { inputpayload: payloadJson },
+                            capabilityId: capLookup,
+                            meta: { skillConfigId: skillGr.getUniqueValue() }
+                        }],
+                        mode: 'sync'
+                    };
+                    var oeResp = sn_one_extend.OneExtendUtil.executeSecure(reqObj) || {};
+                    var capResp = (oeResp.capabilities && oeResp.capabilities[capLookup]) ? oeResp.capabilities[capLookup] : null;
+                    if (capResp && typeof capResp.response === 'string' && capResp.response.trim()) {
+                        rawText = capResp.response.trim();
+                    } else if (capResp && capResp.error) {
+                        failReason = String(capResp.error);
+                    }
+                }
+            } catch (oeErr) {
+                failReason = 'OneExtendUtil: ' + oeErr.message;
+            }
+
+            // 2. Fallback to Flow Action sn_skill_builder.execute_skill with lowercase inputpayload
+            if (!rawText) {
+                var res = sn_fd.FlowAPI.getRunner()
+                    .action('sn_skill_builder.execute_skill')
+                    .inForeground()
+                    .withInputs({
+                        skill_config: skillGr.getUniqueValue(),
+                        skill_inputs: JSON.stringify({ inputpayload: payloadJson })
+                    })
+                    .run();
+                var out = res ? res.getOutputs() : null;
+                var parsed = this._unwrapAiOutput(out, capLookup);
+                if (parsed.ok) rawText = parsed.text;
+                else failReason = failReason ? (failReason + '; Flow: ' + parsed.reason) : parsed.reason;
+            }
+
+            var elapsedMs = new GlideDateTime().getNumericValue() - tStart;
+            if (!rawText) {
                 return {
                     authorized: true,
                     success: true,
                     mode: 'template_fallback',
-                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (' + elapsedMs + 'ms; ' + parsed.reason + ')',
-                    label: 'Calculated summary · AI unavailable',
+                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (' + elapsedMs + 'ms; ' + (failReason || 'empty_output') + ')',
+                    label: 'Calculated operational summary',
                     aggregate_input: aggregateInput,
                     as_of: snap.as_of,
                     observations: buildDeterministicObs()
                 };
             }
-            var rawText = parsed.text;
+            rawText = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
             // Reject ungrounded template hallucinations (e.g., 92% ICU, 85% ED, 20% unfilled shifts)
             var isUngrounded = /\b(92%|85%|20%\s*unfilled|emergency department|ED\s+boarding)\b/i.test(rawText);
             var obsAi = [];

@@ -9,10 +9,19 @@
         <name>FamilyAjax</name>
         <script><![CDATA[var FamilyAjax = Class.create();
 FamilyAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
+    isPublic: function() { return true; },
+
     _json: function(obj) { return JSON.stringify(obj); },
 
     _hasFamilyAccess: function() {
         return gs.isLoggedIn() && (gs.hasRole('x_2307780_sentin_0.family') || gs.hasRole('admin'));
+    },
+
+    activateAttendantByMobile: function() {
+        var mob = this.getParameter('sysparm_mobile') || '';
+        var code = this.getParameter('sysparm_code') || '';
+        var pwd = this.getParameter('sysparm_password') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().activateAttendantByMobile(mob, code, pwd));
     },
 
     getDashboardData: function() {

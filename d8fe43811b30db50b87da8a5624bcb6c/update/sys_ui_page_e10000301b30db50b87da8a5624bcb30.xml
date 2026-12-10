@@ -291,18 +291,37 @@
         '<button type="button" class="dc-btn-primary"' + (state.busy ? ' disabled' : '') + ' onclick="window.dcSubmitComplete()">Confirm completion</button>' +
       '</div>';
     } else if (state.outcomeMode === 'admit') {
-      h += '<div class="dc-sec"><div class="dc-sec-title">Routine admission request (to Reception)</div>' +
-        '<label class="dc-lbl">Admitting department</label><select id="dcAdmDept" class="dc-select" style="width:100%;margin-bottom:8px;">' + deptOpts + '</select>' +
-        '<label class="dc-lbl">Priority</label><select id="dcAdmPrio" class="dc-select" style="width:100%;margin-bottom:8px;"><option value="routine">Routine</option><option value="urgent">Urgent</option><option value="elective">Elective</option></select>' +
-        '<label class="dc-lbl">Required care level</label><select id="dcAdmCare" class="dc-select" style="width:100%;margin-bottom:8px;"><option value="general">General</option><option value="surgical">Surgical</option><option value="hdu">HDU</option><option value="icu">ICU</option></select>' +
-        '<label class="dc-lbl">Preferred ward (optional)</label><select id="dcAdmWard" class="dc-select" style="width:100%;margin-bottom:8px;">' + wardOpts + '</select>' +
-        '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px;">' +
-          '<label><input id="dcAdmOxy" type="checkbox" /> Oxygen</label>' +
-          '<label><input id="dcAdmVent" type="checkbox" /> Ventilator</label>' +
-          '<label><input id="dcAdmIso" type="checkbox" /> Isolation</label>' +
+      var af = state.admForm || {};
+      var admPath = af.pathway || 'routine';
+      var admDeptId = af.department_id || a.department_id || '';
+      var admDeptName = '';
+      for (var ddi = 0; ddi < (d.departments || []).length; ddi++) {
+        if (d.departments[ddi].sys_id === admDeptId) { admDeptName = d.departments[ddi].name; break; }
+      }
+      var derivedRoute = admPath === 'critical'
+        ? 'Critical Care / HDU (cross-department escalation)'
+        : ((admDeptName || 'Department') + ' ward (dedicated Male/Female or eligible Flexible ward)');
+      h += '<div class="dc-sec"><div class="dc-sec-title">Request inpatient admission</div>' +
+        '<label class="dc-lbl">Admission pathway</label>' +
+        '<select id="dcAdmPath" class="dc-select" style="width:100%;margin-bottom:8px;" onchange="window.dcAdmChange()">' +
+          '<option value="routine"' + (admPath === 'routine' ? ' selected' : '') + '>Routine ward admission</option>' +
+          '<option value="critical"' + (admPath === 'critical' ? ' selected' : '') + '>Critical-care placement (HDU / ICU)</option>' +
+        '</select>' +
+        '<label class="dc-lbl">Receiving department</label>' +
+        '<select id="dcAdmDept" class="dc-select" style="width:100%;margin-bottom:8px;" onchange="window.dcAdmChange()">' + deptOpts + '</select>' +
+        '<div style="background:#F0F7FC;border:1px solid #C8DCEB;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:12.5px;">' +
+          '<strong>Derived destination route:</strong> ' + esc(derivedRoute) +
+          '<div class="dc-muted" style="margin-top:2px;">Server placement engine reserves an eligible bed automatically or queues with exact reason.</div>' +
         '</div>' +
-        '<label class="dc-lbl">Operational admission instructions</label><textarea id="dcAdmJust" class="dc-input" rows="2" style="width:100%;margin-bottom:10px;"></textarea>' +
-        '<button type="button" class="dc-btn-primary"' + (state.busy ? ' disabled' : '') + ' onclick="window.dcSubmitAdmit()">Submit admission request</button>' +
+        '<details style="margin-bottom:10px;"><summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:#032D42;">Special placement requirements (optional)</summary>' +
+          '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;">' +
+            '<label><input id="dcAdmIso" type="checkbox"' + (af.iso ? ' checked' : '') + ' /> Isolation</label>' +
+            '<label><input id="dcAdmOxy" type="checkbox"' + (af.oxy ? ' checked' : '') + ' /> Oxygen</label>' +
+            '<label><input id="dcAdmVent" type="checkbox"' + (af.vent ? ' checked' : '') + ' /> Ventilator</label>' +
+          '</div>' +
+        '</details>' +
+        '<label class="dc-lbl">Operational admission notes (optional)</label><textarea id="dcAdmJust" class="dc-input" rows="2" style="width:100%;margin-bottom:10px;">' + esc(af.just || '') + '</textarea>' +
+        '<button type="button" class="dc-btn-primary"' + (state.busy ? ' disabled' : '') + ' onclick="window.dcSubmitAdmit()">Submit &amp; Run Placement</button>' +
       '</div>';
     } else if (state.outcomeMode === 'critical') {
       var cf = state.critForm || {};
@@ -396,17 +415,28 @@
       fetchDashboard(true);
     });
   };
+  window.dcAdmChange = function() {
+    state.admForm = {
+      pathway: el('dcAdmPath') ? el('dcAdmPath').value : 'routine',
+      department_id: el('dcAdmDept') ? el('dcAdmDept').value : '',
+      oxy: el('dcAdmOxy') ? el('dcAdmOxy').checked : false,
+      vent: el('dcAdmVent') ? el('dcAdmVent').checked : false,
+      iso: el('dcAdmIso') ? el('dcAdmIso').checked : false,
+      just: el('dcAdmJust') ? el('dcAdmJust').value : ''
+    };
+    renderDrawer();
+  };
   window.dcSubmitAdmit = function() {
     if (!state.drawerApt || state.busy) return;
+    var pathway = el('dcAdmPath') ? el('dcAdmPath').value : 'routine';
+    var deptId = el('dcAdmDept') ? el('dcAdmDept').value : '';
     var payload = {
-      department_id: el('dcAdmDept').value,
-      priority: el('dcAdmPrio').value,
-      care_level: el('dcAdmCare').value,
-      preferred_ward: el('dcAdmWard').value,
-      oxygen_required: el('dcAdmOxy').checked,
-      ventilator_required: el('dcAdmVent').checked,
-      isolation_required: el('dcAdmIso').checked,
-      justification: el('dcAdmJust').value
+      pathway: pathway,
+      department_id: deptId,
+      oxygen_required: el('dcAdmOxy') ? el('dcAdmOxy').checked : false,
+      ventilator_required: el('dcAdmVent') ? el('dcAdmVent').checked : false,
+      isolation_required: el('dcAdmIso') ? el('dcAdmIso').checked : false,
+      justification: el('dcAdmJust') ? el('dcAdmJust').value : ''
     };
     state.busy = true; renderDrawer();
     callAjax('requestAdmission', { sysparm_apt_id: state.drawerApt.sys_id, sysparm_payload: JSON.stringify(payload) }, function(res) {

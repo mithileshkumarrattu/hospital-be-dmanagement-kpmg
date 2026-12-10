@@ -90,7 +90,10 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 priority_val: pVal,
                 priority_rank: prioRank[pVal] || 9,
                 priority_label: admGr.getDisplayValue('authorized_priority') || pVal,
+                required_care_level: admGr.getValue('required_care_level') || 'general',
                 care_level_label: admGr.getDisplayValue('required_care_level'),
+                requested_tier: admGr.getValue('requested_tier') || '',
+                accept_alternative_tier: admGr.getValue('accept_alternative_tier') == '1',
                 admission_type_label: admGr.getDisplayValue('admission_type'),
                 wait_location_label: wlDisp,
                 queue_entered_at: admGr.getDisplayValue('queue_entered_at') || admGr.getDisplayValue('sys_created_on'),
@@ -255,6 +258,15 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         var oxy = this.getParameter('sysparm_oxygen') === 'true';
         var vent = this.getParameter('sysparm_ventilator') === 'true';
         var iso = this.getParameter('sysparm_isolation') === 'true';
+        var admId = this.getParameter('sysparm_admission_id') || '';
+        var patGender = '';
+        if (admId) {
+            var admQ = new GlideRecord('x_2307780_sentin_0_adm');
+            if (admQ.get(admId)) {
+                var pq = admQ.patient.getRefRecord();
+                if (pq && pq.isValidRecord()) patGender = String(pq.getValue('gender') || '').toLowerCase();
+            }
+        }
 
         var resolver = new x_2307780_sentin_0.BedStateResolver();
         var liveState = resolver.reconcileAndGetLiveState();
@@ -269,19 +281,19 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         bGr.query();
         while (bGr.next()) {
             var bid = bGr.getUniqueValue();
-            var rm = bGr.room.getRefRecord();
-            if (!rm.isValidRecord() || rm.getValue('active') != '1') continue;
-            var wd = rm.ward.getRefRecord();
-            if (!wd.isValidRecord() || wd.getValue('active') != '1' || wd.getValue('placement_status') !== 'open') continue;
-            var eff = resolver.computeBedState(bGr, liveState, wd.getValue('placement_status') || 'open');
-            if (eff.state_key !== 'available') continue;
-            if (!handler._isDepartmentCompatible(wd.getValue('department'), { department: deptId, care_level: careLevel })) continue;
-            var bCare = bGr.getValue('care_level') || wd.getValue('care_level') || 'general';
-            if (careLevel && !handler._isCareLevelCompatible(bCare, careLevel, altTier)) continue;
-            if (reqTier && rm.getValue('tier') !== reqTier && !altTier) continue;
-            if (oxy && bGr.getValue('oxygen_available') != '1' && rm.getValue('oxygen_available') != '1') continue;
-            if (vent && bGr.getValue('ventilator_capable') != '1' && rm.getValue('ventilator_capable') != '1') continue;
-            if (iso && bGr.getValue('isolation_capable') != '1' && rm.getValue('isolation_capable') != '1') continue;
+            var chk = handler._validateBedForPlacement(bid, {
+                department: deptId,
+                care_level: careLevel,
+                requested_tier: reqTier,
+                accept_alternative_tier: altTier,
+                oxygen_required: oxy,
+                ventilator_required: vent,
+                isolation_required: iso,
+                patient_gender: patGender
+            });
+            if (!chk.eligible) continue;
+            var rm = chk.roomGr;
+            var wd = chk.wardGr;
             list.push({
                 sys_id: bid,
                 bed_code: bGr.getValue('bed_code'),
@@ -824,21 +836,37 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             cnt.insert();
         }
 
-        // Auto-issue one Attendant Access Grant if verified attendant + consent provided
+        // Auto-issue one Attendant Access Grant via mobile number + one-time activation code if provided
         var grantMsg = '';
-        if (payload.attendant && payload.attendant.portal_user_id && payload.attendant.consent_confirmed) {
-            var gRes = new x_2307780_sentin_0.FamilyPortalService().issueAttendantGrant(
-                admId,
-                payload.attendant.portal_user_id,
-                payload.attendant.grant_type || 'primary_attendant',
-                72,
-                true,
-                'Consent verified during Reception admission processing',
-                true,
-                true
-            );
+        var activationInfo = null;
+        if (payload.attendant && payload.attendant.consent_confirmed) {
+            var fps = new x_2307780_sentin_0.FamilyPortalService();
+            var gRes = null;
+            if (payload.attendant.mobile) {
+                gRes = fps.provisionMobileAttendantGrant(
+                    admId,
+                    payload.attendant.name || '',
+                    payload.attendant.mobile,
+                    payload.attendant.relationship || 'family',
+                    true
+                );
+            } else if (payload.attendant.portal_user_id) {
+                gRes = fps.issueAttendantGrant(
+                    admId,
+                    payload.attendant.portal_user_id,
+                    payload.attendant.grant_type || 'primary_attendant',
+                    72,
+                    true,
+                    'Consent verified during Reception admission processing',
+                    true,
+                    true
+                );
+            }
             if (gRes && gRes.success) {
-                grantMsg = ' Attendant pass ' + (gRes.masked_ref || 'issued') + ' active.';
+                activationInfo = gRes;
+                grantMsg = gRes.activation_code
+                    ? (' Attendant pass ' + (gRes.masked_ref || '') + ' issued (' + gRes.user_name + ', 15m activation code: ' + gRes.activation_code + ').')
+                    : (' Attendant pass ' + (gRes.masked_ref || 'issued') + ' active.');
             }
         }
 
@@ -899,6 +927,12 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         if (!this._hasReceptionAccess()) return this._deny();
         var intake = JSON.parse(this.getParameter('sysparm_payload') || '{}');
         return this._json(new x_2307780_sentin_0.ReferralIntakeService().runPlacementCoordinator(intake));
+    },
+
+    investigateWaitingDelay: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var admId = this.getParameter('sysparm_admission_id') || '';
+        return this._json(new x_2307780_sentin_0.BedOpsCommandHandler().investigateWaitingDelay(admId));
     },
 
     type: 'ReceptionAjax'

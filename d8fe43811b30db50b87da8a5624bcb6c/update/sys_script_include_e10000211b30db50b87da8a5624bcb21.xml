@@ -371,19 +371,25 @@ DoctorService.prototype = {
         }
 
         var deptId = opts.department_id || ap.getValue('department');
+        var deptRec = new GlideRecord('x_2307780_sentin_0_dept');
+        var deptName = deptRec.get(deptId) ? String(deptRec.getValue('name') || '') : '';
+        var isCriticalPath = (opts.pathway === 'critical') || (opts.care_level === 'hdu') || (opts.care_level === 'icu');
+        // Derive canonical care_level and priority from pathway + department (eliminates contradictory combinations)
+        var derivedCare = isCriticalPath ? 'hdu' : (/surg/i.test(deptName) ? 'surgical' : 'general');
+        var derivedPrio = isCriticalPath ? 'urgent' : 'routine';
         var nowUtc = new GlideDateTime().getValue();
         var adm = new GlideRecord('x_2307780_sentin_0_adm');
         adm.initialize();
         adm.setValue('patient', patId);
         adm.setValue('department', deptId);
-        adm.setValue('admission_type', opts.admission_type || 'planned');
-        adm.setValue('authorized_priority', opts.priority || 'routine');
-        adm.setValue('required_care_level', opts.care_level || 'general');
-        if (opts.preferred_ward) adm.setValue('preferred_ward', opts.preferred_ward);
+        adm.setValue('admission_type', isCriticalPath ? 'emergency' : 'planned');
+        adm.setValue('authorized_priority', derivedPrio);
+        adm.setValue('required_care_level', derivedCare);
         adm.setValue('oxygen_required', !!opts.oxygen_required);
         adm.setValue('ventilator_required', !!opts.ventilator_required);
         adm.setValue('isolation_required', !!opts.isolation_required);
-        adm.setValue('admission_state', 'pending');
+        adm.setValue('admission_state', 'waiting');
+        adm.setValue('queue_entered_at', nowUtc);
         adm.setValue('admin_status', 'pending_reception');
         adm.setValue('request_source', 'doctor_consultation');
         adm.setValue('requesting_doctor', ctx.user_id);
@@ -406,18 +412,28 @@ DoctorService.prototype = {
         ap.setValue('version', curVer + 1);
         ap.update();
 
-        new x_2307780_sentin_0.BedOpsCommandHandler()._logEvent({
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        handler._logEvent({
             event_type: 'doctor_admission_requested',
             admission: admId,
-            new_state: 'pending',
-            summary: 'Doctor ' + ctx.user_name + ' requested admission ' + savedAdm.getValue('number') + ' (awaiting Reception processing)'
+            new_state: 'waiting',
+            summary: 'Doctor ' + ctx.user_name + ' requested ' + (isCriticalPath ? 'critical-care' : 'routine') + ' admission ' + savedAdm.getValue('number')
         });
+
+        // Automatically run canonical placement engine: reserve eligible bed immediately or leave queued with reason
+        var placeRes = handler.autoPlaceAdmission(admId);
+        var outcomeMsg = (placeRes && placeRes.reserved)
+            ? ('Admission ' + savedAdm.getValue('number') + ' reserved Bed ' + placeRes.bed_code + ' (' + placeRes.ward_name + '). Reception to complete contact details.')
+            : ('Admission ' + savedAdm.getValue('number') + ' queued (' + ((placeRes && placeRes.reason) || 'No eligible bed currently ready') + '). Matching resumes automatically.');
 
         return {
             success: true,
             admission_id: admId,
             admission_number: savedAdm.getValue('number'),
-            message: 'Admission request ' + savedAdm.getValue('number') + ' submitted. Awaiting Reception processing.'
+            reserved: !!(placeRes && placeRes.reserved),
+            bed_code: (placeRes && placeRes.bed_code) || '',
+            ward_name: (placeRes && placeRes.ward_name) || '',
+            message: outcomeMsg
         };
     },
 

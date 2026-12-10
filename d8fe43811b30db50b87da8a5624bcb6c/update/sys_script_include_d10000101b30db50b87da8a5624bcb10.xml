@@ -578,7 +578,151 @@ FamilyPortalService.prototype = {
             new_state: 'active',
             summary: 'Attendant access granted (' + note + ')'
         });
-        return { success: true, grant_id: gid, message: 'Attendant access issued.' };
+        return { success: true, grant_id: gid, masked_ref: 'ACC-' + String(gid).slice(-6).toUpperCase(), message: 'Attendant access issued.' };
+    },
+
+    provisionMobileAttendantGrant: function(admId, attName, attMobile, relationship, consentConfirmed) {
+        if (!this._isGrantStaffAuthorized()) return { success: false, message: 'Access denied.' };
+        if (!admId) return { success: false, message: 'Admission ID is required.' };
+        if (!consentConfirmed) return { success: false, message: 'Patient/attendant consent confirmation is required.' };
+        var digits = String(attMobile || '').replace(/\D/g, '');
+        if (digits.length < 10) return { success: false, message: 'Valid 10-digit mobile number is required.' };
+        var norm = digits.slice(-10);
+        var uname = 'att_' + norm;
+        var cleanName = String(attName || '').trim() || ('Attendant ' + norm.slice(-4));
+        var parts = cleanName.split(/\s+/);
+        var fn = parts[0];
+        var ln = parts.length > 1 ? parts.slice(1).join(' ') : 'Family';
+
+        var uGr = new GlideRecord('sys_user');
+        uGr.addQuery('user_name', uname);
+        uGr.setLimit(1);
+        uGr.query();
+        var uid = '';
+        if (uGr.next()) {
+            uid = uGr.getUniqueValue();
+            uGr.setValue('first_name', fn);
+            uGr.setValue('last_name', ln);
+            uGr.setValue('mobile_phone', norm);
+            uGr.setValue('active', true);
+            uGr.setValue('locked_out', false);
+            uGr.update();
+        } else {
+            var nu = new GlideRecord('sys_user');
+            nu.initialize();
+            nu.setValue('user_name', uname);
+            nu.setValue('first_name', fn);
+            nu.setValue('last_name', ln);
+            nu.setValue('mobile_phone', norm);
+            nu.setValue('active', true);
+            // Random initial password; attendant must activate with 6-digit code to set their own credential
+            nu.user_password.setDisplayValue('Tmp!' + Math.floor(10000000 + Math.random() * 89999999) + 'a');
+            uid = nu.insert();
+        }
+        if (!uid) return { success: false, message: 'Unable to provision attendant account.' };
+
+        var rGr = new GlideRecord('sys_user_role');
+        rGr.addQuery('name', 'x_2307780_sentin_0.family');
+        rGr.setLimit(1);
+        rGr.query();
+        if (rGr.next()) {
+            var hr = new GlideRecord('sys_user_has_role');
+            hr.addQuery('user', uid);
+            hr.addQuery('role', rGr.getUniqueValue());
+            hr.setLimit(1);
+            hr.query();
+            if (!hr.hasNext()) {
+                var nhr = new GlideRecord('sys_user_has_role');
+                nhr.initialize();
+                nhr.setValue('user', uid);
+                nhr.setValue('role', rGr.getUniqueValue());
+                nhr.insert();
+            }
+        }
+
+        var code = String(Math.floor(100000 + Math.random() * 900000));
+        var expMs = new GlideDateTime().getNumericValue() + (15 * 60000);
+        var relLabel = String(relationship || 'family').trim();
+        var note = 'ACT:' + code + ':' + expMs + ':0|' + relLabel;
+        var gRes = this.issueAttendantGrant(admId, uid, 'primary_attendant', 72, true, note, true, true);
+        if (!gRes || !gRes.success) return gRes;
+        return {
+            success: true,
+            grant_id: gRes.grant_id,
+            masked_ref: gRes.masked_ref,
+            user_name: uname,
+            activation_code: code,
+            expires_in_min: 15,
+            delivery_method: 'in_person_code',
+            message: 'Attendant pass ' + gRes.masked_ref + ' issued for ' + uname + '. One-time activation code: ' + code + ' (valid 15 min).'
+        };
+    },
+
+    activateAttendantByMobile: function(mobile, code, newPassword) {
+        var digits = String(mobile || '').replace(/\D/g, '');
+        if (digits.length < 10) return { success: false, message: 'Enter a valid 10-digit mobile number.' };
+        var norm = digits.slice(-10);
+        var uname = 'att_' + norm;
+        var cleanCode = String(code || '').trim();
+        var pwd = String(newPassword || '');
+        if (!/^\d{6}$/.test(cleanCode)) return { success: false, message: 'Enter the 6-digit activation code.' };
+        if (pwd.length < 8) return { success: false, message: 'Choose a password of at least 8 characters.' };
+
+        var uGr = new GlideRecord('sys_user');
+        uGr.addQuery('user_name', uname);
+        uGr.setLimit(1);
+        uGr.query();
+        if (!uGr.next()) return { success: false, message: 'No attendant pass found for that mobile number.' };
+        var uid = uGr.getUniqueValue();
+
+        var ag = new GlideRecord('x_2307780_sentin_0_acc_grant');
+        ag.addQuery('portal_user', uid);
+        ag.addQuery('access_status', 'active');
+        ag.orderByDesc('sys_updated_on');
+        ag.query();
+        var targetAg = null;
+        var actMeta = null;
+        while (ag.next()) {
+            var cn = String(ag.getValue('consent_note') || '');
+            if (cn.indexOf('ACT:') === 0) {
+                var head = cn.split('|')[0];
+                var parts = head.split(':');
+                if (parts.length >= 4) {
+                    targetAg = ag;
+                    actMeta = { code: parts[1], expMs: parseInt(parts[2], 10) || 0, attempts: parseInt(parts[3], 10) || 0, suffix: cn.split('|')[1] || '' };
+                    break;
+                }
+            }
+        }
+        if (!targetAg || !actMeta) {
+            return { success: false, message: 'No pending activation code found (it may have already been redeemed).' };
+        }
+        var nowMs = new GlideDateTime().getNumericValue();
+        if (nowMs > actMeta.expMs) {
+            return { success: false, message: 'Activation code has expired. Ask Reception to issue a fresh pass.' };
+        }
+        if (actMeta.attempts >= 5) {
+            return { success: false, message: 'Too many failed attempts. Ask Reception to issue a fresh activation code.' };
+        }
+        if (cleanCode !== actMeta.code) {
+            targetAg.setValue('consent_note', 'ACT:' + actMeta.code + ':' + actMeta.expMs + ':' + (actMeta.attempts + 1) + '|' + actMeta.suffix);
+            targetAg.update();
+            return { success: false, message: 'Incorrect activation code (' + (4 - actMeta.attempts) + ' attempt(s) remaining).' };
+        }
+
+        uGr.user_password.setDisplayValue(pwd);
+        uGr.setValue('locked_out', false);
+        uGr.update();
+
+        targetAg.setValue('consent_note', 'Activated via one-time mobile code (' + actMeta.suffix + ')');
+        targetAg.update();
+
+        return {
+            success: true,
+            user_name: uname,
+            login_url: '/login.do?sysparm_goto_url=' + encodeURIComponent('/x_2307780_sentin_0_hsp_family.do'),
+            message: 'Activated! Sign in with username ' + uname + ' and your new password.'
+        };
     },
 
     revokeAttendantGrant: function(grantId, reason) {

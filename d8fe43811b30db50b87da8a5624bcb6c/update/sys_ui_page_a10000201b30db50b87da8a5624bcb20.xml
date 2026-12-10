@@ -520,6 +520,7 @@
           '<div class="sr-meta">Requested equipment: <strong>' + esc(reqEqLabel) + '</strong></div>' +
         '</div>' +
         '<div class="sr-actions-row"><button type="button" class="hr-btn-secondary" onclick="window.srOpenAttendantModal(\'' + esc(q.sys_id) + '\',\'' + esc(q.number) + '\')">Attendant access</button>' +
+        '<button type="button" class="hr-btn-primary" onclick="window.srInvestigateDelay(\'' + esc(q.sys_id) + '\')">Investigate delay</button>' +
         '<button type="button" class="hr-btn-secondary" onclick="window.srOpenOfferModal(\'' + esc(q.sys_id) + '\')">Manual override</button></div></div>';
       }
       html += '</div>';
@@ -1069,6 +1070,21 @@
   };
 
   // ── MODALS: OFFER BED, LOG CONTACT, RELEASE HOLD ───────────────────────────
+  window.srInvestigateDelay = function(admId) {
+    callAjax('investigateWaitingDelay', { sysparm_admission_id: admId }, function(res) {
+      if (!res || !res.success) { showToast('Notice', (res && res.message) || 'Investigation failed.', true); return; }
+      var th = '<div class="sr-stack">';
+      for (var i = 0; i < (res.trace || []).length; i++) {
+        var tr = res.trace[i];
+        th += '<div class="sr-card" style="padding:10px 12px;"><strong>' + esc(tr.tool) + '</strong> <span class="sr-badge sr-b-ready">' + esc(tr.status) + '</span><div class="sr-meta" style="margin-top:4px;">' + esc(tr.summary) + '</div></div>';
+      }
+      th += '<div class="sr-card" style="background:#F0F7FC;border-color:#032D42;"><strong>Outcome:</strong> ' + esc(res.outcome) + '<div class="sr-meta"><strong>Next owner:</strong> ' + esc(res.next_owner) + ' · Mode: ' + esc(res.mode) + '</div></div></div>';
+      el('srModalHost').innerHTML = '<div class="sr-backdrop"><div class="sr-dialog" role="dialog" aria-modal="true">' +
+        '<div class="sr-dialog-head"><h3>Placement Delay Investigation</h3><button type="button" class="sr-btn-outline" onclick="window.srCloseModal()">Close</button></div>' +
+        '<div class="sr-dialog-body">' + th + '</div>' +
+        '<div class="sr-dialog-foot"><button type="button" class="sr-btn-primary" onclick="window.srCloseModal();window.srRefresh();">Done</button></div></div></div>';
+    });
+  };
   window.srOpenOfferModal = function(admId) {
     var q = null;
     for (var i = 0; i < state.data.waiting.length; i++) if (state.data.waiting[i].sys_id === admId) q = state.data.waiting[i];
@@ -1079,13 +1095,14 @@
       '<div class="sr-dialog-foot"><button type="button" class="sr-btn-outline" onclick="window.srCloseModal()">Cancel</button>' +
       '<button type="button" class="sr-btn-green" id="offerConfirmBtn" disabled onclick="window.srConfirmOffer(\'' + esc(admId) + '\')">Reserve selected bed</button></div></div></div>';
     callAjax('loadCompatibleBeds', {
+      sysparm_admission_id: q.sys_id,
       sysparm_department_id: q.department_id,
-      sysparm_care_level: q.required_care_level || '',
+      sysparm_care_level: q.required_care_level || 'general',
       sysparm_requested_tier: q.requested_tier || '',
       sysparm_accept_alternative_tier: String(!!q.accept_alternative_tier),
-      sysparm_oxygen: String(q.oxygen_required),
-      sysparm_ventilator: String(q.ventilator_required),
-      sysparm_isolation: String(q.isolation_required)
+      sysparm_oxygen: String(!!q.oxygen_required),
+      sysparm_ventilator: String(!!q.ventilator_required),
+      sysparm_isolation: String(!!q.isolation_required)
     }, function(res) {
       var beds = (res && res.compatibleBeds) ? res.compatibleBeds : [];
       var ob = el('offerBody');
@@ -1460,36 +1477,7 @@
       var stp3 = !!(state.refCoord && state.refCoord.steps && state.refCoord.steps.length >= 3);
       var stp4 = !!(state.refCoord && state.refCoord.proposal && (state.refCoord.proposal.action === 'reserve_bed' || state.refCoord.proposal.action === 'waitlist'));
       html += '<div class="sr-card" style="margin-bottom:16px;border-color:#032D42;background:#FFFFFF;">' +
-        '<div class="sr-sec-head"><div><h4>Review inter-hospital referral</h4><p class="sr-sub">Upload a referral PDF/image or paste referral text, review extracted facts, then run the Placement Coordinator.</p></div></div>' +
-        '<div class="sr-actions-row" style="margin-bottom:12px;">' +
-          '<span class="sr-badge ' + (stp1 ? 'sr-b-ready' : 'sr-b-oos') + '">1. Referral reviewed</span>' +
-          '<span class="sr-badge ' + (stp2 ? 'sr-b-ready' : 'sr-b-oos') + '">2. Requirements confirmed</span>' +
-          '<span class="sr-badge ' + (stp3 ? 'sr-b-ready' : 'sr-b-oos') + '">3. Eligible beds checked</span>' +
-          '<span class="sr-badge ' + (stp4 ? 'sr-b-held' : 'sr-b-oos') + '">4. Awaiting your confirmation</span>' +
-        '</div>' +
-        '<div class="sr-grid-2" style="margin-bottom:12px;">' +
-          '<div><label class="sr-lbl">Upload referral document (PDF, PNG, JPEG)</label><input id="srRefFile" type="file" accept=".pdf,.png,.jpg,.jpeg" class="sr-input" onchange="window.srRefFileChange(this)" />' +
-          (state.refFileName ? '<div class="sr-meta" style="margin-top:4px;">Selected: ' + esc(state.refFileName) + '</div>' : '') + '</div>' +
-          '<div><label class="sr-lbl">Or paste referral text (Extract from pasted text)</label><textarea id="srRefText" class="sr-input" rows="3" placeholder="Paste referral text (e.g., Reference DEMO-REF-042, Patient Tara Example, Receiving department requested: General Medicine...)" oninput="window.srRefTextInput(this.value)">' + esc(state.refText) + '</textarea></div>' +
-        '</div>' +
-        '<div class="sr-actions-row" style="margin-bottom:12px;">' +
-          '<button type="button" class="hr-btn-secondary" onclick="window.srRefExtractText()">Extract from pasted text</button>' +
-          (state.refFileName ? '<button type="button" class="hr-btn-secondary" onclick="window.srRefExtractFile()">Review uploaded file</button>' : '') +
-        '</div>';
-
-      if (state.refExtract) {
-        var ex = state.refExtract;
-        html += '<div class="sr-card" style="margin-bottom:12px;background:#F4FAFE;">' +
-          '<div class="sr-meta"><strong>' + esc(ex.label || 'Extraction') + '</strong></div>';
-        if (ex.warnings && ex.warnings.length > 0) {
-          for (var wi = 0; wi < ex.warnings.length; wi++) {
-            html += '<div class="sr-meta" style="color:#991B1B;margin-top:4px;">' + esc(ex.warnings[wi]) + '</div>';
-          }
-        }
-        html += '</div>';
-      }
-
-      html += '<div class="sr-grid-3">' +
+        '<div class="sr-sec-head"><div><h4>Manual external referral entry</h4><p class="sr-sub">Enter external referral details, confirm requirements, and run the Placement Coordinator.</p></div></div>' +
           '<div><label class="sr-lbl">Patient name *</label><input class="sr-input" value="' + esc(rd.patient_name) + '" oninput="window.srRefField(\'patient_name\',this.value)" /></div>' +
           '<div><label class="sr-lbl">Mobile phone *</label><input class="sr-input" value="' + esc(rd.mobile_phone) + '" oninput="window.srRefField(\'mobile_phone\',this.value)" /></div>' +
           '<div><label class="sr-lbl">Referral reference *</label><input class="sr-input" value="' + esc(rd.referral_reference) + '" oninput="window.srRefField(\'referral_reference\',this.value)" /></div>' +
@@ -1555,15 +1543,18 @@
           '<div><label class="sr-lbl">Payer type</label><select id="reqPayer" class="sr-input"><option value="self_pay">Self pay</option><option value="insurance">Insurance</option><option value="government">Government</option><option value="corporate">Corporate</option></select></div>' +
           '<div><label class="sr-lbl">Requested bed tier</label><select id="reqTier" class="sr-input"><option value="">Any</option><option value="general_ward">General ward</option><option value="semi_private">Semi-private</option><option value="private">Private</option><option value="icu">ICU</option></select></div>' +
           (ra.bed_code ? '' : '<div><label class="sr-lbl">Reserve compatible bed (optional)</label><select id="reqBedId" class="sr-input">' + bedOpts + '</select></div>') +
-          '<div><label class="sr-lbl">Attendant portal access (optional)</label><select id="reqAttUser" class="sr-input"><option value="">-- No family pass --</option>' +
-            (function() {
-              var uo = '';
-              var au = state.attendantUsers || [];
-              for (var ui = 0; ui < au.length; ui++) uo += '<option value="' + esc(au[ui].sys_id) + '">' + esc(au[ui].name) + ' (' + esc(au[ui].user_name) + ')</option>';
-              return uo;
-            })() +
-          '</select></div>' +
-          '<div style="display:flex;align-items:flex-end;padding-bottom:8px;"><label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0F172A;cursor:pointer;"><input type="checkbox" id="reqAttConsent" /> Patient/attendant consent verified (issue Family pass)</label></div>' +
+        '</div>' +
+        '<div style="margin-top:14px;padding:14px;background:#F4FAFE;border:1px solid #C8DCEB;border-radius:14px;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">' +
+            '<strong style="font-size:13.5px;color:#032D42;">Grant attendant access (optional)</strong>' +
+            '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;"><input type="checkbox" id="reqAttSameGuar" onchange="window.srCopyGuarantorToAtt(this.checked)" /> Same as guarantor</label>' +
+          '</div>' +
+          '<div class="sr-grid-3">' +
+            '<div><label class="sr-lbl">Attendant name</label><input id="reqAttName" class="sr-input" placeholder="e.g., Meena Patel" /></div>' +
+            '<div><label class="sr-lbl">Attendant mobile</label><input id="reqAttMobile" class="sr-input" placeholder="10-digit mobile" /></div>' +
+            '<div><label class="sr-lbl">Relationship</label><select id="reqAttRel" class="sr-input"><option value="spouse">Spouse</option><option value="parent">Parent</option><option value="child">Child</option><option value="sibling">Sibling</option><option value="other">Other</option></select></div>' +
+          '</div>' +
+          '<div style="margin-top:10px;"><label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0F172A;cursor:pointer;"><input type="checkbox" id="reqAttConsent" /> Patient/attendant consent verified (issue mobile pass &amp; 15m activation code)</label></div>' +
         '</div>' +
         '<div class="sr-actions-row" style="margin-top:14px;"><button type="button" class="hr-btn-primary" onclick="window.srReqSubmit(\'' + esc(ra.sys_id) + '\')">Complete Processing &amp; Reserve</button></div>' +
       '</div>';
@@ -1766,19 +1757,19 @@
     state.reqActive = r;
     state.reqSelectedBedId = '';
     state.reqBeds = [];
-    if (!state.attendantUsers) {
-      callAjax('listAttendantUsers', null, function(res) {
-        state.attendantUsers = (res && res.success) ? (res.users || []) : [];
-        if (state.reqActive) renderRequestsView();
-      });
-    }
     if (!r.bed_code) {
-      callAjax('loadCompatibleBeds', { sysparm_department_id: r.department_id, sysparm_care_level: r.care_level || 'general' }, function(res) {
+      callAjax('loadCompatibleBeds', { sysparm_admission_id: r.sys_id, sysparm_department_id: r.department_id, sysparm_care_level: r.care_level || 'general' }, function(res) {
         state.reqBeds = (res && res.success) ? (res.compatibleBeds || []) : [];
         renderRequestsView();
       });
     }
     renderRequestsView();
+  };
+  window.srCopyGuarantorToAtt = function(checked) {
+    if (!checked) return;
+    if (el('reqAttName') && el('reqContactName')) el('reqAttName').value = el('reqContactName').value;
+    if (el('reqAttMobile') && el('reqContactPhone')) el('reqAttMobile').value = el('reqContactPhone').value;
+    if (el('reqAttRel') && el('reqRel')) el('reqAttRel').value = el('reqRel').value;
   };
   window.srReqCancelEdit = function() { state.reqActive = null; renderRequestsView(); };
   window.srReqSubmit = function(admId) {
@@ -1786,7 +1777,9 @@
     var cphone = el('reqContactPhone') ? el('reqContactPhone').value.trim() : '';
     if (!cname || !cphone) { showToast('Missing details', 'Emergency contact name and phone are required.', true); return; }
     var bedEl = el('reqBedId');
-    var attUserId = el('reqAttUser') ? el('reqAttUser').value : '';
+    var attName = el('reqAttName') ? el('reqAttName').value.trim() : '';
+    var attMobile = el('reqAttMobile') ? el('reqAttMobile').value.trim() : '';
+    var attRel = el('reqAttRel') ? el('reqAttRel').value : 'family';
     var attConsent = el('reqAttConsent') ? !!el('reqAttConsent').checked : false;
     var payload = {
       admission_id: admId,
@@ -1799,7 +1792,7 @@
         relationship: el('reqRel') ? el('reqRel').value : 'spouse',
         is_guarantor: true
       },
-      attendant: attUserId ? { portal_user_id: attUserId, consent_confirmed: attConsent, grant_type: 'primary_attendant' } : null
+      attendant: (attMobile && attConsent) ? { name: attName, mobile: attMobile, relationship: attRel, consent_confirmed: true } : null
     };
     callAjax('processAdmissionRequest', { sysparm_payload: JSON.stringify(payload) }, function(res) {
       if (res && res.success) {
