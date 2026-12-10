@@ -555,6 +555,14 @@ BedOpsCommandHandler.prototype = {
             reason_code: "hold_released",
             summary: "Hold on Bed " + bedCode + " released (" + (requeue ? "requeued" : "cancelled") + ")"
         });
+        if (requeue) {
+            this.matchWaitingQueue();
+        } else {
+            var relBed = new GlideRecord("x_2307780_sentin_0_bed");
+            if (relBed.get(bedId) && relBed.getValue("readiness") === "ready" && relBed.getValue("occupancy") === "vacant") {
+                this._tryMatchWaitingAdmission(relBed);
+            }
+        }
 
         return {
             success: true,
@@ -736,6 +744,35 @@ BedOpsCommandHandler.prototype = {
         adm.setValue("departed_at", nowStr);
         adm.update();
 
+        // Cancel any open transfers or secondary holds for this admission so Confirm arrival never appears after discharge
+        var openTr = new GlideRecord("x_2307780_sentin_0_transfer");
+        openTr.addQuery("admission", admissionId);
+        openTr.addQuery("transfer_state", "IN", "requested,dest_held,departed_source");
+        openTr.query();
+        while (openTr.next()) {
+            openTr.setValue("transfer_state", "cancelled");
+            openTr.setValue("cancelled_at", nowStr);
+            openTr.setValue("cancel_reason", "Admission discharged");
+            openTr.update();
+        }
+        var openHeld = new GlideRecord("x_2307780_sentin_0_bed_alloc");
+        openHeld.addQuery("admission", admissionId);
+        openHeld.addQuery("status", "held");
+        openHeld.query();
+        while (openHeld.next()) {
+            var hBedId = openHeld.getValue("bed");
+            openHeld.setValue("status", "released");
+            openHeld.setValue("release_reason", "Admission discharged");
+            openHeld.update();
+            if (hBedId) {
+                var hb = new GlideRecord("x_2307780_sentin_0_bed");
+                if (hb.get(hBedId) && hb.getValue("occupancy") === "reserved") {
+                    hb.setValue("occupancy", "vacant");
+                    hb.update();
+                }
+            }
+        }
+
         // Apply family-grant end-of-stay policy: revoke active access grants for this admission
         var ag = new GlideRecord("x_2307780_sentin_0_acc_grant");
         ag.addQuery("admission", admissionId);
@@ -785,6 +822,25 @@ BedOpsCommandHandler.prototype = {
             if (new GlideDateTime().getNumericValue() > expDT.getNumericValue()) {
                 return { success: false, conflict: true, message: "Reservation has expired." };
             }
+        }
+        // Guard 1: If this held allocation is a transfer destination, block direct arrival unless source departure is confirmed
+        var trChk = new GlideRecord("x_2307780_sentin_0_transfer");
+        trChk.addQuery("dest_allocation", allocationId);
+        trChk.addQuery("transfer_state", "IN", "requested,dest_held");
+        trChk.setLimit(1);
+        trChk.query();
+        if (trChk.next()) {
+            return { success: false, conflict: true, message: "Transfer arrival cannot be confirmed before the sending ward confirms physical departure." };
+        }
+        // Guard 2: Enforce at most one occupied bed per active stay
+        var otherOcc = new GlideRecord("x_2307780_sentin_0_bed_alloc");
+        otherOcc.addQuery("admission", alloc.getValue("admission"));
+        otherOcc.addQuery("status", "occupied");
+        otherOcc.addQuery("sys_id", "!=", allocationId);
+        otherOcc.setLimit(1);
+        otherOcc.query();
+        if (otherOcc.next()) {
+            return { success: false, conflict: true, message: "Patient already occupies Bed " + otherOcc.getDisplayValue("bed") + ". Confirm physical departure from the source bed first." };
         }
         var bed = new GlideRecord("x_2307780_sentin_0_bed");
         if (!bed.get(alloc.getValue("bed"))) return { success: false, conflict: true, message: "Destination bed not found." };
@@ -847,6 +903,31 @@ BedOpsCommandHandler.prototype = {
         return { success: true, message: "Bed sheet change request created", data: { number: num } };
     },
 
+    _normalizeCareLevel: function(c) {
+        var v = String(c || "").toLowerCase().trim();
+        if (v === "critical" || v === "icu" || v === "high_dependency") return "hdu";
+        if (v === "general_ward" || v === "standard") return "general";
+        return v || "general";
+    },
+
+    _isCareLevelCompatible: function(bedCare, reqCare, acceptAlt) {
+        var bc = this._normalizeCareLevel(bedCare);
+        var rc = this._normalizeCareLevel(reqCare);
+        if (!reqCare) return true;
+        if (bc === rc) return true;
+        if (rc === "general" && bc === "surgical") return true;
+        if (acceptAlt && rc === "general" && bc === "hdu") return true;
+        return false;
+    },
+
+    _isDepartmentCompatible: function(wardDeptId, req) {
+        if (!req || !req.department) return true;
+        if (wardDeptId === req.department) return true;
+        var rc = this._normalizeCareLevel(req.care_level);
+        if (rc === "hdu" || rc === "isolation") return true;
+        return false;
+    },
+
     _validateBedForPlacement: function(bedId, req) {
         var resolver = new x_2307780_sentin_0.BedStateResolver();
         resolver.reconcileAndGetLiveState();
@@ -888,13 +969,13 @@ BedOpsCommandHandler.prototype = {
         if (ward.getValue("placement_status") !== "open") {
             return { eligible: false, conflict_type: "bed_unsuitable", reason: "Ward is currently " + ward.getDisplayValue("placement_status") + "." };
         }
-        if (req.department && ward.getValue("department") !== req.department) {
-            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed does not belong to the chosen department." };
+        if (!this._isDepartmentCompatible(ward.getValue("department"), req)) {
+            return { eligible: false, conflict_type: "bed_unsuitable", reason: "Selected bed's department (" + ward.getDisplayValue("department") + ") does not match the request's department." };
         }
         if (req.care_level) {
             var bCare = bed.getValue("care_level") || ward.getValue("care_level") || "general";
-            if (bCare !== req.care_level) {
-                return { eligible: false, conflict_type: "bed_unsuitable", reason: "Bed care level (" + bCare + ") does not match requested care level (" + req.care_level + ")." };
+            if (!this._isCareLevelCompatible(bCare, req.care_level, !!req.accept_alternative_tier)) {
+                return { eligible: false, conflict_type: "bed_unsuitable", reason: "Bed care level (" + bCare + ") does not satisfy requested care level (" + req.care_level + ")." };
             }
         }
         if (req.requested_tier && room.getValue("tier") !== req.requested_tier && !req.accept_alternative_tier) {
@@ -1102,21 +1183,64 @@ BedOpsCommandHandler.prototype = {
     },
 
     _tryMatchWaitingAdmission: function(bed) {
+        if (!bed || !bed.isValidRecord()) return null;
+        if (bed.getValue("in_service") != "1" || bed.getValue("occupancy") !== "vacant" || bed.getValue("readiness") !== "ready") return null;
         var room = new GlideRecord("x_2307780_sentin_0_room");
-        if (!room.get(bed.getValue("room"))) return;
+        if (!room.get(bed.getValue("room"))) return null;
         var ward = new GlideRecord("x_2307780_sentin_0_ward");
-        if (!ward.get(room.getValue("ward")) || ward.getValue("placement_status") !== "open") return;
+        if (!ward.get(room.getValue("ward")) || ward.getValue("placement_status") !== "open") return null;
+
+        var prioRank = { emergency: 1, urgent: 2, routine: 3, planned: 4 };
+        var candidates = [];
         var adm = new GlideRecord("x_2307780_sentin_0_adm");
         adm.addQuery("admission_state", "waiting");
-        adm.addQuery("department", ward.getValue("department"));
-        adm.orderBy("authorized_priority");
-        adm.orderBy("queue_entered_at");
-        adm.setLimit(25);
+        adm.setLimit(50);
         adm.query();
         while (adm.next()) {
-            var res = this.offerBedToWaitingAdmission(adm.getUniqueValue(), bed.getUniqueValue());
-            if (res.success) break;
+            var aSt = adm.getValue("admin_status") || "";
+            if (aSt === "info_required" || aSt === "clarification_needed") continue;
+            var pCode = adm.getValue("authorized_priority") || "routine";
+            candidates.push({
+                sys_id: adm.getUniqueValue(),
+                prio: prioRank[pCode] || 5,
+                qtime: adm.getValue("queue_entered_at") || adm.getValue("sys_created_on") || ""
+            });
         }
+        candidates.sort(function(a, b) {
+            if (a.prio !== b.prio) return a.prio - b.prio;
+            if (a.qtime !== b.qtime) return a.qtime < b.qtime ? -1 : 1;
+            return a.sys_id < b.sys_id ? -1 : (a.sys_id > b.sys_id ? 1 : 0);
+        });
+        for (var i = 0; i < candidates.length; i++) {
+            var res = this.offerBedToWaitingAdmission(candidates[i].sys_id, bed.getUniqueValue());
+            if (res && res.success) {
+                this._logEvent({
+                    event_type: "auto_offer_created",
+                    admission: candidates[i].sys_id,
+                    bed: bed.getUniqueValue(),
+                    actor_kind: "system",
+                    summary: "Auto-offer: " + bed.getValue("bed_code") + " matched waiting admission (priority rank " + candidates[i].prio + ")"
+                });
+                return res;
+            }
+        }
+        return null;
+    },
+
+    matchWaitingQueue: function() {
+        var matched = [];
+        var bGr = new GlideRecord("x_2307780_sentin_0_bed");
+        bGr.addQuery("in_service", true);
+        bGr.addQuery("occupancy", "vacant");
+        bGr.addQuery("readiness", "ready");
+        bGr.orderBy("display_order");
+        bGr.setLimit(50);
+        bGr.query();
+        while (bGr.next()) {
+            var res = this._tryMatchWaitingAdmission(bGr);
+            if (res && res.success) matched.push(res);
+        }
+        return { success: true, matched_count: matched.length, matches: matched };
     },
 
     type: "BedOpsCommandHandler"

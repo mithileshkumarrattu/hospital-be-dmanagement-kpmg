@@ -446,9 +446,17 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             }
         }
 
-        // 2. Expected Arrivals (unexpired held allocations in nurse's active ward(s))
+        // 2. Expected Arrivals (unexpired held allocations in nurse's active ward(s), excluding active transfer destinations and departed stays)
         var expectedArrivals = [];
         if (scopeWardIds.length > 0) {
+            var transferDestAllocIds = {};
+            var actTrGr = new GlideRecord('x_2307780_sentin_0_transfer');
+            actTrGr.addQuery('transfer_state', 'IN', 'requested,dest_held,departed_source');
+            actTrGr.query();
+            while (actTrGr.next()) {
+                var da = actTrGr.getValue('dest_allocation') || '';
+                if (da) transferDestAllocIds[da] = true;
+            }
             var arrGr = new GlideRecord('x_2307780_sentin_0_bed_alloc');
             arrGr.addQuery('status', 'held');
             arrGr.addQuery('bed.room.ward', 'IN', scopeWardIds.join(','));
@@ -456,6 +464,12 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             arrGr.setLimit(100);
             arrGr.query();
             while (arrGr.next()) {
+                if (transferDestAllocIds[arrGr.getUniqueValue()]) continue;
+                var arrAdmRec = arrGr.admission.getRefRecord();
+                if (arrAdmRec.isValidRecord()) {
+                    var arrAdmSt = arrAdmRec.getValue('admission_state');
+                    if (arrAdmSt === 'departed' || arrAdmSt === 'discharged' || arrAdmSt === 'cancelled') continue;
+                }
                 var arrBedRec = arrGr.bed.getRefRecord();
                 var arrWardId = resolver.getBedWardId(arrBedRec);
                 var arrAdmId = arrGr.getValue('admission');

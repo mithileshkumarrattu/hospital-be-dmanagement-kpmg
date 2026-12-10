@@ -998,10 +998,12 @@ CapacityService.prototype = {
             // Reject ungrounded template hallucinations (e.g., 92% ICU, 85% ED, 20% unfilled shifts)
             var isUngrounded = /\b(92%|85%|20%\s*unfilled|emergency department|ED\s+boarding)\b/i.test(rawText);
             var obsAi = [];
+            var aiSummary = '';
             if (!isUngrounded) {
                 try {
                     var jOut = JSON.parse(rawText);
-                    var items = jOut.observations || jOut.findings || jOut.bottlenecks || (jOut.summary ? [{ text: jOut.summary }] : []);
+                    if (jOut && typeof jOut.summary === 'string' && jOut.summary.trim()) aiSummary = jOut.summary.trim();
+                    var items = jOut.observations || jOut.findings || jOut.bottlenecks || [];
                     if (Array.isArray(items)) {
                         for (var ji = 0; ji < items.length && obsAi.length < 3; ji++) {
                             var it = items[ji];
@@ -1014,6 +1016,9 @@ CapacityService.prototype = {
                                 else if (!fState && /inspect|nurse/i.test(txt)) fState = 'awaiting_nurse_check';
                                 obsAi.push({ text: txt.trim(), filter_state: fState });
                             }
+                        }
+                        if (!isUngrounded && obsAi.length === 0 && aiSummary) {
+                            obsAi.push({ text: aiSummary, filter_state: '' });
                         }
                     }
                 } catch (eJson) {
@@ -1034,7 +1039,7 @@ CapacityService.prototype = {
                     authorized: true,
                     success: true,
                     mode: 'template_fallback',
-                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (grounded fallback)',
+                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (grounded fallback: ' + (isUngrounded ? 'ungrounded_claim' : 'empty_output') + ')',
                     label: 'Calculated summary · Grounded live metrics',
                     aggregate_input: aggregateInput,
                     as_of: snap.as_of,
@@ -1045,12 +1050,12 @@ CapacityService.prototype = {
                 authorized: true,
                 success: true,
                 mode: 'now_assist',
-                invocation_ref: 'skill:' + skillGr.getUniqueValue(),
+                invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (' + elapsedMs + 'ms)',
                 label: 'Now Assist Skill Kit (' + skillGr.getValue('name') + ')',
                 aggregate_input: aggregateInput,
                 as_of: snap.as_of,
                 observations: obsAi,
-                summary: [rawText]
+                summary: [aiSummary || rawText]
             };
         } catch (e) {
             return {

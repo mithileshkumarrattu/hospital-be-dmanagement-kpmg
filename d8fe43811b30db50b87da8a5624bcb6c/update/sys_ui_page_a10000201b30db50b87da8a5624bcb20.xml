@@ -447,11 +447,21 @@
     return { placement_status: 'open', name: '' };
   }
 
+  function normCare(c) {
+    var v = String(c || '').toLowerCase().trim();
+    if (v === 'critical' || v === 'icu' || v === 'high_dependency') return 'hdu';
+    if (v === 'general_ward' || v === 'standard') return 'general';
+    return v || 'general';
+  }
+
   function getBedIncompatibilityReason(bed, room, ward) {
     if (!bed.in_service || bed.occupancy !== 'vacant' || bed.readiness !== 'ready') return bed.state_label || 'Not available';
     if (ward.placement_status !== 'open') return 'Ward is ' + (ward.placement_status || 'closed');
-    var bCare = bed.care_level || ward.care_level || 'general';
-    if (state.visit.care_level && bCare !== state.visit.care_level) return 'Care level ' + bCare + ' (needs ' + state.visit.care_level + ')';
+    var bCare = normCare(bed.care_level || ward.care_level || 'general');
+    var rCare = normCare(state.visit.care_level);
+    if (state.visit.care_level && bCare !== rCare && !(rCare === 'general' && bCare === 'surgical') && !(state.visit.accept_alternative_tier && rCare === 'general' && bCare === 'hdu')) {
+      return 'Care level ' + bCare + ' (needs ' + rCare + ')';
+    }
     if (state.visit.requested_tier && room.tier !== state.visit.requested_tier && !state.visit.accept_alternative_tier) return 'Room tier ' + (room.tier_display || room.tier) + ' (needs ' + state.visit.requested_tier + ')';
     if (state.visit.oxygen_required && !bed.oxygen_available && !room.oxygen_available) return 'Oxygen not available';
     if (state.visit.ventilator_required && !bed.ventilator_capable && !room.ventilator_capable) return 'Ventilator not supported';
@@ -493,17 +503,24 @@
       html += '<div class="sr-stack">';
       for (var i = 0; i < waiting.length; i++) {
         var q = waiting[i];
+        var reqEq = [];
+        if (q.oxygen_required) reqEq.push('Oxygen');
+        if (q.ventilator_required) reqEq.push('Ventilator');
+        if (q.isolation_required) reqEq.push('Isolation');
+        var reqEqLabel = reqEq.length > 0 ? reqEq.join(', ') : 'No additional equipment requested';
         html += '<div class="sr-card sr-row-card"><div>' +
           '<div class="sr-pills-row">' +
             '<span class="sr-badge sr-b-occ">' + esc(q.number) + '</span>' +
             '<span class="sr-badge ' + (q.priority_val === 'emergency' ? 'sr-b-blocked' : (q.priority_val === 'urgent' ? 'sr-b-clean' : 'sr-b-held')) + '">' + esc(q.priority_label) + '</span>' +
+            '<span class="sr-badge sr-b-ready">Auto-offer engine active</span>' +
             '<span class="sr-meta">Queued: ' + esc(q.queue_entered_at) + '</span>' +
           '</div>' +
           '<div class="sr-pat-name">' + esc(q.patient_name) + '</div>' +
           '<div class="sr-meta">' + esc(q.department_name) + ' · Preferred: ' + esc(q.preferred_ward_name) + ' · Care: ' + esc(q.care_level_label) + ' · Waiting at: ' + esc(q.wait_location_label) + '</div>' +
+          '<div class="sr-meta">Requested equipment: <strong>' + esc(reqEqLabel) + '</strong></div>' +
         '</div>' +
         '<div class="sr-actions-row"><button type="button" class="hr-btn-secondary" onclick="window.srOpenAttendantModal(\'' + esc(q.sys_id) + '\',\'' + esc(q.number) + '\')">Attendant access</button>' +
-        '<button type="button" class="hr-btn-green" onclick="window.srOpenOfferModal(\'' + esc(q.sys_id) + '\')">Offer bed</button></div></div>';
+        '<button type="button" class="hr-btn-secondary" onclick="window.srOpenOfferModal(\'' + esc(q.sys_id) + '\')">Manual override</button></div></div>';
       }
       html += '</div>';
     }

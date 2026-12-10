@@ -258,6 +258,7 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
 
         var resolver = new x_2307780_sentin_0.BedStateResolver();
         var liveState = resolver.reconcileAndGetLiveState();
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
 
         var list = [];
         var bGr = new GlideRecord('x_2307780_sentin_0_bed');
@@ -274,9 +275,9 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             if (!wd.isValidRecord() || wd.getValue('active') != '1' || wd.getValue('placement_status') !== 'open') continue;
             var eff = resolver.computeBedState(bGr, liveState, wd.getValue('placement_status') || 'open');
             if (eff.state_key !== 'available') continue;
-            if (deptId && wd.getValue('department') !== deptId) continue;
+            if (!handler._isDepartmentCompatible(wd.getValue('department'), { department: deptId, care_level: careLevel })) continue;
             var bCare = bGr.getValue('care_level') || wd.getValue('care_level') || 'general';
-            if (careLevel && bCare !== careLevel) continue;
+            if (careLevel && !handler._isCareLevelCompatible(bCare, careLevel, altTier)) continue;
             if (reqTier && rm.getValue('tier') !== reqTier && !altTier) continue;
             if (oxy && bGr.getValue('oxygen_available') != '1' && rm.getValue('oxygen_available') != '1') continue;
             if (vent && bGr.getValue('ventilator_capable') != '1' && rm.getValue('ventilator_capable') != '1') continue;
@@ -862,14 +863,16 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             return this._json(res);
         }
 
-        // Otherwise move pending -> waiting queue
+        // Otherwise move pending -> waiting queue and run server auto-offer matcher
         adm.setValue('admission_state', 'waiting');
         if (!adm.getValue('queue_entered_at')) adm.setValue('queue_entered_at', new GlideDateTime().getValue());
         adm.update();
+        var qMatch = handler.matchWaitingQueue();
+        var autoMsg = (qMatch && qMatch.matched_count > 0) ? ' Auto-offer engine matched a compatible bed.' : '';
         return this._json({
             success: true,
             data: { number: adm.getValue('number'), state: 'waiting' },
-            message: adm.getValue('number') + ' processed and placed in Waiting queue.' + grantMsg
+            message: adm.getValue('number') + ' processed and placed in Waiting queue.' + autoMsg + grantMsg
         });
     },
 

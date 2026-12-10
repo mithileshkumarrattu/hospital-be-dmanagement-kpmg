@@ -398,7 +398,6 @@
   };
   window.dcSubmitAdmit = function() {
     if (!state.drawerApt || state.busy) return;
-    state.busy = true; renderDrawer();
     var payload = {
       department_id: el('dcAdmDept').value,
       priority: el('dcAdmPrio').value,
@@ -409,6 +408,7 @@
       isolation_required: el('dcAdmIso').checked,
       justification: el('dcAdmJust').value
     };
+    state.busy = true; renderDrawer();
     callAjax('requestAdmission', { sysparm_apt_id: state.drawerApt.sys_id, sysparm_payload: JSON.stringify(payload) }, function(res) {
       state.busy = false;
       state.bannerMsg = (res && res.message) || 'Submitted.';

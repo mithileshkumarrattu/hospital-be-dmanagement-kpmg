@@ -19,6 +19,7 @@
         <script><![CDATA[(function() {
     var resolver = new x_2307780_sentin_0.BedStateResolver();
     resolver.reconcileAndGetLiveState();
+    new x_2307780_sentin_0.BedOpsCommandHandler().matchWaitingQueue();
 
     var nowMs = new GlideDateTime().getNumericValue();
     var qGr = new GlideRecord('x_2307780_sentin_0_bed_work');
