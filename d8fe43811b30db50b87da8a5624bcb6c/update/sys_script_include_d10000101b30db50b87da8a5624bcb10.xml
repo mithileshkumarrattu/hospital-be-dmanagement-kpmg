@@ -643,7 +643,13 @@ FamilyPortalService.prototype = {
         var code = String(Math.floor(100000 + Math.random() * 900000));
         var expMs = new GlideDateTime().getNumericValue() + (15 * 60000);
         var relLabel = String(relationship || 'family').trim();
-        var note = 'ACT:' + code + ':' + expMs + ':0|' + relLabel;
+        var actToken = 'ACT:' + code + ':' + expMs + ':0';
+        var uUpd = new GlideRecord('sys_user');
+        if (uUpd.get(uid)) {
+            uUpd.setValue('title', actToken);
+            uUpd.update();
+        }
+        var note = 'Mobile pass (' + relLabel + ')';
         var gRes = this.issueAttendantGrant(admId, uid, 'primary_attendant', 72, true, note, true, true);
         if (!gRes || !gRes.success) return gRes;
         return {
@@ -678,23 +684,20 @@ FamilyPortalService.prototype = {
         var ag = new GlideRecord('x_2307780_sentin_0_acc_grant');
         ag.addQuery('portal_user', uid);
         ag.addQuery('access_status', 'active');
-        ag.orderByDesc('sys_updated_on');
+        ag.setLimit(1);
         ag.query();
-        var targetAg = null;
+        if (!ag.next()) {
+            return { success: false, message: 'No active stay grant found for this mobile number.' };
+        }
+        var cn = String(uGr.getValue('title') || '');
         var actMeta = null;
-        while (ag.next()) {
-            var cn = String(ag.getValue('consent_note') || '');
-            if (cn.indexOf('ACT:') === 0) {
-                var head = cn.split('|')[0];
-                var parts = head.split(':');
-                if (parts.length >= 4) {
-                    targetAg = ag;
-                    actMeta = { code: parts[1], expMs: parseInt(parts[2], 10) || 0, attempts: parseInt(parts[3], 10) || 0, suffix: cn.split('|')[1] || '' };
-                    break;
-                }
+        if (cn.indexOf('ACT:') === 0) {
+            var parts = cn.split(':');
+            if (parts.length >= 4) {
+                actMeta = { code: parts[1], expMs: parseInt(parts[2], 10) || 0, attempts: parseInt(parts[3], 10) || 0 };
             }
         }
-        if (!targetAg || !actMeta) {
+        if (!actMeta) {
             return { success: false, message: 'No pending activation code found (it may have already been redeemed).' };
         }
         var nowMs = new GlideDateTime().getNumericValue();
@@ -705,17 +708,15 @@ FamilyPortalService.prototype = {
             return { success: false, message: 'Too many failed attempts. Ask Reception to issue a fresh activation code.' };
         }
         if (cleanCode !== actMeta.code) {
-            targetAg.setValue('consent_note', 'ACT:' + actMeta.code + ':' + actMeta.expMs + ':' + (actMeta.attempts + 1) + '|' + actMeta.suffix);
-            targetAg.update();
+            uGr.setValue('title', 'ACT:' + actMeta.code + ':' + actMeta.expMs + ':' + (actMeta.attempts + 1));
+            uGr.update();
             return { success: false, message: 'Incorrect activation code (' + (4 - actMeta.attempts) + ' attempt(s) remaining).' };
         }
 
         uGr.user_password.setDisplayValue(pwd);
         uGr.setValue('locked_out', false);
+        uGr.setValue('title', 'Hospital Attendant');
         uGr.update();
-
-        targetAg.setValue('consent_note', 'Activated via one-time mobile code (' + actMeta.suffix + ')');
-        targetAg.update();
 
         return {
             success: true,

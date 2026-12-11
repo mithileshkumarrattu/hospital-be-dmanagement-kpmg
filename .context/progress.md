@@ -230,3 +230,11 @@
 - **[BUILT] Capacity AI & Stitch Visual Layering (`Sentinels Bottleneck Explainer` v2, `CapacityService`, `hsp_home.do`, `hsp_capacity.do`)**: Published grounded Skill Kit prompt v2 (`86becc71ac8d53107f44862df8607015`), accepted valid empty zero-pressure `observations: []`, and added soft-tinted section bands + dark-teal AI banner.
 - **[BUILT] Verified (`sentinels-lab`, rollback `0fe5304200c553107f4443290964d829`)**: Browser verifier `28c17216-46e4-4ecd-adb0-f872df1833cb` passed Home/Capacity UI, grounded Capacity summary, cross-dept `General Medicine -> hdu` (`ADM0100022` -> `HDU-01/02/03`), two-nurse transfer (`ADM0100021`, `TRF0100010`), discharge guard, and auto-offer (`SUR-01`/`SUR-03`), preserving `santosh`, `jyo`, `sampath`, `Moonika`, `sarthak`.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
+
+
+## [2026-12-11 08:25] 9-Ward Rebuild, Live Capacity AI & Recording Rehearsal Complete
+- **[BUILT] 9-Ward Idempotent Rebuild (`sentinels-lab`, rollback `7be6c01a844113107f445abf9012eb0f`)**: `3` departments, `9` wards (`Male`, `Female`, `Flexible` per dept), `9` rooms, `18` beds, `9` doctors, `9` active nurse shifts, `2` cleaners (`RUN1 == RUN2`, 0 duplicates).
+- **[BUILT] Mobile Attendant 6-Digit Activation (`FamilyPortalService`, `FamilyAjax`, `hsp_home.do`)**: Token stored in `sys_user.title` (`ACT:<code>:<expMs>:<attempts>`), validated with 5-attempt lockout, 15m expiry, and one-time redemption.
+- **[BUILT] Live Capacity AI & `Investigate delay` (`CapacityService`, `CapacityAjax`, `hsp_capacity.do`)**: Both `Explain bottlenecks` (`1402ms` / `1806ms`) and `Explain this date's plan` (`1592ms`) verified live (`mode: now_assist`, `skill:86becc71ac8d53107f44862df8607015`); `Investigate delay` verified on `ADM0100028`.
+- **[BUILT] Continuous Recording Rehearsal (`37465dff-5b8f-4cfd-966a-219b4dd924d1`)**: All checks passed (`PAT0100000`–`PAT0100002`, `APT100025`–`APT100028`, `ADM0100025`–`ADM0100028`, `TRF0100012`, `BWK0100041`–`BWK0100043`), then rehearsal transactions cleared to `0` patients/admissions/bed_work and `18/18` Ready beds.
+- **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
