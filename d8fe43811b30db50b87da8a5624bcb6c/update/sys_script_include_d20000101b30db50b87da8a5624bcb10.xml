@@ -260,6 +260,7 @@ CapacityService.prototype = {
                 : (deptReadyCount > 0 ? mismatchReason : (counts.total_inventory === 0 ? 'No inventory configured' : 'No compatible vacancy'));
 
             demand.push({
+                adm_id: admGr.getUniqueValue(),
                 adm_number: admGr.getValue('number') || '',
                 department_name: admGr.getDisplayValue('department') || '',
                 scope_label: prefW ? ('Ward-specific: ' + (admGr.getDisplayValue('preferred_ward') || prefW)) : 'Department-wide request',
@@ -1043,6 +1044,11 @@ CapacityService.prototype = {
             if (!isUngrounded) {
                 try {
                     var jOut = JSON.parse(rawText);
+                    if (jOut && typeof jOut.model_output === 'string' && jOut.model_output.trim().charAt(0) === '{') {
+                        try { jOut = JSON.parse(jOut.model_output); } catch (eM) {}
+                    } else if (jOut && typeof jOut.response === 'string' && jOut.response.trim().charAt(0) === '{') {
+                        try { jOut = JSON.parse(jOut.response); } catch (eR) {}
+                    }
                     if (jOut && typeof jOut.summary === 'string' && jOut.summary.trim()) aiSummary = jOut.summary.trim();
                     var items = jOut.observations || jOut.findings || jOut.bottlenecks || [];
                     if (Array.isArray(items)) {
@@ -1058,9 +1064,9 @@ CapacityService.prototype = {
                                 obsAi.push({ text: txt.trim(), filter_state: fState });
                             }
                         }
-                        if (!isUngrounded && obsAi.length === 0 && aiSummary) {
-                            obsAi.push({ text: aiSummary, filter_state: '' });
-                        }
+                    }
+                    if (!isUngrounded && obsAi.length === 0 && aiSummary) {
+                        obsAi.push({ text: aiSummary, filter_state: '' });
                     }
                 } catch (eJson) {
                     var lines = rawText.split(/\n+/).filter(function(l) { return l.trim().length > 0; }).slice(0, 3);
@@ -1133,11 +1139,13 @@ CapacityService.prototype = {
 
         try {
             var skillGr = new GlideRecord('sn_nowassist_skill_config');
-            skillGr.addQuery('name', 'CONTAINS', 'Sentinels Capacity Plan');
-            skillGr.addQuery('state', 'IN', '1,Published,published');
-            skillGr.setLimit(1);
-            skillGr.query();
-            if (!skillGr.next()) {
+            var hasPlanSkill = skillGr.get('411d84337cfc13107f4420271381eb63') && (skillGr.getValue('active') == '1' || skillGr.getValue('active') === 'true');
+            var capIdP = '681d84337cfc13107f4420271381eb2f';
+            if (!hasPlanSkill) {
+                hasPlanSkill = skillGr.get('86becc71ac8d53107f44862df8607015') && (skillGr.getValue('active') == '1' || skillGr.getValue('active') === 'true' || String(skillGr.getValue('state')).toLowerCase() === 'published' || skillGr.getValue('state') === '1');
+                capIdP = 'f1be8c71ac8d53107f44862df86070c1';
+            }
+            if (!hasPlanSkill) {
                 return {
                     authorized: true,
                     success: true,
@@ -1150,33 +1158,78 @@ CapacityService.prototype = {
                 };
             }
             var tStartP = new GlideDateTime().getNumericValue();
-            var res = sn_fd.FlowAPI.getRunner()
-                .action('sn_skill_builder.execute_skill')
-                .inForeground()
-                .withInputs({ skill_config: skillGr.getUniqueValue(), skill_inputs: JSON.stringify({ input_payload: JSON.stringify(aggregateInput) }) })
-                .run();
+            var planPayload = {
+                scope: 'Date plan for ' + plan.target_date,
+                snapshotTime: new GlideDateTime().getDisplayValue(),
+                counts: aggregateInput,
+                evidenceItems: [
+                    { evidenceId: 'ev_ready_now', metric: 'ready_now', value: plan.measured_ready_now },
+                    { evidenceId: 'ev_exp_disch', metric: 'estimated_discharges_by_date', value: plan.estimated_discharges_by_date },
+                    { evidenceId: 'ev_inc_trf', metric: 'incoming_transfers', value: plan.measured_incoming_transfers },
+                    { evidenceId: 'ev_blocked', metric: 'blocked_or_turnover', value: plan.measured_blocked_or_turnover },
+                    { evidenceId: 'ev_wait_dem', metric: 'waiting_demand', value: plan.measured_waiting_demand },
+                    { evidenceId: 'ev_proj', metric: 'projected_ready_estimate', value: plan.projected_ready_estimate }
+                ],
+                permittedActions: [{ actionId: 'act_view_demand', label: 'Review Waiting & Delays' }],
+                missingInfo: aggregateInput.missing_data_flags
+            };
+            var planPayloadStr = JSON.stringify(planPayload);
+            var rawPlanText = '';
+            var failPlan = '';
+            try {
+                if (typeof sn_one_extend !== 'undefined' && sn_one_extend.OneExtendUtil) {
+                    var reqP = {
+                        executionRequests: [{
+                            payload: { inputpayload: planPayloadStr },
+                            capabilityId: capIdP,
+                            meta: { skillConfigId: skillGr.getUniqueValue() }
+                        }],
+                        mode: 'sync'
+                    };
+                    var oeP = sn_one_extend.OneExtendUtil.executeSecure(reqP) || {};
+                    var capP = (oeP.capabilities && oeP.capabilities[capIdP]) ? oeP.capabilities[capIdP] : null;
+                    if (capP && typeof capP.response === 'string' && capP.response.trim()) rawPlanText = capP.response.trim();
+                    else if (capP && capP.error) failPlan = String(capP.error);
+                }
+            } catch (oePErr) { failPlan = oePErr.message; }
+            if (!rawPlanText) {
+                var res = sn_fd.FlowAPI.getRunner()
+                    .action('sn_skill_builder.execute_skill')
+                    .inForeground()
+                    .withInputs({ skill_config: skillGr.getUniqueValue(), skill_inputs: JSON.stringify({ inputpayload: planPayloadStr, input_payload: planPayloadStr }) })
+                    .run();
+                var out = res ? res.getOutputs() : null;
+                var parsed = this._unwrapAiOutput(out, capIdP);
+                if (parsed.ok) rawPlanText = parsed.text;
+                else failPlan = failPlan ? (failPlan + '; ' + parsed.reason) : parsed.reason;
+            }
             var elapsedMsP = new GlideDateTime().getNumericValue() - tStartP;
-            var out = res ? res.getOutputs() : null;
-            var parsed = this._unwrapAiOutput(out, '681d84337cfc13107f4420271381eb2f');
-            if (!parsed.ok) {
+            if (!rawPlanText) {
                 return {
                     authorized: true,
                     success: true,
                     mode: 'template_fallback',
-                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (' + elapsedMsP + 'ms; ' + parsed.reason + ')',
+                    invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (' + elapsedMsP + 'ms; ' + (failPlan || 'empty_output') + ')',
                     label: 'Calculated plan · AI unavailable',
                     aggregate_input: aggregateInput,
                     brief: 'For ' + plan.target_date + ', projected ready supply is ' + plan.projected_ready_estimate + ' bed(s) (' + plan.measured_ready_now + ' ready now + ' + plan.estimated_discharges_by_date + ' expected discharge(s) - ' + plan.measured_incoming_transfers + ' incoming transfer(s)). Largest driver: ' + (plan.measured_blocked_or_turnover > 0 ? (plan.measured_blocked_or_turnover + ' bed(s) blocked or in turnover') : 'current ready inventory') + '. Main uncertainty: expected_discharge_day is a date-only estimate and does not guarantee cleaning or nurse inspection completion.'
                 };
             }
+            rawPlanText = rawPlanText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+            var finalBrief = rawPlanText;
+            try {
+                var jp = JSON.parse(rawPlanText);
+                if (jp && typeof jp.model_output === 'string' && jp.model_output.trim().charAt(0) === '{') jp = JSON.parse(jp.model_output);
+                if (jp && jp.summary) finalBrief = jp.summary;
+            } catch (eJp) {}
             return {
                 authorized: true,
                 success: true,
                 mode: 'now_assist',
-                invocation_ref: 'skill:' + skillGr.getUniqueValue(),
+                invocation_ref: 'skill:' + skillGr.getUniqueValue() + ' (' + elapsedMsP + 'ms)',
                 label: 'Now Assist Skill Kit (' + skillGr.getValue('name') + ')',
                 aggregate_input: aggregateInput,
-                brief: parsed.text
+                brief: finalBrief
             };
         } catch (e) {
             return {

@@ -103,6 +103,18 @@ CapacityAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         }
     },
 
+    investigateWaitingDelay: function() {
+        try {
+            if (!new x_2307780_sentin_0.CapacityService()._isManagerAuthorized()) {
+                return this._json({ success: false, message: 'Manager role required.' });
+            }
+            var admId = this.getParameter('sysparm_admission_id') || '';
+            return this._json(new x_2307780_sentin_0.BedOpsCommandHandler().investigateWaitingDelay(admId));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Investigation failed: ' + ex.message });
+        }
+    },
+
     type: 'CapacityAjax'
 });]]></script>
         <sys_class_name>sys_script_include</sys_class_name>

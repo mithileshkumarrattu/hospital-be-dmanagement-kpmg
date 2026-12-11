@@ -361,7 +361,21 @@
         var dm = demand[dmi];
         h += '<div class="cp-mini-row"><div><strong>' + esc(dm.adm_number) + '</strong> &middot; ' + esc(dm.priority_label) + ' &middot; ' + esc(dm.department_name) +
           '<div class="cp-muted">' + esc(dm.scope_label) + ' &middot; Queued: ' + esc(dm.queue_entered_at) + '</div></div>' +
-          '<span class="cp-pill">' + esc(dm.compatibility_note) + '</span></div>';
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '<span class="cp-pill">' + esc(dm.compatibility_note) + '</span>' +
+            (dm.adm_id ? '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpInvestigateDelay(\'' + esc(dm.adm_id) + '\',\'' + esc(dm.adm_number) + '\')">Investigate delay</button>' : '') +
+          '</div></div>';
+      }
+      if (state.delayInv) {
+        var di = state.delayInv;
+        h += '<div style="margin-top:12px;padding:12px 14px;background:#F0F7FC;border:1px solid #032D42;border-radius:14px;">' +
+          '<div class="cp-sec-head" style="margin-bottom:6px;"><strong>Placement Delay Coordinator — ' + esc(di.adm_number) + '</strong>' +
+          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpCloseDelayInv()">Close</button></div>';
+        for (var ti = 0; ti < (di.trace || []).length; ti++) {
+          var tr = di.trace[ti];
+          h += '<div class="cp-muted" style="margin-bottom:4px;">• <strong>' + esc(tr.tool) + '</strong> (' + esc(tr.status) + '): ' + esc(tr.summary) + '</div>';
+        }
+        h += '<div style="margin-top:6px;font-size:13px;"><strong>Outcome:</strong> ' + esc(di.outcome) + ' &middot; <strong>Next owner:</strong> ' + esc(di.next_owner) + '</div></div>';
       }
       h += '</div><div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Delays &amp; escalations (' + delays.length + ')</h2>';
       if (!delays.length) h += '<div class="cp-muted">No open operational delays in scope.</div>';
@@ -495,6 +509,19 @@
       fetchSnapshot(true);
     });
   };
+  window.cpInvestigateDelay = function(admId, admNum) {
+    callAjax('investigateWaitingDelay', { sysparm_admission_id: admId }, function(res) {
+      if (res && res.success) {
+        state.delayInv = { adm_number: admNum, trace: res.trace || [], outcome: res.outcome, next_owner: res.next_owner };
+        render();
+      } else {
+        state.bannerMsg = (res && res.message) || 'Investigation failed.';
+        state.bannerErr = true;
+        render();
+      }
+    });
+  };
+  window.cpCloseDelayInv = function() { state.delayInv = null; render(); };
 
   document.title = 'Hospital Administration';
   fetchSnapshot(false);
