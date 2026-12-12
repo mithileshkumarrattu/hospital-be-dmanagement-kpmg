@@ -124,12 +124,28 @@
     if (state.ai) {
       h += '<div class="cp-card cp-ai-panel">' +
         '<div class="cp-sec-head">' +
-          '<div><strong>' + esc(state.ai.label || 'Bottleneck Summary') + '</strong> <span class="cp-pill">' + esc(state.ai.invocation_ref || '') + '</span></div>' +
-          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpDismissAi()">Dismiss</button>' +
+          '<div><strong>' + esc(state.ai.mode === 'now_assist' ? 'Now Assist · Bottleneck Insights' : (state.ai.label || 'Bottleneck Summary')) + '</strong></div>' +
+          '<div style="display:flex;gap:8px;align-items:center;">' +
+            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpResolveBottleneck(\'auto_match_waiting\')">Auto-match waiting</button>' +
+            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpDismissAi()">Dismiss</button>' +
+          '</div>' +
         '</div>';
       var obs = state.ai.observations || [];
       for (var oi = 0; oi < obs.length; oi++) {
-        h += '<button type="button" class="cp-ai-obs" onclick="window.cpToggleState(\'' + esc(obs[oi].filter_state || '') + '\')">' + esc(obs[oi].text) + '<span class="cp-muted" style="margin-left:8px;">Filter &rarr;</span></button>';
+        var fst = obs[oi].filter_state || '';
+        var actBtn = '';
+        if (fst === 'awaiting_cleaning') actBtn = '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpResolveBottleneck(\'assign_cleaner\')">Dispatch cleaner</button>';
+        else if (fst === 'out_of_use') actBtn = '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpResolveBottleneck(\'escalate_maint\')">Escalate fault</button>';
+        h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #D5E0EA;border-radius:12px;background:#FFFFFF;margin-top:8px;flex-wrap:wrap;">' +
+          '<div style="flex:1;min-width:220px;font-size:13.5px;color:#032D42;">' + esc(obs[oi].text) + '</div>' +
+          '<div style="display:flex;gap:8px;align-items:center;">' +
+            actBtn +
+            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpToggleState(\'' + esc(fst) + '\')">Filter beds &rarr;</button>' +
+          '</div>' +
+        '</div>';
+      }
+      if (state.ai.invocation_ref) {
+        h += '<details style="margin-top:10px;font-size:12px;color:#64748B;"><summary style="cursor:pointer;">Technical details</summary><div style="margin-top:4px;">' + esc(state.ai.label || '') + ' &middot; ' + esc(state.ai.invocation_ref) + '</div></details>';
       }
       h += '</div>';
     }
@@ -400,6 +416,19 @@
         h += '</div>';
       }
       h += '</div>';
+      h += '<div class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head"><h2 style="margin:0;font-size:16px;">Everyday supplies &amp; bedside stock</h2>' +
+        '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpRunTurnoverBrief()">Turnover coordinator brief</button></div>' +
+        (state.turnoverBrief ? '<div class="cp-ok" style="margin-bottom:10px;">' + esc(state.turnoverBrief.summary) + '</div>' : '') +
+        '<div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Item</th><th>Available</th><th>Par level</th><th>Status</th><th>Action</th></tr></thead><tbody>';
+      var stList = d.supply_stock || [];
+      for (var sti = 0; sti < stList.length; sti++) {
+        var stIt = stList[sti];
+        var low = stIt.available <= 5;
+        h += '<tr><td><strong>' + esc(stIt.label) + '</strong></td><td>' + esc(stIt.available) + ' ' + esc(stIt.unit) + '</td><td>' + esc(stIt.par) + ' ' + esc(stIt.unit) + '</td>' +
+          '<td><span class="cp-pill ' + (low ? 'cp-p-red' : 'cp-p-green') + '">' + (low ? 'Low stock' : 'Healthy') + '</span></td>' +
+          '<td><button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpReplenishSupply(\'' + esc(stIt.key) + '\')">+10 Restock</button></td></tr>';
+      }
+      h += '</tbody></table></div></div>';
       h += '<div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Operational automations</h2><div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Automation</th><th>What it does</th><th>When it runs</th><th>Target team</th><th>Threshold</th></tr></thead><tbody>';
       for (var aui = 0; aui < (d.automations || []).length; aui++) {
         var au = d.automations[aui];
@@ -522,6 +551,26 @@
     });
   };
   window.cpCloseDelayInv = function() { state.delayInv = null; render(); };
+  window.cpResolveBottleneck = function(actionType) {
+    callAjax('resolveBottleneck', { sysparm_action_type: actionType }, function(res) {
+      state.bannerMsg = (res && res.message) || 'Action completed.';
+      state.bannerErr = !(res && res.success);
+      fetchSnapshot(true);
+    });
+  };
+  window.cpReplenishSupply = function(itemKey) {
+    callAjax('replenishSupplyStock', { sysparm_item_key: itemKey, sysparm_qty: '10' }, function(res) {
+      state.bannerMsg = (res && res.message) || 'Restocked.';
+      state.bannerErr = !(res && res.success);
+      fetchSnapshot(true);
+    });
+  };
+  window.cpRunTurnoverBrief = function() {
+    callAjax('getTurnoverCoordinatorBrief', {}, function(res) {
+      if (res && res.success) { state.turnoverBrief = res; render(); }
+      else { state.bannerMsg = (res && res.message) || 'Brief unavailable.'; state.bannerErr = true; render(); }
+    });
+  };
 
   document.title = 'Hospital Administration';
   fetchSnapshot(false);

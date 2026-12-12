@@ -115,6 +115,36 @@ CapacityAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         }
     },
 
+    replenishSupplyStock: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.CapacityService().replenishSupplyStock(
+                this.getParameter('sysparm_item_key') || '',
+                this.getParameter('sysparm_qty') || '10'
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Restock failed: ' + ex.message });
+        }
+    },
+
+    resolveBottleneck: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.CapacityService().resolveBottleneck(
+                this.getParameter('sysparm_action_type') || '',
+                this.getParameter('sysparm_target_id') || ''
+            ));
+        } catch (ex) {
+            return this._json({ success: false, message: 'Resolve bottleneck failed: ' + ex.message });
+        }
+    },
+
+    getTurnoverCoordinatorBrief: function() {
+        try {
+            return this._json(new x_2307780_sentin_0.CapacityService().getTurnoverCoordinatorBrief());
+        } catch (ex) {
+            return this._json({ success: false, message: 'Turnover brief failed: ' + ex.message });
+        }
+    },
+
     type: 'CapacityAjax'
 });]]></script>
         <sys_class_name>sys_script_include</sys_class_name>

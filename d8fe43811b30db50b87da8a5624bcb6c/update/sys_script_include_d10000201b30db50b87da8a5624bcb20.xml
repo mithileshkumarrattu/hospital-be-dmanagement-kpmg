@@ -37,6 +37,15 @@ FamilyAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         return this._json(new x_2307780_sentin_0.FamilyPortalService().requestBedSheetChange(grantId, note));
     },
 
+    submitServiceRequest: function() {
+        if (!this._hasFamilyAccess()) return this._json({ success: false, message: 'Access denied.' });
+        var grantId = this.getParameter('sysparm_grant_id') || '';
+        var svcKey = this.getParameter('sysparm_service_key') || 'bedsheet';
+        var qty = this.getParameter('sysparm_quantity') || '1';
+        var note = this.getParameter('sysparm_note') || '';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().submitServiceRequest(grantId, svcKey, qty, note));
+    },
+
     cancelBedSheetRequest: function() {
         if (!this._hasFamilyAccess()) return this._json({ success: false, message: 'Access denied.' });
         var grantId = this.getParameter('sysparm_grant_id') || '';

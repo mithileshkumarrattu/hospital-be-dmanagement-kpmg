@@ -97,6 +97,7 @@ FamilyPortalService.prototype = {
                     portal_user_name: agAll.getDisplayValue('portal_user') || 'Attendant',
                     adm_id: aRec.getUniqueValue(),
                     adm_number: aRec.getValue('number'),
+                    adm_state: ast,
                     stay_status: ast,
                     expected_discharge_day: aRec.getValue('expected_discharge_day') || '',
                     arrived_at: aRec.getDisplayValue('arrived_at') || '',
@@ -174,8 +175,23 @@ FamilyPortalService.prototype = {
             stay: stay,
             updates: updates,
             can_request_sheet_change: reqInfo.can_request_sheet_change,
-            can_report_problem: false, // Omitted: acc_grant has no fault-reporting flag & family has no bed_work create ACL
+            can_report_problem: stay.status_tone === 'in_ward',
             requests: reqInfo.items,
+            cleaning_history: stay.cleaning_history || { last_room_clean: 'Not recorded', last_bedsheet_change: 'Not recorded', next_scheduled: 'Daily 09:00 AM' },
+            policies: {
+                visiting_hours: 'General Wards: 11:00 AM – 1:00 PM & 4:00 PM – 7:00 PM · Critical Care: 11:00 AM – 12:00 PM & 5:00 PM – 6:00 PM',
+                rules: [
+                    'Maximum 2 visitors per bedside during visiting hours; 1 primary attendant pass allowed.',
+                    'Please sanitize hands before entering and follow ward staff instructions.',
+                    'For urgent medical or clinical needs, use the bedside call bell or speak to the ward nurse immediately.'
+                ],
+                faqs: [
+                    { q: 'How do I request a fresh bedsheet or extra pillow?', a: 'Open the Services tab and choose Fresh bedsheet or Extra pillow. Housekeeping receives the request automatically.' },
+                    { q: 'When will the room be cleaned?', a: 'Occupied rooms receive scheduled daily housekeeping. You can also request room or washroom cleaning anytime from Services.' },
+                    { q: 'How do I know if my patient is being transferred?', a: 'Updates shows transfer milestones in real time once the care team approves and confirms the move.' }
+                ],
+                contact_desk: 'Hospital Reception & Attendant Desk · Available 24x7 at Main Lobby'
+            },
             access: access,
             message: ''
         };
@@ -183,7 +199,7 @@ FamilyPortalService.prototype = {
 
     _projectFourFacts: function(sel, nowMs, resolver) {
         var admId = sel.adm_id;
-        var st = sel.adm_state;
+        var st = sel.adm_state || sel.stay_status || '';
         var statusLabel = 'Waiting for a suitable bed.';
         var statusTone = 'waiting';
         var locLabel = sel.can_view_location ? 'Bed not assigned yet' : 'Location not shared.';
@@ -206,11 +222,8 @@ FamilyPortalService.prototype = {
                 occBedLoc = resolver.getBedLocationInfo(bRec);
                 occBedLoc.bed_code = bRec.getValue('bed_code') || '';
             } else if (aSt === 'held' && !heldBedLoc && bRec.isValidRecord()) {
-                var exp = al.getValue('expires_at') || '';
-                if (!exp || nowMs <= new GlideDateTime(exp).getNumericValue()) {
-                    heldBedLoc = resolver.getBedLocationInfo(bRec);
-                    heldBedLoc.bed_code = bRec.getValue('bed_code') || '';
-                }
+                heldBedLoc = resolver.getBedLocationInfo(bRec);
+                heldBedLoc.bed_code = bRec.getValue('bed_code') || '';
             }
         }
 
@@ -225,32 +238,41 @@ FamilyPortalService.prototype = {
             trState = tr.getValue('transfer_state') || '';
         }
 
+        var activeLocObj = occBedLoc || heldBedLoc;
         if (st === 'waiting' || st === 'pending') {
-            statusLabel = 'Waiting for a suitable bed.';
-            statusTone = 'waiting';
-            if (sel.can_view_location) locLabel = 'Bed not assigned yet';
-            estLabel = 'Estimate not available.';
-        } else if (st === 'held') {
             if (heldBedLoc && heldBedLoc.bed_code) {
-                statusLabel = 'Bed reserved — awaiting arrival.';
+                statusLabel = 'Bed reserved — waiting for arrival';
                 statusTone = 'reserved';
                 if (sel.can_view_location) {
                     locLabel = (heldBedLoc.ward_name ? heldBedLoc.ward_name + ' · ' : '') + heldBedLoc.bed_code;
                 }
             } else {
-                statusLabel = 'Waiting for a suitable bed.';
+                statusLabel = 'Waiting for a suitable bed';
+                statusTone = 'waiting';
+                if (sel.can_view_location) locLabel = 'Bed not assigned yet';
+            }
+            estLabel = 'Estimate not available.';
+        } else if (st === 'held') {
+            if (heldBedLoc && heldBedLoc.bed_code) {
+                statusLabel = 'Bed reserved — waiting for arrival';
+                statusTone = 'reserved';
+                if (sel.can_view_location) {
+                    locLabel = (heldBedLoc.ward_name ? heldBedLoc.ward_name + ' · ' : '') + heldBedLoc.bed_code;
+                }
+            } else {
+                statusLabel = 'Waiting for a suitable bed';
                 statusTone = 'waiting';
                 if (sel.can_view_location) locLabel = 'Bed not assigned yet';
             }
             estLabel = 'Estimate not available.';
         } else if (st === 'admitted' || st === 'in_stay' || st === 'discharge_authorized') {
             if (trState === 'departed_source') {
-                statusLabel = 'Transfer in progress.';
+                statusLabel = 'Transfer in progress';
                 statusTone = 'transfer';
                 if (sel.can_view_location) locLabel = 'Between wards';
                 estLabel = 'Estimate not available.';
             } else if (trState === 'dest_held') {
-                statusLabel = 'Transfer being arranged.';
+                statusLabel = 'Transfer approved';
                 statusTone = 'transfer';
                 if (sel.can_view_location) {
                     locLabel = (occBedLoc && occBedLoc.bed_code)
@@ -258,8 +280,26 @@ FamilyPortalService.prototype = {
                         : 'In current ward';
                 }
                 estLabel = 'Already in the ward.';
+            } else if (trState === 'requested') {
+                statusLabel = 'Transfer requested';
+                statusTone = 'transfer';
+                if (sel.can_view_location) {
+                    locLabel = (occBedLoc && occBedLoc.bed_code)
+                        ? ((occBedLoc.ward_name ? occBedLoc.ward_name + ' · ' : '') + occBedLoc.bed_code)
+                        : 'In current ward';
+                }
+                estLabel = 'Already in the ward.';
+            } else if (st === 'discharge_authorized') {
+                statusLabel = 'Discharge process started';
+                statusTone = 'in_ward';
+                if (sel.can_view_location) {
+                    locLabel = (occBedLoc && occBedLoc.bed_code)
+                        ? ((occBedLoc.ward_name ? occBedLoc.ward_name + ' · ' : '') + occBedLoc.bed_code)
+                        : 'In current ward';
+                }
+                estLabel = 'Discharge in progress.';
             } else {
-                statusLabel = 'In the ward.';
+                statusLabel = 'Admitted to ward';
                 statusTone = 'in_ward';
                 if (sel.can_view_location) {
                     locLabel = (occBedLoc && occBedLoc.bed_code)
@@ -267,6 +307,36 @@ FamilyPortalService.prototype = {
                         : 'In current ward';
                 }
                 estLabel = 'Already in the ward.';
+            }
+        }
+
+        // Assigned nurse for this stay
+        var assignedNurse = 'Ward nursing team';
+        var naGr = new GlideRecord('x_2307780_sentin_0_nurse_assign');
+        naGr.addQuery('admission', admId);
+        naGr.addQuery('assignment_state', 'IN', 'active,handover_pending');
+        naGr.orderByDesc('sys_updated_on');
+        naGr.setLimit(1);
+        naGr.query();
+        if (naGr.next() && naGr.getValue('nurse')) {
+            assignedNurse = naGr.getDisplayValue('nurse') || 'Ward nursing team';
+        }
+
+        // Cleaning history for occupied stay
+        var lastRoomClean = 'Scheduled daily';
+        var lastBedsheet = 'Fresh at admission';
+        if (occupiedBedId) {
+            var chGr = new GlideRecord('x_2307780_sentin_0_bed_work');
+            chGr.addQuery('bed', occupiedBedId);
+            chGr.addQuery('state', '3');
+            chGr.orderByDesc('completed_at');
+            chGr.setLimit(10);
+            chGr.query();
+            while (chGr.next()) {
+                var cwt = chGr.getValue('work_type');
+                var cdt = chGr.getDisplayValue('completed_at') || chGr.getDisplayValue('sys_updated_on');
+                if ((cwt === 'turnover_cleaning' || cwt === 'occupied_clean') && lastRoomClean === 'Scheduled daily') lastRoomClean = cdt;
+                if (cwt === 'routine_linen' && lastBedsheet === 'Fresh at admission') lastBedsheet = cdt;
             }
         }
 
@@ -288,8 +358,19 @@ FamilyPortalService.prototype = {
             status_label: statusLabel,
             status_tone: statusTone,
             location_label: locLabel,
+            ward_name: (sel.can_view_location && activeLocObj) ? (activeLocObj.ward_name || '') : '',
+            room_name: (sel.can_view_location && activeLocObj) ? (activeLocObj.room_name || '') : '',
+            bed_code: (sel.can_view_location && activeLocObj) ? (activeLocObj.bed_code || '') : '',
+            department_name: (sel.can_view_location && activeLocObj) ? (activeLocObj.department_name || '') : '',
+            assigned_nurse: assignedNurse,
+            admitted_at: sel.arrived_at || '',
             estimate_label: estLabel,
             last_update: lastUpdate,
+            cleaning_history: {
+                last_room_clean: lastRoomClean,
+                last_bedsheet_change: lastBedsheet,
+                next_scheduled: 'Daily 09:00 AM'
+            },
             _occupied_bed_id: occupiedBedId
         };
     },
@@ -305,18 +386,23 @@ FamilyPortalService.prototype = {
         }
         var ev = new GlideRecord('x_2307780_sentin_0_op_event');
         ev.addQuery('admission', sel.adm_id);
-        ev.addQuery('event_type', 'IN', 'queue_entered,bed_held,arrival_confirmed,transfer_requested,transfer_departed,transfer_arrived');
+        ev.addQuery('event_type', 'IN', 'queue_entered,bed_held,arrival_confirmed,nurse_assigned,transfer_requested,transfer_departed,transfer_arrived,cleaning_completed,service_requested,service_completed,discharge_authorized');
         ev.orderByDesc('sys_created_on');
-        ev.setLimit(10);
+        ev.setLimit(15);
         ev.query();
         var items = [];
         var labels = {
             queue_entered: { t: 'Added to waiting list', d: 'Your admission request is in the bed placement queue.' },
-            bed_held: { t: 'Bed reserved', d: 'Reception reserved a suitable bed for arrival.' },
-            arrival_confirmed: { t: 'Arrival confirmed', d: 'The ward recorded physical arrival.' },
-            transfer_requested: { t: 'Transfer being arranged', d: 'The care team requested a ward transfer.' },
+            bed_held: { t: 'Bed reserved', d: 'A suitable bed was reserved for arrival.' },
+            arrival_confirmed: { t: 'Admitted to ward', d: 'The ward recorded physical arrival.' },
+            nurse_assigned: { t: 'Care nurse assigned', d: 'A ward nurse is assigned to your stay.' },
+            transfer_requested: { t: 'Transfer requested', d: 'The care team requested a ward transfer.' },
             transfer_departed: { t: 'Transfer underway', d: 'Departure from the previous ward was confirmed.' },
-            transfer_arrived: { t: 'Arrived in receiving ward', d: 'The receiving ward confirmed arrival.' }
+            transfer_arrived: { t: 'Transferred to new ward', d: 'The receiving ward confirmed arrival.' },
+            cleaning_completed: { t: 'Housekeeping completed', d: 'Room housekeeping service was completed.' },
+            service_requested: { t: 'Bedside service requested', d: 'Your comfort or assistance request was received.' },
+            service_completed: { t: 'Bedside service completed', d: 'Your comfort or assistance request was completed.' },
+            discharge_authorized: { t: 'Discharge process started', d: 'The ward team has begun discharge preparations.' }
         };
         while (ev.next()) {
             var et = ev.getValue('event_type') || '';
@@ -343,19 +429,20 @@ FamilyPortalService.prototype = {
         var items = [];
         var bw = new GlideRecord('x_2307780_sentin_0_bed_work');
         bw.addQuery('admission', sel.adm_id);
-        bw.addQuery('work_type', 'routine_linen');
-        bw.addQuery('opened_by', uid);
+        bw.addQuery('work_type', 'IN', 'routine_linen,occupied_clean,nursing_assist,maintenance_repair');
         bw.orderByDesc('sys_created_on');
         bw.setLimit(10);
         bw.query();
         var stateMap = { '1': 'Submitted', '2': 'In progress', '3': 'Completed', '4': 'Closed', '7': 'Cancelled', '-5': 'Pending' };
         while (bw.next()) {
             var st = bw.getValue('state') || '1';
+            var hasAssignee = !!bw.getValue('assigned_to');
+            var stLbl = (st === '1' && hasAssignee) ? 'Assigned' : (stateMap[st] || 'Submitted');
             items.push({
                 sys_id: bw.getUniqueValue(),
                 number: bw.getValue('number') || '',
-                title: 'Bed sheet change',
-                state_label: stateMap[st] || 'Submitted',
+                title: bw.getValue('short_description') || 'Bedside service',
+                state_label: stLbl,
                 created_at: bw.getDisplayValue('sys_created_on') || '',
                 note: bw.getValue('issue_description') || '',
                 can_cancel: st === '1'
@@ -432,7 +519,128 @@ FamilyPortalService.prototype = {
             opened_by: uid
         });
         if (!res || !res.success) return { success: false, message: (res && res.message) || 'Could not submit request.' };
-        return { success: true, number: res.data && res.data.number ? res.data.number : '', message: 'Bed sheet change request submitted (' + (res.data && res.data.number ? res.data.number : 'Recorded') + ').' };
+        return { success: true, number: res.data && res.data.number ? res.data.number : '', message: 'Bedsheet change request submitted (' + (res.data && res.data.number ? res.data.number : 'Recorded') + ').' };
+    },
+
+    submitServiceRequest: function(grantId, serviceKey, quantity, note) {
+        var uid = gs.getUserID();
+        var nowMs = new GlideDateTime().getNumericValue();
+        var validGrants = this._loadValidGrantsForUser(uid, nowMs);
+        var sel = null;
+        for (var gi = 0; gi < validGrants.length; gi++) {
+            if (!grantId || validGrants[gi].grant_id === grantId) { sel = validGrants[gi]; break; }
+        }
+        if (!sel && gs.hasRole('admin') && grantId) {
+            var agAdm = new GlideRecord('x_2307780_sentin_0_acc_grant');
+            if (agAdm.get(grantId) && agAdm.getValue('access_status') === 'active' && !agAdm.getValue('revoked_at')) {
+                var aRec = agAdm.admission.getRefRecord();
+                if (aRec.isValidRecord()) {
+                    var ast = aRec.getValue('admission_state') || '';
+                    sel = {
+                        grant_id: agAdm.getUniqueValue(),
+                        portal_user_id: agAdm.getValue('portal_user') || uid,
+                        adm_id: aRec.getUniqueValue(),
+                        adm_number: aRec.getValue('number'),
+                        adm_state: ast,
+                        stay_status: ast,
+                        can_view_location: agAdm.getValue('can_view_location') == '1',
+                        can_view_transfer: agAdm.getValue('can_view_transfer') == '1',
+                        can_request_linen: agAdm.getValue('can_request_linen') == '1'
+                    };
+                }
+            }
+        }
+        if (!sel) return { success: false, message: 'Access to this stay is no longer active.' };
+        var stay = this._projectFourFacts(sel, nowMs, new x_2307780_sentin_0.BedStateResolver());
+        if (stay.status_tone !== 'in_ward' || !stay._occupied_bed_id) {
+            return { success: false, message: 'Bedside service requests are only available while admitted in a ward.' };
+        }
+        var svcCatalogMap = {
+            bedsheet: { label: 'Fresh bedsheet', wt: 'routine_linen', stockKey: 'bedsheet' },
+            extra_pillow: { label: 'Extra pillow', wt: 'routine_linen', stockKey: 'pillow' },
+            pillow_cover: { label: 'Pillow cover', wt: 'routine_linen', stockKey: 'pillow_cover' },
+            blanket: { label: 'Blanket', wt: 'routine_linen', stockKey: 'blanket' },
+            room_cleaning: { label: 'Room cleaning', wt: 'occupied_clean', stockKey: '' },
+            washroom_cleaning: { label: 'Washroom cleaning', wt: 'occupied_clean', stockKey: '' },
+            nursing_assistance: { label: 'Nursing assistance', wt: 'nursing_assist', stockKey: '' },
+            room_issue: { label: 'Room or bed maintenance', wt: 'maintenance_repair', stockKey: '' }
+        };
+        var cfg = svcCatalogMap[serviceKey] || svcCatalogMap.bedsheet;
+        var qty = Math.max(1, Math.min(5, parseInt(quantity || '1', 10) || 1));
+        var cleanNote = String(note || '').trim().substring(0, 200);
+
+        // 1. Check & reserve everyday comfort stock (compatible with CapacityService object format or flat numeric format)
+        var stockStatus = 'ok';
+        if (cfg.stockKey) {
+            var stockJson = gs.getProperty('x_2307780_sentin_0.supply_stock_json', '');
+            var stock = {};
+            try { stock = stockJson ? JSON.parse(stockJson) : {}; } catch (eS) { stock = {}; }
+            var curEntry = stock[cfg.stockKey];
+            var isObj = (curEntry && typeof curEntry === 'object');
+            var avail = isObj ? parseInt(curEntry.available, 10) : parseInt(curEntry, 10);
+            if (isNaN(avail)) avail = 24;
+            if (avail >= qty) {
+                if (isObj) curEntry.available = avail - qty;
+                else stock[cfg.stockKey] = avail - qty;
+                gs.setProperty('x_2307780_sentin_0.supply_stock_json', JSON.stringify(stock));
+            } else {
+                stockStatus = 'low_stock';
+            }
+        }
+
+        // 2. Create Service Catalog REQ + RITM record in Sentinels Hospital Services
+        var ritmNum = '';
+        try {
+            var reqGr = new GlideRecord('sc_request');
+            reqGr.initialize();
+            reqGr.setValue('requested_for', uid);
+            reqGr.setValue('short_description', cfg.label + ' (x' + qty + ') for ' + stay.location_label);
+            reqGr.setValue('request_state', 'in_process');
+            var reqId = reqGr.insert();
+            if (reqId) {
+                var ciGr = new GlideRecord('sc_cat_item');
+                ciGr.addQuery('name', 'CONTAINS', cfg.label);
+                ciGr.setLimit(1);
+                ciGr.query();
+                var ciId = ciGr.next() ? ciGr.getUniqueValue() : '';
+                var ritm = new GlideRecord('sc_req_item');
+                ritm.initialize();
+                ritm.setValue('request', reqId);
+                if (ciId) ritm.setValue('cat_item', ciId);
+                ritm.setValue('quantity', qty);
+                ritm.setValue('short_description', cfg.label + ' — ' + stay.location_label + (cleanNote ? (' (' + cleanNote + ')') : ''));
+                ritm.setValue('state', 2);
+                var ritmId = ritm.insert();
+                if (ritmId) {
+                    var sr = new GlideRecord('sc_req_item');
+                    if (sr.get(ritmId)) ritmNum = sr.getValue('number') || '';
+                }
+            }
+        } catch (scErr) {}
+
+        // 3. Create ONE linked bed_work fulfilment task (preserving bed occupancy)
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        var bGr = new GlideRecord('x_2307780_sentin_0_bed');
+        if (!bGr.get(stay._occupied_bed_id)) return { success: false, message: 'Bed record unavailable.' };
+        var descTxt = (ritmNum ? ('[' + ritmNum + '] ') : '') + cfg.label + ' (x' + qty + ')' + (cleanNote ? (': ' + cleanNote) : '') + (stockStatus === 'low_stock' ? ' [LOW STOCK - NOTIFY STORES]' : '');
+        var workNum = handler._createWorkTask(stay._occupied_bed_id, cfg.wt, bGr, {
+            admission: sel.adm_id,
+            opened_by: uid,
+            issue_description: descTxt
+        });
+        handler._logEvent({
+            event_type: 'service_requested',
+            admission: sel.adm_id,
+            bed: stay._occupied_bed_id,
+            summary: cfg.label + ' requested' + (ritmNum ? (' (' + ritmNum + ')') : '')
+        });
+        return {
+            success: true,
+            ritm_number: ritmNum,
+            work_number: workNum,
+            stock_status: stockStatus,
+            message: cfg.label + ' request submitted' + (ritmNum ? (' (' + ritmNum + ')') : '') + (stockStatus === 'low_stock' ? ' — stock low, stores notified.' : '.')
+        };
     },
 
     cancelBedSheetRequest: function(requestedGrantId, workId) {

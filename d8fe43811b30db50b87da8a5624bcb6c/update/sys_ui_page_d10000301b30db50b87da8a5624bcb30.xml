@@ -129,38 +129,62 @@
     }
 
     if (state.tab === 'stay') {
-      html += '<div class="fm-desktop-grid">' + renderStayCard(d.stay) + renderUpdatesCard(d.updates, true) + '</div>';
+      html += '<div class="fm-desktop-grid">' + renderStayCard(d) + renderUpdatesCard(d.updates, true) + '</div>';
     } else if (state.tab === 'updates') {
-      html += renderUpdatesCard(d.updates, false);
+      html += renderUpdatesCard(d.updates, false, d.cleaning_history);
     } else if (state.tab === 'requests') {
       html += renderRequestsCard(d);
     } else if (state.tab === 'access') {
-      html += renderAccessCard(d.access);
+      html += renderAccessCard(d.access, d.policies, d.stay);
     }
 
     host.innerHTML = html;
   }
 
-  function renderStayCard(s) {
-    return '<section class="fm-card" aria-label="Bed and Stay">' +
+  function renderStayCard(d) {
+    var s = d.stay || {};
+    var ch = d.cleaning_history || {};
+    var isInWard = s.status_tone === 'in_ward';
+    var quickBtns = isInWard
+      ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">' +
+          '<button type="button" class="fm-btn-primary" onclick="window.fmPickSvc(\'bedsheet\')">Request bedsheet</button>' +
+          '<button type="button" class="fm-btn-sec" onclick="window.fmPickSvc(\'room_cleaning\')">Request housekeeping</button>' +
+          '<button type="button" class="fm-btn-sec" onclick="window.fmPickSvc(\'nursing_assistance\')">Nursing assistance</button>' +
+          '<button type="button" class="fm-btn-sec" onclick="window.fmPickSvc(\'room_issue\')">Report room issue</button>' +
+        '</div>'
+      : '';
+    return '<section class="fm-card" aria-label="My Stay">' +
       '<div class="fm-status-hero">' +
-        '<div class="fm-lbl" style="color:#B9E3FF;">Current status</div>' +
-        '<div style="font-size:22px;font-weight:700;margin:4px 0 8px;">' + esc(s.status_label) + '</div>' +
-        '<span class="fm-pill fm-tone-' + esc(s.status_tone) + '">' + esc(s.status_label) + '</span>' +
+        '<div class="fm-lbl" style="color:#B9E3FF;">Current stay status</div>' +
+        '<div style="font-size:21px;font-weight:700;margin:4px 0 6px;">' + esc(s.status_label) + '</div>' +
+        (s.department_name ? '<div style="font-size:13px;color:#CFE7F5;margin-bottom:6px;">' + esc(s.department_name) + '</div>' : '') +
+        '<div style="font-size:16px;font-weight:700;color:#62D84E;">' + esc(s.location_label) + '</div>' +
       '</div>' +
-      '<div class="fm-fact"><div class="fm-lbl">Location</div><div class="fm-val">' + esc(s.location_label) + '</div></div>' +
-      '<div class="fm-fact"><div class="fm-lbl">Bed-ready estimate</div><div class="fm-val">' + esc(s.estimate_label) + '</div></div>' +
-      '<div class="fm-meta" style="margin-top:10px;">Last update: <strong>' + esc(s.last_update) + '</strong></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<div class="fm-fact"><div class="fm-lbl">Care nurse</div><div class="fm-val" style="font-size:13.5px;">' + esc(s.assigned_nurse || 'Ward nursing team') + '</div></div>' +
+        '<div class="fm-fact"><div class="fm-lbl">Estimate</div><div class="fm-val" style="font-size:13.5px;">' + esc(s.estimate_label) + '</div></div>' +
+      '</div>' +
+      '<div class="fm-fact" style="margin-top:8px;"><div class="fm-lbl">Housekeeping &amp; bedding</div>' +
+        '<div class="fm-meta">Last room clean: <strong>' + esc(ch.last_room_clean || 'Scheduled daily') + '</strong> · Last bedsheet: <strong>' + esc(ch.last_bedsheet_change || 'Fresh at admission') + '</strong></div>' +
+      '</div>' +
+      '<div class="fm-meta" style="margin-top:10px;">' + (s.admitted_at ? ('Admitted: <strong>' + esc(s.admitted_at) + '</strong> · ') : '') + 'Last update: <strong>' + esc(s.last_update) + '</strong></div>' +
+      quickBtns +
     '</section>';
   }
 
-  function renderUpdatesCard(updates, compact) {
+  function renderUpdatesCard(updates, compact, ch) {
     var list = updates || [];
-    var max = compact ? Math.min(list.length, 3) : list.length;
-    var h = '<section class="fm-card" aria-label="Recent Updates">' +
-      '<div class="fm-sec-head"><h2 class="fm-h2">Updates</h2>' +
-      (compact && list.length > 3 ? '<button type="button" class="fm-link-btn" onclick="window.fmTab(\'updates\')">View all</button>' : '') +
+    var max = compact ? Math.min(list.length, 4) : list.length;
+    var h = '<section class="fm-card" aria-label="Updates">' +
+      '<div class="fm-sec-head"><h2 class="fm-h2">Updates &amp; Movement</h2>' +
+      (compact && list.length > 4 ? '<button type="button" class="fm-link-btn" onclick="window.fmTab(\'updates\')">View all</button>' : '') +
       '</div>';
+    if (!compact && ch) {
+      h += '<div class="fm-fact" style="margin-bottom:12px;background:#EAFBE7;border-color:#B7E4B2;">' +
+        '<div class="fm-lbl" style="color:#046E00;">Daily Room Housekeeping</div>' +
+        '<div class="fm-meta">Last room clean: <strong>' + esc(ch.last_room_clean) + '</strong> · Last bedsheet change: <strong>' + esc(ch.last_bedsheet_change) + '</strong> · Next: <strong>' + esc(ch.next_scheduled || 'Daily 09:00 AM') + '</strong></div>' +
+      '</div>';
+    }
     if (list.length === 0) {
       h += '<div class="fm-empty" style="padding:18px;">No updates recorded yet.</div>';
     } else {
@@ -180,45 +204,73 @@
 
   function renderRequestsCard(d) {
     var reqs = d.requests || [];
-    var h = '<div class="fm-desktop-grid"><section class="fm-card" aria-label="Room and Bed Services">' +
-      '<h2 class="fm-h2" style="margin-bottom:6px;">Requests</h2>' +
-      '<p class="fm-meta" style="margin:0 0 14px;">Non-emergency room service for this stay.</p>';
+    var isInWard = d.stay && d.stay.status_tone === 'in_ward';
+    var svcGrid = [
+      { k: 'bedsheet', t: 'Fresh bedsheet', sub: 'Clean bedsheet & tuck-in' },
+      { k: 'extra_pillow', t: 'Extra pillow', sub: 'Additional bedside pillow' },
+      { k: 'pillow_cover', t: 'Pillow cover', sub: 'Fresh cotton pillow cover' },
+      { k: 'blanket', t: 'Blanket', sub: 'Warm clean ward blanket' },
+      { k: 'room_cleaning', t: 'Room cleaning', sub: 'Floor & surface sanitization' },
+      { k: 'washroom_cleaning', t: 'Washroom cleaning', sub: 'Washroom sanitization' },
+      { k: 'nursing_assistance', t: 'Nursing assistance', sub: 'Routine non-urgent help' },
+      { k: 'room_issue', t: 'Room or bed issue', sub: 'Fan, light, rail or socket' }
+    ];
+    var h = '<div class="fm-desktop-grid"><section class="fm-card" aria-label="Hospital Services">' +
+      '<h2 class="fm-h2" style="margin-bottom:4px;">Services</h2>' +
+      '<p class="fm-meta" style="margin:0 0 12px;">Non-emergency comfort, housekeeping &amp; assistance requests. For urgent clinical needs, press your bedside call bell.</p>';
 
     if (state.reqFeedback) {
       h += '<div class="' + (state.reqFeedbackErr ? 'fm-err' : 'fm-ok') + '" role="status">' + esc(state.reqFeedback) + '</div>';
     }
 
-    if (d.can_request_sheet_change) {
-      h += '<div class="fm-tile">' +
-        '<div><strong>Request bed sheet change</strong><div class="fm-meta">Sends a bed sheet &amp; pillow cover change request to Housekeeping.</div></div>' +
-        '<button type="button" class="fm-btn-primary" onclick="window.fmToggleReqForm()">' + (state.reqFormOpen ? 'Close form' : 'Request') + '</button>' +
-      '</div>';
-      if (state.reqFormOpen) {
-        h += '<div class="fm-fact" style="margin-top:12px;">' +
-          '<label class="fm-lbl" for="fmSheetNote">Optional note (max 200 chars)</label>' +
-          '<textarea id="fmSheetNote" maxlength="200" rows="2" class="fm-select" style="min-height:68px;" oninput="window.fmSetNote(this.value)" placeholder="Extra pillow cover or preferred timing...">' + esc(state.reqNote) + '</textarea>' +
-          '<div style="display:flex;gap:8px;margin-top:10px;">' +
-            '<button type="button" class="fm-btn-primary" ' + (state.reqBusy ? 'disabled' : '') + ' onclick="window.fmSubmitSheet()">' + (state.reqBusy ? 'Submitting...' : 'Submit request') + '</button>' +
-            '<button type="button" class="fm-btn-sec" onclick="window.fmToggleReqForm()">Cancel</button>' +
+    if (isInWard) {
+      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">';
+      for (var si = 0; si < svcGrid.length; si++) {
+        var sg = svcGrid[si];
+        var selCls = state.reqSvcKey === sg.k ? 'border:2px solid #032D42;background:#F0F7FC;' : 'border:1px solid #DCE5EC;background:#FFFFFF;';
+        h += '<button type="button" onclick="window.fmSelectSvc(\'' + sg.k + '\')" style="text-align:left;padding:10px 12px;border-radius:14px;cursor:pointer;' + selCls + '">' +
+          '<div style="font-weight:700;font-size:13px;color:#032D42;">' + esc(sg.t) + '</div>' +
+          '<div style="font-size:11.5px;color:#42474C;">' + esc(sg.sub) + '</div>' +
+        '</button>';
+      }
+      h += '</div>';
+      if (state.reqSvcKey) {
+        h += '<div class="fm-fact">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong>Selected: ' + esc(state.reqSvcKey.replace(/_/g, ' ')) + '</strong>' +
+          '<select id="fmSvcQty" class="fm-select" style="width:90px;min-height:34px;padding:4px 8px;" onchange="window.fmSetQty(this.value)"><option value="1">Qty: 1</option><option value="2">Qty: 2</option></select></div>' +
+          '<textarea id="fmSheetNote" maxlength="200" rows="2" class="fm-select" style="min-height:58px;" oninput="window.fmSetNote(this.value)" placeholder="Optional note or preferred timing...">' + esc(state.reqNote) + '</textarea>' +
+          '<div style="display:flex;gap:8px;margin-top:8px;">' +
+            '<button type="button" class="fm-btn-primary" ' + (state.reqBusy ? 'disabled' : '') + ' onclick="window.fmSubmitService()">' + (state.reqBusy ? 'Submitting...' : 'Confirm &amp; Submit') + '</button>' +
+            '<button type="button" class="fm-btn-sec" onclick="window.fmSelectSvc(\'\')">Cancel</button>' +
           '</div></div>';
       }
     } else {
-      h += '<div class="fm-fact"><div class="fm-meta">Bed sheet change requests are available once the patient is in an occupied bed and your pass permits room service requests.</div></div>';
+      h += '<div class="fm-fact"><div class="fm-meta">Bedside comfort and housekeeping requests unlock as soon as the patient is admitted to a ward bed.</div></div>';
     }
     h += '</section>';
 
-    h += '<section class="fm-card" aria-label="My Requests">' +
-      '<h2 class="fm-h2" style="margin-bottom:10px;">My requests</h2>';
+    h += '<section class="fm-card" aria-label="Service Progress">' +
+      '<h2 class="fm-h2" style="margin-bottom:10px;">Active &amp; recent requests</h2>';
     if (reqs.length === 0) {
       h += '<div class="fm-empty" style="padding:18px;">No requests submitted for this stay yet.</div>';
     } else {
       for (var i = 0; i < reqs.length; i++) {
         var r = reqs[i];
-        h += '<div class="fm-fact" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
-          '<div><strong>' + esc(r.title) + '</strong> <span class="fm-mono">' + esc(r.number) + '</span>' +
-          '<div class="fm-meta">Status: <strong>' + esc(r.state_label) + '</strong> · ' + esc(r.created_at) + '</div>' +
-          (r.note ? '<div class="fm-meta">Note: ' + esc(r.note) + '</div>' : '') + '</div>' +
-          (r.can_cancel ? '<button type="button" class="fm-btn-sec" ' + (state.reqBusy ? 'disabled' : '') + ' onclick="window.fmCancelSheet(\'' + esc(r.sys_id) + '\')">Cancel</button>' : '') +
+        var slLower = String(r.state_label || '').toLowerCase();
+        var stg = (slLower === 'completed' || slLower === 'closed') ? 4 : (slLower === 'in progress' ? 3 : (slLower === 'assigned' ? 2 : 1));
+        h += '<div class="fm-fact" style="margin-bottom:8px;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '<div><strong>' + esc(r.title) + '</strong> <span class="fm-mono">' + esc(r.number) + '</span></div>' +
+            (r.can_cancel ? '<button type="button" class="fm-btn-sec" style="min-height:32px;padding:4px 10px;font-size:12px;" ' + (state.reqBusy ? 'disabled' : '') + ' onclick="window.fmCancelSheet(\'' + esc(r.sys_id) + '\')">Cancel</button>' : '') +
+          '</div>' +
+          '<div class="fm-meta" style="margin:4px 0 6px;">' + esc(r.state_label) + ' · ' + esc(r.created_at) + '</div>' +
+          '<div style="display:flex;gap:4px;font-size:11px;font-weight:600;">' +
+            '<span style="color:' + (stg >= 1 ? '#046E00' : '#94A3B8') + ';">Submitted</span> → ' +
+            '<span style="color:' + (stg >= 2 ? '#046E00' : '#94A3B8') + ';">Assigned</span> → ' +
+            '<span style="color:' + (stg >= 3 ? '#046E00' : '#94A3B8') + ';">In progress</span> → ' +
+            '<span style="color:' + (stg >= 4 ? '#046E00' : '#94A3B8') + ';">Completed</span>' +
+          '</div>' +
+          (r.note ? '<div class="fm-meta" style="margin-top:4px;">' + esc(r.note) + '</div>' : '') +
         '</div>';
       }
     }
@@ -226,21 +278,40 @@
     return h;
   }
 
-  function renderAccessCard(acc) {
-    if (!acc) return '<div class="fm-card fm-empty">No active access pass.</div>';
-    return '<section class="fm-pass" aria-label="My Access Pass">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;">' +
-        '<span class="fm-pill fm-tone-in_ward">' + esc(acc.status_label) + '</span>' +
-        '<span class="fm-mono" style="color:#B9E3FF;">' + esc(acc.masked_ref) + '</span>' +
-      '</div>' +
-      '<div style="font-size:20px;font-weight:700;margin-bottom:4px;">' + esc(acc.recipient_name) + '</div>' +
-      '<div style="font-size:13px;color:#CFE7F5;margin-bottom:16px;">' + esc(acc.grant_type_label) + '</div>' +
-      '<div style="border-top:1px solid rgba(255,255,255,0.18);padding-top:12px;display:grid;gap:8px;font-size:14px;">' +
-        '<div><span style="color:#B9E3FF;">Valid until:</span> <strong>' + esc(acc.valid_until) + '</strong></div>' +
-        '<div><span style="color:#B9E3FF;">Shared on this pass:</span> <strong>' + esc(acc.shared_summary) + '</strong></div>' +
-      '</div>' +
-      '<div style="margin-top:14px;font-size:12px;color:#B9E3FF;">Managed by Reception staff. Refreshing rechecks your authorization on the server.</div>' +
-    '</section>';
+  function renderAccessCard(acc, pol, stay) {
+    var passHtml = '';
+    if (!acc) {
+      passHtml = '<div class="fm-card fm-empty">No active access pass.</div>';
+    } else {
+      passHtml = '<section class="fm-pass" style="margin-bottom:14px;" aria-label="My Access Pass">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">' +
+          '<span class="fm-pill fm-tone-in_ward">' + esc(acc.status_label) + '</span>' +
+          '<span class="fm-mono" style="color:#B9E3FF;">' + esc(acc.masked_ref) + '</span>' +
+        '</div>' +
+        '<div style="font-size:20px;font-weight:700;margin-bottom:4px;">' + esc(acc.recipient_name) + '</div>' +
+        '<div style="font-size:13px;color:#CFE7F5;margin-bottom:14px;">' + esc(acc.grant_type_label) + (stay && stay.ward_name ? (' · ' + esc(stay.ward_name)) : '') + '</div>' +
+        '<div style="border-top:1px solid rgba(255,255,255,0.18);padding-top:12px;display:grid;gap:6px;font-size:13.5px;">' +
+          '<div><span style="color:#B9E3FF;">Valid until:</span> <strong>' + esc(acc.valid_until) + '</strong></div>' +
+          '<div><span style="color:#B9E3FF;">Shared on pass:</span> <strong>' + esc(acc.shared_summary) + '</strong></div>' +
+        '</div>' +
+        '<div style="margin-top:14px;"><a class="fm-btn-sec" style="text-decoration:none;" href="/logout.do?sysparm_goto_url=%2Fx_2307780_sentin_0_hsp_home.do">Sign out</a></div>' +
+      '</section>';
+    }
+    if (pol) {
+      passHtml += '<section class="fm-card" style="margin-bottom:14px;">' +
+        '<h2 class="fm-h2" style="margin-bottom:8px;">Visiting Hours &amp; Policies</h2>' +
+        '<div class="fm-fact" style="margin-bottom:8px;"><div class="fm-lbl">Hours</div><div class="fm-meta">' + esc(pol.visiting_hours) + '</div></div>' +
+        '<ul style="margin:0 0 10px 18px;padding:0;font-size:13px;color:#42474C;">';
+      for (var ri = 0; ri < (pol.rules || []).length; ri++) passHtml += '<li style="margin-bottom:4px;">' + esc(pol.rules[ri]) + '</li>';
+      passHtml += '</ul><div class="fm-meta"><strong>Contact:</strong> ' + esc(pol.contact_desk) + '</div></section>';
+
+      passHtml += '<section class="fm-card"><h2 class="fm-h2" style="margin-bottom:8px;">Frequently Asked Questions</h2>';
+      for (var fi = 0; fi < (pol.faqs || []).length; fi++) {
+        passHtml += '<div class="fm-fact" style="margin-bottom:6px;"><strong>' + esc(pol.faqs[fi].q) + '</strong><div class="fm-meta" style="margin-top:2px;">' + esc(pol.faqs[fi].a) + '</div></div>';
+      }
+      passHtml += '</section>';
+    }
+    return passHtml;
   }
 
   window.fmTab = function(t) { state.tab = t; state.reqFeedback = ''; render(); };
@@ -254,26 +325,38 @@
     fetchDashboard(gid, false);
   };
   window.fmToggleReqForm = function() { state.reqFormOpen = !state.reqFormOpen; state.reqFeedback = ''; render(); };
+  window.fmSelectSvc = function(k) { state.reqSvcKey = k; state.reqFeedback = ''; render(); };
+  window.fmPickSvc = function(k) { state.tab = 'requests'; state.reqSvcKey = k; state.reqFeedback = ''; render(); };
+  window.fmSetQty = function(q) { state.reqQty = q; };
   window.fmSetNote = function(v) { state.reqNote = v; };
-  window.fmSubmitSheet = function() {
-    if (state.reqBusy) return;
+  window.fmSubmitService = function() {
+    if (state.reqBusy || !state.reqSvcKey) return;
     state.reqBusy = true;
     state.reqFeedback = '';
     render();
-    callAjax('requestBedSheetChange', { sysparm_grant_id: state.selectedGrantId, sysparm_note: state.reqNote }, function(res) {
+    callAjax('submitServiceRequest', {
+      sysparm_grant_id: state.selectedGrantId || '',
+      sysparm_service_key: state.reqSvcKey,
+      sysparm_quantity: state.reqQty || '1',
+      sysparm_note: state.reqNote || ''
+    }, function(res) {
       state.reqBusy = false;
       if (res && res.success) {
-        state.reqFormOpen = false;
+        state.reqSvcKey = '';
         state.reqNote = '';
-        state.reqFeedback = res.message;
         state.reqFeedbackErr = false;
+        state.reqFeedback = res.message || 'Service request submitted.';
         fetchDashboard(state.selectedGrantId, true);
       } else {
-        state.reqFeedback = (res && res.message) || 'Could not submit request.';
         state.reqFeedbackErr = true;
+        state.reqFeedback = (res && res.message) || 'Could not submit request.';
         render();
       }
     });
+  };
+  window.fmSubmitSheet = function() {
+    state.reqSvcKey = 'bedsheet';
+    window.fmSubmitService();
   };
   window.fmCancelSheet = function(wid) {
     if (state.reqBusy) return;
@@ -413,7 +496,7 @@
       <div class="fm-nav-inner">
         <button type="button" class="fm-nav-btn active" data-tab="stay" onclick="window.fmTab('stay')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v11"/><path d="M21 18v-5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v5"/><path d="M3 15h18"/><circle cx="7.5" cy="9.5" r="1.5"/></svg>
-          <span>Stay</span>
+          <span>My Stay</span>
         </button>
         <button type="button" class="fm-nav-btn" data-tab="updates" onclick="window.fmTab('updates')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
@@ -421,11 +504,11 @@
         </button>
         <button type="button" class="fm-nav-btn" data-tab="requests" onclick="window.fmTab('requests')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          <span>Requests</span>
+          <span>Services</span>
         </button>
         <button type="button" class="fm-nav-btn" data-tab="access" onclick="window.fmTab('access')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h4"/><path d="M7 14h8"/></svg>
-          <span>Access</span>
+          <span>Help &amp; Access</span>
         </button>
       </div>
     </nav>

@@ -638,6 +638,7 @@ CapacityService.prototype = {
             counts: counts,
             utilization_pct: utilPct,
             utilization_label: utilLabel,
+            supply_stock: this.getSupplyStock(),
             demand: demand,
             delays: delays,
             ward_comparison: wardComp,
@@ -1203,6 +1204,23 @@ CapacityService.prototype = {
                 if (parsed.ok) rawPlanText = parsed.text;
                 else failPlan = failPlan ? (failPlan + '; ' + parsed.reason) : parsed.reason;
             }
+            if (!rawPlanText && skillGr.getUniqueValue() !== '86becc71ac8d53107f44862df8607015') {
+                try {
+                    if (typeof sn_one_extend !== 'undefined' && sn_one_extend.OneExtendUtil) {
+                        var reqFallback = {
+                            executionRequests: [{
+                                payload: { inputpayload: planPayloadStr },
+                                capabilityId: 'f1be8c71ac8d53107f44862df86070c1',
+                                meta: { skillConfigId: '86becc71ac8d53107f44862df8607015' }
+                            }],
+                            mode: 'sync'
+                        };
+                        var oeF = sn_one_extend.OneExtendUtil.executeSecure(reqFallback) || {};
+                        var capF = (oeF.capabilities && oeF.capabilities['f1be8c71ac8d53107f44862df86070c1']) ? oeF.capabilities['f1be8c71ac8d53107f44862df86070c1'] : null;
+                        if (capF && typeof capF.response === 'string' && capF.response.trim()) rawPlanText = capF.response.trim();
+                    }
+                } catch (oeFErr) {}
+            }
             var elapsedMsP = new GlideDateTime().getNumericValue() - tStartP;
             if (!rawPlanText) {
                 return {
@@ -1291,6 +1309,158 @@ CapacityService.prototype = {
         } catch (e3) { agents.push({ error: e3.message }); }
 
         return { authorized: true, success: true, skills: skills, statuses: statuses, agents: agents };
+    },
+
+    _defaultSupplyStock: function() {
+        return {
+            bedsheet: { key: 'bedsheet', label: 'Fresh bedsheet', available: 24, par: 30, unit: 'sets' },
+            pillow: { key: 'pillow', label: 'Extra pillow', available: 16, par: 20, unit: 'pcs' },
+            pillow_cover: { key: 'pillow_cover', label: 'Pillow cover', available: 28, par: 30, unit: 'pcs' },
+            blanket: { key: 'blanket', label: 'Warm blanket', available: 14, par: 20, unit: 'pcs' },
+            mattress_cover: { key: 'mattress_cover', label: 'Mattress cover', available: 12, par: 15, unit: 'pcs' }
+        };
+    },
+
+    getSupplyStock: function() {
+        var stock = this._defaultSupplyStock();
+        try {
+            var raw = gs.getProperty('x_2307780_sentin_0.supply_stock_json', '');
+            if (raw) {
+                var parsed = JSON.parse(raw);
+                for (var k in stock) {
+                    if (Object.prototype.hasOwnProperty.call(stock, k) && parsed[k]) {
+                        stock[k].available = parseInt(parsed[k].available, 10);
+                        if (isNaN(stock[k].available)) stock[k].available = 0;
+                    }
+                }
+            }
+        } catch (e) {}
+        var list = [];
+        for (var sk in stock) if (Object.prototype.hasOwnProperty.call(stock, sk)) list.push(stock[sk]);
+        return list;
+    },
+
+    replenishSupplyStock: function(itemKey, addQty) {
+        if (!this._isManagerAuthorized()) {
+            return { success: false, message: 'Hospital Admin or Manager role required.' };
+        }
+        var stock = this._defaultSupplyStock();
+        try {
+            var raw = gs.getProperty('x_2307780_sentin_0.supply_stock_json', '');
+            if (raw) {
+                var parsed = JSON.parse(raw);
+                for (var k in stock) {
+                    if (Object.prototype.hasOwnProperty.call(stock, k) && parsed[k] && typeof parsed[k].available !== 'undefined') {
+                        stock[k].available = parseInt(parsed[k].available, 10) || 0;
+                    }
+                }
+            }
+        } catch (e) {}
+        if (!stock[itemKey]) return { success: false, message: 'Unknown supply item: ' + itemKey };
+        var inc = parseInt(addQty || '10', 10) || 10;
+        stock[itemKey].available += inc;
+        gs.setProperty('x_2307780_sentin_0.supply_stock_json', JSON.stringify(stock));
+        return {
+            success: true,
+            message: 'Restocked ' + stock[itemKey].label + ' (+' + inc + '). New available count: ' + stock[itemKey].available + '.',
+            supply_stock: this.getSupplyStock()
+        };
+    },
+
+    resolveBottleneck: function(actionType, targetId) {
+        if (!this._isManagerAuthorized()) {
+            return { success: false, message: 'Hospital Admin or Manager role required.' };
+        }
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        var act = String(actionType || '').trim();
+        if (act === 'assign_cleaner') {
+            var bw = new GlideRecord('x_2307780_sentin_0_bed_work');
+            bw.addQuery('work_state', 'IN', 'open,assigned');
+            bw.addQuery('work_type', 'IN', 'bed_cleaning,occupied_clean,service_request,linen_change');
+            bw.addNullQuery('assigned_to');
+            bw.setLimit(25);
+            bw.query();
+            var assignedCount = 0;
+            while (bw.next()) {
+                var cid = handler._pickLeastLoadedCleaner ? handler._pickLeastLoadedCleaner() : '';
+                if (cid) {
+                    bw.setValue('assigned_to', cid);
+                    if (bw.getValue('work_state') === 'open') bw.setValue('work_state', 'assigned');
+                    bw.update();
+                    assignedCount++;
+                }
+            }
+            return {
+                success: true,
+                action_taken: 'assign_cleaner',
+                message: assignedCount > 0 ? ('Assigned ' + assignedCount + ' unassigned housekeeping/service task(s) to on-duty cleaners.') : 'All open housekeeping and service tasks already have an assigned cleaner.'
+            };
+        }
+        if (act === 'auto_match_waiting') {
+            var matched = 0;
+            try {
+                if (handler.tryAutoMatchWaitingQueue) matched = handler.tryAutoMatchWaitingQueue() || 0;
+            } catch (e) {}
+            return {
+                success: true,
+                action_taken: 'auto_match_waiting',
+                message: matched > 0 ? ('Auto-matched ' + matched + ' waiting admission(s) to compatible ready beds.') : 'No waiting admissions matched currently ready compatible beds.'
+            };
+        }
+        if (act === 'escalate_maint') {
+            var mgr = new GlideRecord('x_2307780_sentin_0_bed_work');
+            mgr.addQuery('work_type', 'IN', 'bed_repair,fault');
+            mgr.addQuery('work_state', 'IN', 'open,assigned,in_progress');
+            mgr.setLimit(10);
+            mgr.query();
+            var escCount = 0;
+            while (mgr.next()) {
+                mgr.setValue('escalated', true);
+                mgr.update();
+                gs.eventQueue('x_2307780_sentin_0.maint.overdue', mgr, mgr.getValue('bed'), mgr.getValue('number'));
+                escCount++;
+            }
+            return {
+                success: true,
+                action_taken: 'escalate_maint',
+                message: escCount > 0 ? ('Escalated ' + escCount + ' open maintenance fault(s) and queued overdue notification.') : 'No open maintenance faults to escalate.'
+            };
+        }
+        return { success: false, message: 'Unsupported bottleneck resolution action: ' + act };
+    },
+
+    getTurnoverCoordinatorBrief: function() {
+        if (!this._isManagerAuthorized()) {
+            return { success: false, message: 'Hospital Admin or Manager role required.' };
+        }
+        var openClean = 0;
+        var awaitingCheck = 0;
+        var bw = new GlideRecord('x_2307780_sentin_0_bed_work');
+        bw.addQuery('work_state', 'IN', 'open,assigned,in_progress');
+        bw.addQuery('work_type', 'IN', 'bed_cleaning,occupied_clean,service_request,linen_change');
+        bw.query();
+        while (bw.next()) openClean++;
+
+        var bd = new GlideRecord('x_2307780_sentin_0_bed');
+        bd.addQuery('readiness_state', 'awaiting_nurse_check');
+        bd.query();
+        while (bd.next()) awaitingCheck++;
+
+        var todayStr = new GlideDateTime().getLocalDate().getValue();
+        var expDisch = 0;
+        var adm = new GlideRecord('x_2307780_sentin_0_adm');
+        adm.addQuery('admission_state', 'IN', 'in_stay,admitted,discharge_authorized');
+        adm.addQuery('expected_discharge_day', todayStr);
+        adm.query();
+        while (adm.next()) expDisch++;
+
+        return {
+            success: true,
+            expected_discharges_today: expDisch,
+            active_housekeeping_and_service: openClean,
+            awaiting_nurse_check: awaitingCheck,
+            summary: expDisch + ' stay(s) expected for discharge today, ' + openClean + ' active housekeeping/service task(s), and ' + awaitingCheck + ' bed(s) awaiting nurse readiness sign-off.'
+        };
     },
 
     type: 'CapacityService'

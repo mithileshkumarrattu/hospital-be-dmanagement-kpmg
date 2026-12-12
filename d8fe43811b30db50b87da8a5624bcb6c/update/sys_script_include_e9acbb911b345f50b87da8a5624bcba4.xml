@@ -718,6 +718,96 @@ BedOpsCommandHandler.prototype = {
         return { success: true, message: "Bed " + bed.getValue("bed_code") + " returned for cleaning" };
     },
 
+    assignWardNurseForStay: function(admId, wardId, reason) {
+        if (!admId || !wardId) return "";
+        // Preserve existing active assignment on this same ward
+        var existing = new GlideRecord("x_2307780_sentin_0_nurse_assign");
+        existing.addQuery("admission", admId);
+        existing.addQuery("assignment_state", "IN", "active,handover_pending");
+        existing.query();
+        while (existing.next()) {
+            if (existing.getValue("ward") === wardId && existing.getValue("nurse")) {
+                return existing.getUniqueValue();
+            }
+            // Close stale assignment on previous ward
+            existing.setValue("assignment_state", "ended");
+            existing.setValue("effective_end", new GlideDateTime().getValue());
+            existing.update();
+        }
+
+        var nowNum = new GlideDateTime().getNumericValue();
+        var eligibleNurses = [];
+        var seen = {};
+        var sGr = new GlideRecord("x_2307780_sentin_0_nurse_shift");
+        sGr.addQuery("ward", wardId);
+        sGr.addQuery("coverage_status", "IN", "on_duty,covering");
+        sGr.orderBy("nurse");
+        sGr.query();
+        while (sGr.next()) {
+            var stStr = sGr.getValue("shift_start") || sGr.getValue("start_at");
+            var enStr = sGr.getValue("shift_end") || sGr.getValue("end_at");
+            if (stStr && enStr) {
+                if (nowNum < new GlideDateTime(stStr).getNumericValue() || nowNum > new GlideDateTime(enStr).getNumericValue()) continue;
+            }
+            var nid = sGr.getValue("nurse");
+            if (!nid || seen[nid]) continue;
+            var uRec = sGr.nurse.getRefRecord();
+            if (!uRec.isValidRecord() || !uRec.active) continue;
+            seen[nid] = true;
+            eligibleNurses.push(nid);
+        }
+
+        var chosenNurse = "";
+        if (eligibleNurses.length > 0) {
+            var counts = {};
+            for (var i = 0; i < eligibleNurses.length; i++) counts[eligibleNurses[i]] = 0;
+            var aGr = new GlideRecord("x_2307780_sentin_0_nurse_assign");
+            aGr.addQuery("nurse", "IN", eligibleNurses.join(","));
+            aGr.addQuery("assignment_state", "IN", "active,handover_pending");
+            aGr.query();
+            while (aGr.next()) {
+                var an = aGr.getValue("nurse");
+                counts[an] = (counts[an] || 0) + 1;
+            }
+            eligibleNurses.sort(function(a, b) {
+                var diff = (counts[a] || 0) - (counts[b] || 0);
+                if (diff !== 0) return diff;
+                return a < b ? -1 : (a > b ? 1 : 0);
+            });
+            chosenNurse = eligibleNurses[0];
+        }
+
+        var na = new GlideRecord("x_2307780_sentin_0_nurse_assign");
+        na.initialize();
+        na.setValue("admission", admId);
+        na.setValue("ward", wardId);
+        if (chosenNurse) {
+            na.setValue("nurse", chosenNurse);
+            na.setValue("assignment_state", "active");
+        } else {
+            na.setValue("assignment_state", "needs_assignment");
+        }
+        na.setValue("effective_start", new GlideDateTime().getDisplayValue());
+        na.setValue("assigned_by", gs.getUserID());
+        na.setValue("version", 1);
+        var naId = na.insert();
+
+        this._logEvent({
+            event_type: chosenNurse ? "nurse_assigned" : "coverage_exception",
+            admission: admId,
+            new_state: chosenNurse ? "active" : "needs_assignment",
+            summary: chosenNurse
+                ? ("Auto-assigned ward nurse (" + (reason || "arrival") + ")")
+                : ("Ward needs coverage (" + (reason || "arrival") + ")")
+        });
+        if (chosenNurse) {
+            var admR = new GlideRecord("x_2307780_sentin_0_adm");
+            var admNum = admR.get(admId) ? admR.getValue("number") : admId;
+            gs.eventQueue("x_2307780_sentin_0.nurse.assigned", na, chosenNurse, admNum + " (" + (reason || "Ward assignment") + ")");
+        }
+        return naId;
+    },
+
     dischargeAndTurnover: function(admissionId) {
         var adm = new GlideRecord("x_2307780_sentin_0_adm");
         if (!adm.get(admissionId)) return { success: false, message: "Admission not found" };
@@ -743,6 +833,17 @@ BedOpsCommandHandler.prototype = {
         adm.setValue("admission_state", "departed");
         adm.setValue("departed_at", nowStr);
         adm.update();
+
+        // End any active nursing assignments for this stay
+        var oldNa = new GlideRecord("x_2307780_sentin_0_nurse_assign");
+        oldNa.addQuery("admission", admissionId);
+        oldNa.addQuery("assignment_state", "IN", "active,handover_pending,needs_assignment");
+        oldNa.query();
+        while (oldNa.next()) {
+            oldNa.setValue("assignment_state", "ended");
+            oldNa.setValue("effective_end", nowStr);
+            oldNa.update();
+        }
 
         // Cancel any open transfers or secondary holds for this admission so Confirm arrival never appears after discharge
         var openTr = new GlideRecord("x_2307780_sentin_0_transfer");
@@ -864,6 +965,9 @@ BedOpsCommandHandler.prototype = {
             adm.setValue("admission_state", "in_stay");
             adm.setValue("arrived_at", nowStr);
             adm.update();
+        }
+        if (wd && wd.isValidRecord()) {
+            this.assignWardNurseForStay(alloc.getValue("admission"), wd.getUniqueValue(), "Physical arrival confirmed");
         }
         this._logEvent({
             event_type: "arrival_confirmed",

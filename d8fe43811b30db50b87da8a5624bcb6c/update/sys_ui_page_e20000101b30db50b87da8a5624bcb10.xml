@@ -238,7 +238,6 @@
       <div class="sh-sec-lbl">Operations &amp; Coverage Setup</div>
       <div class="sh-sec-links">
         <a class="sh-btn" href="/x_2307780_sentin_0_hsp_home.do?role=maintenance">Maintenance &amp; escalations ↗</a>
-        <a class="sh-btn" href="/x_2307780_sentin_0_hsp_home.do?role=ward_manager">Head Nurse / Ward Coverage ↗</a>
         <button type="button" class="sh-btn" onclick="window.shToggleAct()">First-time Attendant Activation</button>
       </div>
       <div id="shActBox" style="display:none;margin-top:14px;background:#FFFFFF;border:1px solid #C8DCEB;border-radius:18px;padding:16px;max-width:540px;">

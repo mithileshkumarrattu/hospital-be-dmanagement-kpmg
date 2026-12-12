@@ -114,8 +114,7 @@
       }
     }
 
-    var mgrBtn = el('hnMgrBtn');
-    if (mgrBtn) mgrBtn.style.display = state.data.is_manager ? 'inline-flex' : 'none';
+    if (el('hnMgrBtn')) el('hnMgrBtn').style.display = 'none';
   }
 
   function renderBanner() {
@@ -957,7 +956,6 @@
           <span id="hnWardSwitcher"></span>
           <span class="sr-pill" id="hnFreshness">Updating...</span>
           <a class="hr-btn-secondary" style="text-decoration:none;" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
-          <a class="hr-btn-secondary" id="hnMgrBtn" style="display:none;text-decoration:none;" href="/x_2307780_sentin_0_hsp_nurse_manager.do">Head Nurse Coverage ↗</a>
           <button type="button" class="hr-btn-secondary" onclick="window.hnSetView('home')">Home</button>
           <button type="button" class="hr-btn-secondary" onclick="window.hnGoWards()">My ward</button>
           <button type="button" class="hr-btn-secondary" onclick="window.hnRetry()">Refresh</button>

@@ -219,68 +219,7 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
     },
 
     _autoAssignInbound: function(admId, wardId) {
-        var existing = new GlideRecord('x_2307780_sentin_0_nurse_assign');
-        existing.addQuery('admission', admId);
-        existing.addQuery('assignment_state', 'IN', 'active,handover_pending,needs_assignment');
-        existing.setLimit(1);
-        existing.query();
-        if (existing.next()) return existing.getUniqueValue();
-
-        var nowNum = new GlideDateTime().getNumericValue();
-        var eligibleNurses = [];
-        var seen = {};
-        var sGr = new GlideRecord('x_2307780_sentin_0_nurse_shift');
-        sGr.addQuery('ward', wardId);
-        sGr.addQuery('coverage_status', 'IN', 'on_duty,covering');
-        sGr.orderBy('nurse');
-        sGr.query();
-        while (sGr.next()) {
-            var stStr = sGr.getValue('shift_start');
-            var enStr = sGr.getValue('shift_end');
-            if (!stStr || !enStr) continue;
-            if (nowNum >= new GlideDateTime(stStr).getNumericValue() && nowNum <= new GlideDateTime(enStr).getNumericValue()) {
-                var nid = sGr.getValue('nurse');
-                if (nid && !seen[nid]) {
-                    seen[nid] = true;
-                    eligibleNurses.push(nid);
-                }
-            }
-        }
-
-        var chosenNurse = '';
-        if (eligibleNurses.length > 0) {
-            var counts = {};
-            for (var i = 0; i < eligibleNurses.length; i++) counts[eligibleNurses[i]] = 0;
-            var aGr = new GlideRecord('x_2307780_sentin_0_nurse_assign');
-            aGr.addQuery('nurse', 'IN', eligibleNurses.join(','));
-            aGr.addQuery('assignment_state', 'IN', 'active,handover_pending');
-            aGr.query();
-            while (aGr.next()) {
-                var an = aGr.getValue('nurse');
-                counts[an] = (counts[an] || 0) + 1;
-            }
-            eligibleNurses.sort(function(a, b) {
-                var diff = (counts[a] || 0) - (counts[b] || 0);
-                if (diff !== 0) return diff;
-                return a < b ? -1 : (a > b ? 1 : 0);
-            });
-            chosenNurse = eligibleNurses[0];
-        }
-
-        var na = new GlideRecord('x_2307780_sentin_0_nurse_assign');
-        na.initialize();
-        na.setValue('admission', admId);
-        na.setValue('ward', wardId);
-        if (chosenNurse) {
-            na.setValue('nurse', chosenNurse);
-            na.setValue('assignment_state', 'active');
-        } else {
-            na.setValue('assignment_state', 'needs_assignment');
-        }
-        na.setValue('effective_start', new GlideDateTime().getDisplayValue());
-        na.setValue('assigned_by', gs.getUserID());
-        na.setValue('version', 1);
-        return na.insert();
+        return new x_2307780_sentin_0.BedOpsCommandHandler().assignWardNurseForStay(admId, wardId, 'Ward arrival / reconciliation');
     },
 
     getNursingDashboard: function() {
@@ -375,6 +314,24 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                 if (pId0) patientActiveStayCount[pId0] = (patientActiveStayCount[pId0] || 0) + 1;
             }
 
+            // Pre-check which occupied stays in scopeWardIds already have an active nurse_assign row
+            var preNa = new GlideRecord('x_2307780_sentin_0_nurse_assign');
+            preNa.addQuery('ward', 'IN', scopeWardIds.join(','));
+            preNa.addQuery('assignment_state', 'IN', 'active,handover_pending,needs_assignment');
+            preNa.query();
+            while (preNa.next()) {
+                var paId = preNa.getValue('admission');
+                if (paId) assignedAdmMap[paId] = true;
+            }
+            // Auto-reconcile any occupied stay in scopeWardIds that has no active nurse_assign record BEFORE building myPatients
+            for (var occAdmId in occByAdm) {
+                if (!Object.prototype.hasOwnProperty.call(occByAdm, occAdmId) || assignedAdmMap[occAdmId]) continue;
+                var oi = occByAdm[occAdmId];
+                if (scopeWardIds.indexOf(oi.ward_id) === -1) continue;
+                this._autoAssignInbound(occAdmId, oi.ward_id);
+            }
+            assignedAdmMap = {};
+
             var naGr = new GlideRecord('x_2307780_sentin_0_nurse_assign');
             naGr.addQuery('ward', 'IN', scopeWardIds.join(','));
             naGr.addQuery('assignment_state', 'IN', 'active,handover_pending,needs_assignment');
@@ -423,25 +380,6 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
                     needsAssignment.push(item);
                 } else if (naGr.getValue('nurse') === ctx.user_id || naGr.getValue('pending_nurse') === ctx.user_id || ctx.is_manager) {
                     myPatients.push(item);
-                }
-            }
-
-            // Reconcile any legacy occupied stay in scopeWardIds that has no nurse_assign record
-            if (ctx.is_manager) {
-                for (var occAdmId in occByAdm) {
-                    if (!Object.prototype.hasOwnProperty.call(occByAdm, occAdmId) || assignedAdmMap[occAdmId]) continue;
-                    var oi = occByAdm[occAdmId];
-                    if (scopeWardIds.indexOf(oi.ward_id) === -1) continue;
-                    var oAdm = oi.adm_rec;
-                    if (!oAdm || !oAdm.isValidRecord()) continue;
-                    unassignedOccupied.push({
-                        admission_id: occAdmId,
-                        adm_number: oAdm.getValue('number'),
-                        patient_name: oAdm.getDisplayValue('patient'),
-                        ward_id: oi.ward_id,
-                        ward_name: oi.ward_name,
-                        bed_code: oi.bed_code
-                    });
                 }
             }
         }

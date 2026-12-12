@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="UTF-8"?><record_update table="sc_cat_item">
+    <sc_cat_item action="INSERT_OR_UPDATE">
+        <active>true</active>
+        <category display_value="Bedside &amp; Housekeeping Services">d50000021b30db50b87da8a5624bcb02</category>
+        <description>Drinking water and bedside comfort assistance.</description>
+        <name>Water &amp; comfort</name>
+        <sc_catalogs>d50000011b30db50b87da8a5624bcb01</sc_catalogs>
+        <short_description>Drinking water and bedside comfort assistance.</short_description>
+        <sys_class_name>sc_cat_item</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-12 18:00:00</sys_created_on>
+        <sys_id>d50000171b30db50b87da8a5624bcb17</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>Water &amp; comfort</sys_name>
+        <sys_package display_value="Sentinels Bed Operations Pilot" source="x_2307780_sentin_0">d8fe43811b30db50b87da8a5624bcb6c</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
+        <sys_update_name>sc_cat_item_d50000171b30db50b87da8a5624bcb17</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-12 18:00:00</sys_updated_on>
+    </sc_cat_item>
+</record_update>
