@@ -96,14 +96,23 @@
     var title = state.view === 'pickup' ? 'Jobs to pick up' : 'My cleaning jobs';
     var sub = state.view === 'pickup' ? 'Open turnover and re-cleaning tasks for your ward groups.' : 'Cleaning jobs you have accepted and started.';
 
-    var html = '<section class="sr-surface"><div class="sr-sec-head"><div><h3>' + title + '</h3><p class="sr-sub">' + sub + '</p></div></div>';
+    var html = '<section class="sr-surface"><div class="sr-sec-head"><div><h3>' + title + '</h3><p class="sr-sub">' + sub + '</p></div>' +
+      '<button type="button" class="hr-btn-primary" onclick="window.hkOptimizeWorkload()">✦ Optimize workload</button></div>';
+    if (state.aiOpt) {
+      html += '<div style="background:#E5F7EA;border:1px solid #B7E4C7;border-radius:18px;padding:12px 16px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' +
+        '<div><strong style="color:#032F3E;">✦ ' + esc(state.aiOpt.headline) + '</strong><div class="sr-meta">' + esc(state.aiOpt.recommendation) + '</div></div>' +
+        '<div style="display:flex;gap:8px;align-items:center;">' +
+          (state.aiOpt.can_rebalance ? '<button type="button" class="hr-btn-primary" onclick="window.hkApplyRebalance()">Apply reassignment</button>' : '') +
+          '<button type="button" class="hr-btn-secondary" onclick="window.hkDismissOpt()">Dismiss</button>' +
+        '</div></div>';
+    }
     if (list.length === 0) {
       html += '<div class="sr-card sr-empty">' + (state.view === 'pickup' ? 'No cleaning jobs waiting for pickup right now.' : 'You have no active cleaning jobs.') + '</div></section>';
       host.innerHTML = html;
       return;
     }
 
-    html += '<div class="sr-stack">';
+    html += '<div class="hk-grid">';
     for (var i = 0; i < list.length; i++) {
       var j = list[i];
       var targetMin = state.view === 'pickup' ? j.pickup_target_min : (j.sla_target_min || j.cleaning_target_min || 30);
@@ -136,6 +145,26 @@
   }
 
   window.hkSetView = setView;
+  window.hkOptimizeWorkload = function() {
+    var ga = new GlideAjax('x_2307780_sentin_0.SentinelsAiAjax');
+    ga.addParam('sysparm_name', 'analyzeTurnover');
+    ga.getXMLAnswer(function(ans) {
+      try { state.aiOpt = JSON.parse(ans); } catch (e) { state.aiOpt = null; }
+      renderMain();
+    });
+  };
+  window.hkDismissOpt = function() { state.aiOpt = null; renderMain(); };
+  window.hkApplyRebalance = function() {
+    var ga = new GlideAjax('x_2307780_sentin_0.SentinelsAiAjax');
+    ga.addParam('sysparm_name', 'executeApprovedAction');
+    ga.addParam('sysparm_action_id', 'rebalance_cleaner');
+    ga.getXMLAnswer(function(ans) {
+      var res = null;
+      try { res = JSON.parse(ans); } catch (e) {}
+      if (res && res.success) { showToast('Rebalanced', res.message); state.aiOpt = null; fetchDashboard(true); }
+      else showToast('Notice', (res && res.message) || 'Could not rebalance.', true);
+    });
+  };
   window.hkSetActingCleaner = function(cid) { state.actingCleanerId = cid || ''; fetchDashboard(true); };
   window.hkRetry = function() { fetchDashboard(false); };
   window.hkPickup = function(id, mod) {
@@ -220,6 +249,8 @@
   .sr-sec-head h3 { margin: 0 !important; }
   .sr-sub { margin: 3px 0 0; font-size: 13px; color: #42474C; }
   .sr-stack { display: flex; flex-direction: column; gap: 12px; }
+  .hk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  @media (max-width: 850px) { .hk-grid { grid-template-columns: 1fr; } }
   .sr-pills-row, .sr-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .sr-pat-name { font-weight: 600; font-size: 15.5px; margin-top: 4px; }
   .sr-meta { font-size: 13px; color: #42474C; }

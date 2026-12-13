@@ -326,16 +326,27 @@
         '</div></div>';
       for (var swi = 0; swi < (d.scoped_wards || []).length; swi++) {
         var sw = d.scoped_wards[swi];
-        h += '<div class="cp-ward-blk"><div class="cp-ward-title">' + esc(sw.name) + ' <span class="cp-muted">&middot; ' + esc(sw.department_name) + '</span></div><div class="cp-room-grid">';
+        h += '<div class="cp-ward-blk"><div class="cp-ward-title">' + esc(sw.name) + ' <span class="cp-muted">&middot; ' + esc(sw.department_name) + '</span></div>';
+        h += '<div class="cp-bed-matrix">';
         for (var rmi = 0; rmi < (sw.rooms || []).length; rmi++) {
           var rm = sw.rooms[rmi];
-          h += '<div class="cp-room-box"><div class="cp-room-lbl">' + esc(rm.label_name) + ' (' + esc(rm.tier_display) + ')</div><div class="cp-bed-row">';
           for (var bdi = 0; bdi < (rm.beds || []).length; bdi++) {
             var bd = rm.beds[bdi];
-            h += '<button type="button" class="cp-bed-tile cp-st-' + esc(bd.state_key) + '" onclick="window.cpOpenBed(\'' + esc(bd.sys_id) + '\')">' +
-              '<strong>' + esc(bd.bed_code) + '</strong><span>' + esc(bd.state_label) + '</span></button>';
+            var actLbl = 'View bed';
+            if (bd.state_key === 'reserved') actLbl = 'View reservation';
+            else if (bd.state_key === 'occupied') actLbl = 'View stay';
+            else if (bd.state_key === 'awaiting_cleaning' || bd.state_key === 'cleaning_in_progress') actLbl = 'View task';
+            else if (bd.state_key === 'awaiting_nurse_check') actLbl = 'Inspect bed';
+            else if (bd.state_key === 'out_of_use' || bd.state_key === 'out_of_service') actLbl = 'View issue';
+            h += '<button type="button" class="cp-bed-card cp-st-' + esc(bd.state_key) + '" onclick="window.cpOpenBed(\'' + esc(bd.sys_id) + '\')">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;">' +
+                '<strong style="font-size:15px;">' + esc(bd.bed_code) + '</strong>' +
+                '<span class="cp-bed-chip">' + esc(bd.state_label) + '</span>' +
+              '</div>' +
+              '<div style="font-size:12px;opacity:0.85;margin:4px 0 8px;">' + esc(rm.label_name) + ' &middot; ' + esc(rm.tier_display) + '</div>' +
+              '<div class="cp-bed-cta">' + actLbl + ' &rarr;</div>' +
+            '</button>';
           }
-          h += '</div></div>';
         }
         h += '</div></div>';
       }
@@ -367,6 +378,34 @@
         h += '</ul></div>';
       } else {
         h += '<div class="cp-muted">Select a target date and click Calculate capacity to project ready beds using expected discharge dates, incoming transfers, and current blocks.</div>';
+      }
+      h += '</div>';
+      var sim = state.simParams || { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true };
+      h += '<div class="cp-card"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;"><h2 style="margin:0;font-size:17px;">Capacity simulator <span class="cp-pill">Isolated Simulation · No live writes</span></h2>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpResetSim()">Reset scenario</button>' +
+          '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpRunSim()">Run simulation</button>' +
+          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpExplainSim()"' + (state.simAiBusy ? ' disabled' : '') + '>' + (state.simAiBusy ? 'Explaining...' : '✦ Explain scenario') + '</button>' +
+        '</div></div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0;">' +
+          '<div><label class="cp-kpi-lbl">Additional admissions (+' + esc(sim.add_admissions) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.add_admissions) + '" style="width:100%;" oninput="window.cpSetSim(\'add_admissions\',this.value)" /></div>' +
+          '<div><label class="cp-kpi-lbl">Delayed departures (+' + esc(sim.delayed_departures) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.delayed_departures) + '" style="width:100%;" oninput="window.cpSetSim(\'delayed_departures\',this.value)" /></div>' +
+          '<div><label class="cp-kpi-lbl">Unavailable beds (-' + esc(sim.unavailable_beds) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.unavailable_beds) + '" style="width:100%;" oninput="window.cpSetSim(\'unavailable_beds\',this.value)" /></div>' +
+          '<div><label class="cp-kpi-lbl">Maintenance resolved (+' + esc(sim.resolved_maint) + ')</label><input type="range" min="0" max="5" value="' + esc(sim.resolved_maint) + '" style="width:100%;" oninput="window.cpSetSim(\'resolved_maint\',this.value)" /></div>' +
+          '<div><label class="cp-kpi-lbl">Cleaning/Checks done (+' + esc(sim.completed_inspections) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.completed_inspections) + '" style="width:100%;" oninput="window.cpSetSim(\'completed_inspections\',this.value)" /></div>' +
+          '<div style="display:flex;align-items:center;gap:8px;padding-top:14px;"><input id="cpSimFlex" type="checkbox"' + (sim.use_flexible ? ' checked' : '') + ' onchange="window.cpSetSim(\'use_flexible\',this.checked)" /><label for="cpSimFlex" style="font-weight:600;">Allow Flexible ward beds</label></div>' +
+        '</div>';
+      if (state.simRes) {
+        var sr = state.simRes;
+        h += '<div class="cp-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:8px;">' +
+          '<div class="cp-kpi"><div class="cp-kpi-lbl">Current ready</div><div class="cp-kpi-val">' + esc(sr.current.ready) + '</div></div>' +
+          '<div class="cp-kpi cp-k-green"><div class="cp-kpi-lbl">Simulated ready</div><div class="cp-kpi-val">' + esc(sr.simulated.ready) + '</div><div class="cp-kpi-sub">Delta: ' + (sr.delta.ready >= 0 ? '+' : '') + esc(sr.delta.ready) + '</div></div>' +
+          '<div class="cp-kpi"><div class="cp-kpi-lbl">Simulated demand</div><div class="cp-kpi-val">' + esc(sr.simulated.waiting) + '</div><div class="cp-kpi-sub">Delta: +' + esc(sr.delta.waiting) + '</div></div>' +
+          '<div class="cp-kpi ' + (sr.simulated.shortfall > 0 ? 'cp-k-red' : 'cp-k-green') + '"><div class="cp-kpi-lbl">Projected shortfall</div><div class="cp-kpi-val">' + esc(sr.simulated.shortfall) + '</div><div class="cp-kpi-sub">' + esc(sr.limiting_constraint) + '</div></div>' +
+        '</div>';
+      }
+      if (state.simAi) {
+        h += '<div class="cp-card cp-ai-panel" style="margin-top:10px;"><strong>✦ Scenario Analysis (' + esc(state.simAi.mode === 'now_assist' ? 'Now Assist' : 'Simulation') + ')</strong><div style="margin-top:6px;font-size:13.5px;">' + esc(state.simAi.explanation) + '</div></div>';
       }
       h += '</div>';
     } else if (state.tab === 'demand') {
@@ -551,6 +590,41 @@
     });
   };
   window.cpCloseDelayInv = function() { state.delayInv = null; render(); };
+  window.cpSetSim = function(k, v) {
+    if (!state.simParams) state.simParams = { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true };
+    state.simParams[k] = (k === 'use_flexible') ? !!v : parseInt(v || '0', 10);
+    if (k === 'completed_inspections') state.simParams.completed_cleaning = state.simParams[k];
+    window.cpRunSim();
+  };
+  window.cpResetSim = function() {
+    state.simParams = { add_admissions: 0, delayed_departures: 0, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 0, completed_inspections: 0, use_flexible: true };
+    state.simAi = null;
+    window.cpRunSim();
+  };
+  window.cpRunSim = function() {
+    var p = state.simParams || { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true };
+    p.dept_id = state.filters.dept; p.ward_id = state.filters.ward;
+    var ga = new GlideAjax('x_2307780_sentin_0.SentinelsAiAjax');
+    ga.addParam('sysparm_name', 'simulateCapacity');
+    ga.addParam('sysparm_params_json', JSON.stringify(p));
+    ga.getXMLAnswer(function(ans) {
+      try { var r = JSON.parse(ans); if (r && r.success) state.simRes = r; } catch (e) {}
+      render();
+    });
+  };
+  window.cpExplainSim = function() {
+    var p = state.simParams || { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true };
+    p.dept_id = state.filters.dept; p.ward_id = state.filters.ward;
+    state.simAiBusy = true; render();
+    var ga = new GlideAjax('x_2307780_sentin_0.SentinelsAiAjax');
+    ga.addParam('sysparm_name', 'explainSimulatedScenario');
+    ga.addParam('sysparm_params_json', JSON.stringify(p));
+    ga.getXMLAnswer(function(ans) {
+      state.simAiBusy = false;
+      try { state.simAi = JSON.parse(ans); } catch (e) {}
+      render();
+    });
+  };
   window.cpResolveBottleneck = function(actionType) {
     callAjax('resolveBottleneck', { sysparm_action_type: actionType }, function(res) {
       state.bannerMsg = (res && res.message) || 'Action completed.';
@@ -628,6 +702,18 @@
   #hspCapRoot .cp-k-purple .cp-kpi-val, #hspCapRoot .cp-k-purple .cp-lead-val { color: #5B21B6; }
   #hspCapRoot .cp-k-red .cp-kpi-val, #hspCapRoot .cp-k-red .cp-lead-val { color: #991B1B; }
   #hspCapRoot .cp-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+  #hspCapRoot .cp-bed-matrix { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+  #hspCapRoot button.cp-bed-card { appearance: none; text-align: left; border-radius: 18px !important; padding: 14px !important; border: 1.5px solid #E2EBEF !important; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; min-height: 106px; color: #102B36; }
+  #hspCapRoot .cp-bed-chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 9999px; background: rgba(255,255,255,0.75); }
+  #hspCapRoot .cp-bed-cta { font-size: 12px; font-weight: 700; color: #032F3E; }
+  #hspCapRoot .cp-st-available { background: #D5FAD9 !important; border-color: #86EFAC !important; }
+  #hspCapRoot .cp-st-reserved { background: #D5ECFF !important; border-color: #7DD3FC !important; }
+  #hspCapRoot .cp-st-occupied { background: #EDF2F7 !important; border-color: #CBD5E1 !important; }
+  #hspCapRoot .cp-st-awaiting_cleaning, #hspCapRoot .cp-st-cleaning_in_progress { background: #FFE5BD !important; border-color: #FCD34D !important; }
+  #hspCapRoot .cp-st-awaiting_nurse_check { background: #EDE4FF !important; border-color: #C4B5FD !important; }
+  #hspCapRoot .cp-st-out_of_use, #hspCapRoot .cp-st-out_of_service { background: #FFE0E0 !important; border-color: #FCA5A5 !important; }
+  @media (max-width: 1100px) { #hspCapRoot .cp-bed-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { #hspCapRoot .cp-bed-matrix { grid-template-columns: 1fr; } }
   #hspCapRoot .cp-sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   #hspCapRoot .cp-mini-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #EEF4F8; }
   #hspCapRoot .cp-mini-row:last-child { border-bottom: 0; }

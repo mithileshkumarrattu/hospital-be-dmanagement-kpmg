@@ -303,32 +303,54 @@
     var html = '<div class="sr-surface"><div class="sr-sec-head"><div><h3>My patients</h3><p class="sr-sub">Assigned inpatient stays in your active ward.</p></div>' +
       '<button type="button" class="hr-btn-secondary" onclick="window.hnSetView(\'home\')">Back to Home</button></div>';
 
+    var chkCnt = (state.data.inspection_beds || []).length;
+    var trCnt = (state.data.transfers || []).length;
+    var missEdd = 0;
+    for (var mi = 0; mi < list.length; mi++) if (!list[mi].expected_discharge_day) missEdd++;
+    if (chkCnt > 0 || trCnt > 0 || missEdd > 0) {
+      var pParts = [];
+      if (chkCnt > 0) pParts.push(chkCnt + ' bed(s) awaiting readiness inspection');
+      if (trCnt > 0) pParts.push(trCnt + ' active transfer(s)');
+      if (missEdd > 0) pParts.push(missEdd + ' stay(s) missing expected discharge date');
+      html += '<div style="background:#E5F7EA;border:1px solid #B7E4C7;border-radius:18px;padding:12px 16px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' +
+        '<div><strong style="color:#032F3E;">✦ Ward priorities: ' + esc(pParts.length) + ' action(s) need attention</strong><div class="sr-meta">' + esc(pParts.join(' · ')) + '</div></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          (chkCnt > 0 ? '<button type="button" class="hr-btn-primary" onclick="window.hnSetView(\'tasks\')">Review inspection</button>' : '') +
+          (trCnt > 0 ? '<button type="button" class="hr-btn-secondary" onclick="window.hnSetView(\'tasks\')">Open transfers</button>' : '') +
+        '</div></div>';
+    }
+
     if (list.length === 0) {
       html += '<div class="sr-card sr-empty">No patients assigned to you on this shift right now.</div></div>';
       host.innerHTML = html;
       return;
     }
 
-    html += '<div class="sr-stack">';
+    html += '<div class="patient-grid">';
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
-      var expDisch = p.expected_discharge_day ? ('Expected discharge: ' + esc(p.expected_discharge_day)) : 'Discharge date not recorded';
-      html += '<div class="sr-card"><div class="sr-row-card"><div>' +
-        '<div class="sr-pills-row">' +
-          '<span class="sr-badge sr-b-occ">' + esc(p.bed_code) + '</span>' +
-          '<span class="sr-mono-id">' + esc(p.adm_number) + '</span>' +
-          '<span class="sr-badge sr-b-held">' + esc(p.admission_state_label) + '</span>' +
-          (p.duplicate_stay_conflict ? '<span class="sr-badge sr-b-blocked">Active stay conflict — review</span>' : '') +
+      var expDisch = p.expected_discharge_day ? esc(p.expected_discharge_day) : 'Not recorded';
+      var parts = String(p.patient_name || 'PT').trim().split(/\s+/);
+      var initials = ((parts[0] ? parts[0].charAt(0) : 'P') + (parts[1] ? parts[1].charAt(0) : '')).toUpperCase();
+      html += '<div class="patient-card">' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">' +
+          '<div style="display:flex;align-items:center;gap:10px;">' +
+            '<div style="width:40px;height:40px;border-radius:9999px;background:#D5ECFF;color:#032F3E;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' + esc(initials) + '</div>' +
+            '<div><div class="sr-pat-name" style="margin:0;">' + esc(p.patient_name) + '</div><div class="sr-meta">' + esc(p.bed_code) + ' · ' + esc(p.ward_name) + (p.room_name ? ' (' + esc(p.room_name) + ')' : '') + '</div></div>' +
+          '</div>' +
+          '<span class="sr-badge ' + (p.expected_discharge_day ? 'sr-b-ready' : 'sr-b-held') + '">' + esc(p.admission_state_label) + '</span>' +
         '</div>' +
-        '<div class="sr-pat-name">' + esc(p.patient_name) + '</div>' +
-        '<div class="sr-meta">' + esc(p.ward_name) + (p.room_name ? ' · ' + esc(p.room_name) : '') + ' · ' + expDisch + ' · Assigned: ' + esc(p.nurse_name) + '</div>' +
-      '</div>' +
-      '<div class="sr-actions-row">' +
-        '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenDischargeEstModal(\'' + esc(p.admission_id) + '\')">Expected discharge</button>' +
-        (p.bed_id ? '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenTransferModal(\'' + esc(p.admission_id) + '\')">Request transfer</button>' : '') +
-        (p.bed_id ? '<button type="button" class="hr-btn-primary" onclick="window.hnOpenDepartureModal(\'' + esc(p.admission_id) + '\')">Discharge patient</button>' : '') +
-        '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenHandoverModal(\'' + esc(p.admission_id) + '\')">Hand over care</button>' +
-      '</div></div></div>';
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#F3F8FC;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;">' +
+          '<div><span class="sr-meta">Admission</span><br/><strong>' + esc(p.adm_number) + '</strong></div>' +
+          '<div><span class="sr-meta">Expected discharge</span><br/><strong>' + expDisch + '</strong></div>' +
+        '</div>' +
+        (p.duplicate_stay_conflict ? '<div class="sr-badge sr-b-blocked" style="margin-bottom:10px;">Active stay conflict — review</div>' : '') +
+        '<div class="sr-actions-row" style="margin-top:auto;padding-top:8px;border-top:1px solid #E2EBEF;">' +
+          '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenDischargeEstModal(\'' + esc(p.admission_id) + '\')">Expected discharge</button>' +
+          (p.bed_id ? '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenTransferModal(\'' + esc(p.admission_id) + '\')">Request transfer</button>' : '') +
+          (p.bed_id ? '<button type="button" class="hr-btn-primary" onclick="window.hnOpenDepartureModal(\'' + esc(p.admission_id) + '\')">Discharge patient</button>' : '') +
+          '<button type="button" class="hr-btn-secondary" onclick="window.hnOpenHandoverModal(\'' + esc(p.admission_id) + '\')">Hand over care</button>' +
+        '</div></div>';
     }
     html += '</div></div>';
     host.innerHTML = html;
@@ -863,6 +885,9 @@
   .sr-surface { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 26px; padding: 22px; margin-bottom: 22px; box-shadow: 0 8px 24px -12px rgba(3,45,66,0.06); }
   .sr-card { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
   .sr-stack { display: flex; flex-direction: column; gap: 12px; }
+  .patient-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+  .patient-card { display: flex; flex-direction: column; padding: 20px; border-radius: 22px; background: #FFFFFF; border: 1px solid #E2EBEF; box-shadow: 0 5px 18px rgba(3,47,62,0.06); }
+  @media (max-width: 850px) { .patient-grid { grid-template-columns: 1fr; } }
   .sr-sec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
   .sr-sec-head h3 { margin: 0 !important; }
   .sr-sub { margin: 3px 0 0; font-size: 13px; color: #42474C; }

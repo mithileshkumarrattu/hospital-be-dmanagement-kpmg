@@ -172,7 +172,7 @@
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5" stroke="#FFFFFF" stroke-width="1.8"/><path d="M9 4V2.5H15V4" stroke="#62D84E" stroke-width="1.8"/><path d="M8.5 10H15.5M8.5 14H13.5" stroke="#B9E3FF" stroke-width="1.8" stroke-linecap="round"/></svg>
           </div>
           <div class="sh-card-body">
-            <div><h2>Reception</h2><p>Patient registration, appointments, referral review, and bed holds.</p></div>
+            <div><h2>Reception</h2><p>Register patients and manage appointments and admissions.</p></div>
             <div class="sh-foot"><span>Open Reception</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
           </div>
         </a>
@@ -183,7 +183,7 @@
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 4v5a5 5 0 0 0 10 0V4" stroke="#032D42" stroke-width="1.9" stroke-linecap="round"/><circle cx="18" cy="14" r="2.2" stroke="#032D42" stroke-width="1.8"/><path d="M11 14v3a3.5 3.5 0 0 0 7 0v-1" stroke="#032D42" stroke-width="1.8"/></svg>
           </div>
           <div class="sh-card-body">
-            <div><h2>Doctor</h2><p>Assigned consultations, routine admission orders, and critical holds.</p></div>
+            <div><h2>Doctor</h2><p>Manage consultations and request patient placement.</p></div>
             <div class="sh-foot"><span>Open Doctor</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
           </div>
         </a>
@@ -194,7 +194,7 @@
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" stroke="#FFFFFF" stroke-width="1.8"/><path d="M8 9.5L10 11.5L13 8.5M14.5 10H17M8 15H16" stroke="#62D84E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
           <div class="sh-card-body">
-            <div><h2>Ward Nursing</h2><p>Expected arrivals, occupied stays, two-nurse transfers, and readiness checks.</p></div>
+            <div><h2>Ward Nursing</h2><p>Manage assigned patients, transfers and bed readiness.</p></div>
             <div class="sh-foot"><span>Open Ward Nursing</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
           </div>
         </a>
@@ -205,7 +205,7 @@
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3" stroke="#032D42" stroke-width="1.8"/><circle cx="9.5" cy="11" r="2" stroke="#032D42" stroke-width="1.6"/><path d="M6.5 16C7 14.5 8.1 14 9.5 14C10.9 14 12 14.5 12.5 16M14.5 10.5H17.5M14.5 13.5H17.5" stroke="#046E00" stroke-width="1.8" stroke-linecap="round"/></svg>
           </div>
           <div class="sh-card-body">
-            <div><h2>Patient &amp; Attendant</h2><p>Consented stay progress, permitted location, and bedside requests.</p></div>
+            <div><h2>Patient &amp; Attendant</h2><p>Follow your stay and request hospital services.</p></div>
             <div class="sh-foot"><span>Open Patient &amp; Attendant</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
           </div>
         </a>
@@ -216,7 +216,7 @@
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6H7L9 15H18L20 9H8" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="18.5" r="1.5" fill="#62D84E"/><circle cx="17" cy="18.5" r="1.5" fill="#62D84E"/></svg>
           </div>
           <div class="sh-card-body">
-            <div><h2>Housekeeping</h2><p>Auto-assigned bed turnover cleaning, 30-min SLA, and linen requests.</p></div>
+            <div><h2>Housekeeping</h2><p>Manage cleaning jobs and bedside service requests.</p></div>
             <div class="sh-foot"><span>Open Housekeeping</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
           </div>
         </a>
@@ -227,7 +227,7 @@
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19V11M9.5 19V5M15 19V13M20.5 19V8" stroke="#032D42" stroke-width="2.2" stroke-linecap="round"/></svg>
           </div>
           <div class="sh-card-body">
-            <div><h2>Hospital Administration</h2><p>Ward occupancy charts, movement, bottlenecks, and date planning.</p></div>
+            <div><h2>Hospital Administration</h2><p>Monitor capacity and resolve operational delays.</p></div>
             <div class="sh-foot"><span>Open Administration</span><span class="sh-arrow" aria-hidden="true">↗</span></div>
           </div>
         </a>
