@@ -720,14 +720,24 @@ BedOpsCommandHandler.prototype = {
 
     assignWardNurseForStay: function(admId, wardId, reason) {
         if (!admId || !wardId) return "";
-        // Preserve existing active assignment on this same ward
+        // Preserve existing active assignment or single needs_assignment row on this same ward
+        var existingNeedsId = "";
         var existing = new GlideRecord("x_2307780_sentin_0_nurse_assign");
         existing.addQuery("admission", admId);
-        existing.addQuery("assignment_state", "IN", "active,handover_pending");
+        existing.addQuery("assignment_state", "IN", "active,handover_pending,needs_assignment");
+        existing.orderBy("sys_created_on");
         existing.query();
         while (existing.next()) {
-            if (existing.getValue("ward") === wardId && existing.getValue("nurse")) {
-                return existing.getUniqueValue();
+            var eSt = existing.getValue("assignment_state");
+            if (existing.getValue("ward") === wardId) {
+                if ((eSt === "active" || eSt === "handover_pending") && existing.getValue("nurse")) {
+                    return existing.getUniqueValue();
+                }
+                if (eSt === "needs_assignment") {
+                    if (!existingNeedsId) existingNeedsId = existing.getUniqueValue();
+                    else existing.deleteRecord(); // clean up any legacy duplicate
+                    continue;
+                }
             }
             // Close stale assignment on previous ward
             existing.setValue("assignment_state", "ended");
@@ -737,24 +747,29 @@ BedOpsCommandHandler.prototype = {
 
         var nowNum = new GlideDateTime().getNumericValue();
         var eligibleNurses = [];
+        var fallbackNurses = [];
         var seen = {};
+        var seenFb = {};
         var sGr = new GlideRecord("x_2307780_sentin_0_nurse_shift");
         sGr.addQuery("ward", wardId);
         sGr.addQuery("coverage_status", "IN", "on_duty,covering");
         sGr.orderBy("nurse");
         sGr.query();
         while (sGr.next()) {
+            var nid = sGr.getValue("nurse");
+            if (!nid) continue;
+            var uRec = sGr.nurse.getRefRecord();
+            if (!uRec.isValidRecord() || !uRec.active) continue;
+            if (!seenFb[nid]) { seenFb[nid] = true; fallbackNurses.push(nid); }
             var stStr = sGr.getValue("shift_start") || sGr.getValue("start_at");
             var enStr = sGr.getValue("shift_end") || sGr.getValue("end_at");
             if (stStr && enStr) {
                 if (nowNum < new GlideDateTime(stStr).getNumericValue() || nowNum > new GlideDateTime(enStr).getNumericValue()) continue;
             }
-            var nid = sGr.getValue("nurse");
-            if (!nid || seen[nid]) continue;
-            var uRec = sGr.nurse.getRefRecord();
-            if (!uRec.isValidRecord() || !uRec.active) continue;
-            seen[nid] = true;
-            eligibleNurses.push(nid);
+            if (!seen[nid]) { seen[nid] = true; eligibleNurses.push(nid); }
+        }
+        if (eligibleNurses.length === 0 && fallbackNurses.length > 0 && gs.getProperty("x_2307780_sentin_0.continuous_demo_coverage", "true") !== "false") {
+            eligibleNurses = fallbackNurses;
         }
 
         var chosenNurse = "";
@@ -775,6 +790,19 @@ BedOpsCommandHandler.prototype = {
                 return a < b ? -1 : (a > b ? 1 : 0);
             });
             chosenNurse = eligibleNurses[0];
+        }
+
+        if (existingNeedsId) {
+            if (!chosenNurse) return existingNeedsId;
+            var upd = new GlideRecord("x_2307780_sentin_0_nurse_assign");
+            if (upd.get(existingNeedsId)) {
+                upd.setValue("nurse", chosenNurse);
+                upd.setValue("assignment_state", "active");
+                upd.setValue("effective_start", new GlideDateTime().getDisplayValue());
+                upd.setValue("assigned_by", gs.getUserID());
+                upd.update();
+                return existingNeedsId;
+            }
         }
 
         var na = new GlideRecord("x_2307780_sentin_0_nurse_assign");

@@ -445,8 +445,9 @@
     } else if (state.tab === 'automations') {
       var em = d.email_status || {};
       var recEsc = d.recent_escalations || [];
-      h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 8px;font-size:16px;">Escalation &amp; notification status</h2>' +
-        '<div><strong>Auto-escalations recorded:</strong> ' + esc(em.auto_escalations_logged || 0) + ' &middot; <strong>Lab SMTP outbound:</strong> ' + esc(em.smtp_active) + ' &middot; <strong>Redirect override:</strong> ' + esc(em.test_redirect) + '</div>';
+      h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 8px;font-size:16px;">Operational alerts &amp; escalations</h2>' +
+        '<div><strong>Active escalations logged:</strong> ' + esc(em.auto_escalations_logged || 0) + '</div>' +
+        '<details style="margin-top:8px;font-size:12px;color:#4C6270;"><summary style="cursor:pointer;font-weight:600;">Technical configuration &amp; diagnostics</summary><div style="margin-top:4px;">Lab SMTP outbound: ' + esc(em.smtp_active) + ' &middot; Redirect override: ' + esc(em.test_redirect) + '</div></details>';
       if (recEsc.length > 0) {
         h += '<div style="margin-top:10px;display:grid;gap:6px;">';
         for (var rei = 0; rei < recEsc.length; rei++) {
@@ -455,23 +456,48 @@
         h += '</div>';
       }
       h += '</div>';
-      h += '<div class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head"><h2 style="margin:0;font-size:16px;">Everyday supplies &amp; bedside stock</h2>' +
+      h += '<div class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head"><h2 style="margin:0;font-size:16px;">Supplies &amp; bedside stock</h2>' +
         '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpRunTurnoverBrief()">Turnover coordinator brief</button></div>' +
         (state.turnoverBrief ? '<div class="cp-ok" style="margin-bottom:10px;">' + esc(state.turnoverBrief.summary) + '</div>' : '') +
-        '<div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Item</th><th>Available</th><th>Par level</th><th>Status</th><th>Action</th></tr></thead><tbody>';
+        '<div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Item</th><th>Available</th><th>Par / Reorder</th><th>Pending</th><th>Status</th><th>Action</th></tr></thead><tbody>';
       var stList = d.supply_stock || [];
       for (var sti = 0; sti < stList.length; sti++) {
         var stIt = stList[sti];
-        var low = stIt.available <= 5;
-        h += '<tr><td><strong>' + esc(stIt.label) + '</strong></td><td>' + esc(stIt.available) + ' ' + esc(stIt.unit) + '</td><td>' + esc(stIt.par) + ' ' + esc(stIt.unit) + '</td>' +
-          '<td><span class="cp-pill ' + (low ? 'cp-p-red' : 'cp-p-green') + '">' + (low ? 'Low stock' : 'Healthy') + '</span></td>' +
-          '<td><button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpReplenishSupply(\'' + esc(stIt.key) + '\')">+10 Restock</button></td></tr>';
+        var stCls = stIt.status === 'Low stock' ? 'cp-p-red' : (stIt.status === 'Below par' ? 'cp-p-amber' : 'cp-p-green');
+        h += '<tr><td><strong>' + esc(stIt.label) + '</strong>' + (stIt.last_receipt_at ? '<div class="cp-muted">Last receipt: ' + esc(stIt.last_receipt_at) + '</div>' : '') + '</td>' +
+          '<td>' + esc(stIt.available) + ' ' + esc(stIt.unit) + '</td>' +
+          '<td>' + esc(stIt.par) + ' / ' + esc(stIt.reorder_threshold) + ' ' + esc(stIt.unit) + '</td>' +
+          '<td>' + (stIt.pending_replenishment > 0 ? ('+' + esc(stIt.pending_replenishment)) : '0') + '</td>' +
+          '<td><span class="cp-pill ' + stCls + '">' + esc(stIt.status) + '</span></td>' +
+          '<td><button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpOpenRepForm(\'' + esc(stIt.key) + '\',\'' + esc(stIt.label) + '\')">Request replenishment</button></td></tr>';
       }
-      h += '</tbody></table></div></div>';
+      h += '</tbody></table></div>';
+      if (state.repDraft) {
+        h += '<div style="margin-top:12px;padding:12px 14px;background:#F1F5F9;border:1px solid #CBD9E3;border-radius:14px;">' +
+          '<div style="font-weight:700;margin-bottom:8px;">Request replenishment — ' + esc(state.repDraft.label) + '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+            '<input id="cpRepQty" type="number" min="1" max="100" value="10" class="cp-input" style="width:90px;" />' +
+            '<input id="cpRepGroup" type="text" value="Sentinels - Housekeeping Stores" class="cp-input" style="min-width:200px;" />' +
+            '<input id="cpRepReason" type="text" placeholder="Reason..." value="Replenish toward par level" class="cp-input" style="flex:1;min-width:180px;" />' +
+            '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpSubmitRep(\'' + esc(state.repDraft.key) + '\')">Submit request</button>' +
+            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpCloseRepForm()">Cancel</button>' +
+          '</div></div>';
+      }
+      var repReqs = (d.replenishment_requests || []).filter(function(rr) { return rr.status === 'pending'; });
+      if (repReqs.length > 0) {
+        h += '<div style="margin-top:12px;"><strong style="font-size:13.5px;">Pending replenishment requests (' + repReqs.length + ')</strong><div class="cp-table-wrap" style="margin-top:6px;"><table class="cp-table"><thead><tr><th>ID</th><th>Item</th><th>Qty</th><th>Responsible group</th><th>Requested</th><th>Action</th></tr></thead><tbody>';
+        for (var rqi = 0; rqi < repReqs.length; rqi++) {
+          var rq = repReqs[rqi];
+          h += '<tr><td><strong>' + esc(rq.id) + '</strong></td><td>' + esc(rq.item_label) + '</td><td>+' + esc(rq.requested_qty) + '</td><td>' + esc(rq.responsible_group) + '</td><td>' + esc(rq.requested_at) + '</td>' +
+            '<td><button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpConfirmRep(\'' + esc(rq.id) + '\')">Confirm receipt</button></td></tr>';
+        }
+        h += '</tbody></table></div></div>';
+      }
+      h += '</div>';
       h += '<div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Operational automations</h2><div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Automation</th><th>What it does</th><th>When it runs</th><th>Target team</th><th>Threshold</th></tr></thead><tbody>';
       for (var aui = 0; aui < (d.automations || []).length; aui++) {
         var au = d.automations[aui];
-        h += '<tr><td><strong>' + esc(au.name) + '</strong></td><td>' + esc(au.business_summary) + '<div class="cp-muted" style="margin-top:3px;">' + esc(au.technical_detail) + '</div></td><td>' + esc(au.when_it_runs) + '</td><td>' + esc(au.recipient_team) + '</td><td>' + esc(au.threshold) + '</td></tr>';
+        h += '<tr><td><strong>' + esc(au.name) + '</strong></td><td>' + esc(au.business_summary) + '<details style="margin-top:4px;font-size:11.5px;color:#4C6270;"><summary style="cursor:pointer;">Technical details</summary><div>' + esc(au.technical_detail) + '</div></details></td><td>' + esc(au.when_it_runs) + '</td><td>' + esc(au.recipient_team) + '</td><td>' + esc(au.threshold) + '</td></tr>';
       }
       h += '</tbody></table></div></div>';
     }
@@ -632,13 +658,29 @@
       fetchSnapshot(true);
     });
   };
-  window.cpReplenishSupply = function(itemKey) {
-    callAjax('replenishSupplyStock', { sysparm_item_key: itemKey, sysparm_qty: '10' }, function(res) {
-      state.bannerMsg = (res && res.message) || 'Restocked.';
+  window.cpOpenRepForm = function(k, lbl) { state.repDraft = { key: k, label: lbl }; render(); };
+  window.cpCloseRepForm = function() { state.repDraft = null; render(); };
+  window.cpSubmitRep = function(k) {
+    callAjax('requestReplenishment', {
+      sysparm_item_key: k,
+      sysparm_qty: el('cpRepQty') ? el('cpRepQty').value : '10',
+      sysparm_group: el('cpRepGroup') ? el('cpRepGroup').value : '',
+      sysparm_reason: el('cpRepReason') ? el('cpRepReason').value : ''
+    }, function(res) {
+      state.repDraft = null;
+      state.bannerMsg = (res && res.message) || 'Replenishment requested.';
       state.bannerErr = !(res && res.success);
       fetchSnapshot(true);
     });
   };
+  window.cpConfirmRep = function(id) {
+    callAjax('confirmReplenishmentReceipt', { sysparm_req_id: id }, function(res) {
+      state.bannerMsg = (res && res.message) || 'Receipt confirmed.';
+      state.bannerErr = !(res && res.success);
+      fetchSnapshot(true);
+    });
+  };
+  window.cpReplenishSupply = function(itemKey) { window.cpOpenRepForm(itemKey, itemKey); };
   window.cpRunTurnoverBrief = function() {
     callAjax('getTurnoverCoordinatorBrief', {}, function(res) {
       if (res && res.success) { state.turnoverBrief = res; render(); }
@@ -667,8 +709,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet" />
 <style>
-  html, body { margin: 0; padding: 0; background: #EAF2F8 !important; color: #032D42; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 14px !important; }
-  #hspCapRoot { min-height: 100vh; background: #EAF2F8; }
+  html, body { margin: 0; padding: 0; background: #EDF3F8 !important; color: #0B2D3B; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 14px !important; }
+  #hspCapRoot { min-height: 100vh; background: #EDF3F8; }
   #hspCapRoot * { box-sizing: border-box; }
   #hspCapRoot .cp-wrap { max-width: 1360px; margin: 0 auto; padding: 20px 24px 56px; }
   #hspCapRoot .cp-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #D5E0EA; border-radius: 22px; padding: 14px 20px; margin-bottom: 16px; box-shadow: 0 8px 24px -12px rgba(3,45,66,0.10); }

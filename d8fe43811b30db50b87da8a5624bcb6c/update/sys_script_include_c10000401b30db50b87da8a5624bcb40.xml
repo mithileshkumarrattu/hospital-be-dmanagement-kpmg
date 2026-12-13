@@ -52,24 +52,26 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         while (sGr.next()) {
             var stStr = sGr.getValue('shift_start');
             var enStr = sGr.getValue('shift_end');
-            if (!stStr || !enStr) continue;
-            var stNum = new GlideDateTime(stStr).getNumericValue();
-            var enNum = new GlideDateTime(enStr).getNumericValue();
-            if (nowNum >= stNum && nowNum <= enNum) {
-                var wid = sGr.getValue('ward');
-                if (!wid) continue;
-                var info = {
-                    sys_id: sGr.getUniqueValue(),
-                    ward_id: wid,
-                    ward_name: sGr.getDisplayValue('ward'),
-                    coverage_status: sGr.getValue('coverage_status'),
-                    shift_start_display: sGr.getDisplayValue('shift_start'),
-                    shift_end_display: sGr.getDisplayValue('shift_end')
-                };
-                activeShifts.push(info);
-                wardIds[wid] = true;
-                shiftByWard[wid] = info;
+            var contDemo = gs.getProperty('x_2307780_sentin_0.continuous_demo_coverage', 'true') !== 'false';
+            if (!contDemo) {
+                if (!stStr || !enStr) continue;
+                var stNum = new GlideDateTime(stStr).getNumericValue();
+                var enNum = new GlideDateTime(enStr).getNumericValue();
+                if (nowNum < stNum || nowNum > enNum) continue;
             }
+            var wid = sGr.getValue('ward');
+            if (!wid) continue;
+            var info = {
+                sys_id: sGr.getUniqueValue(),
+                ward_id: wid,
+                ward_name: sGr.getDisplayValue('ward'),
+                coverage_status: sGr.getValue('coverage_status'),
+                shift_start_display: sGr.getDisplayValue('shift_start') || 'Continuous',
+                shift_end_display: contDemo ? 'Continuous demo coverage' : (sGr.getDisplayValue('shift_end') || '')
+            };
+            activeShifts.push(info);
+            wardIds[wid] = true;
+            shiftByWard[wid] = info;
         }
 
         if (isMgr) {
@@ -335,16 +337,20 @@ NurseAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
             var naGr = new GlideRecord('x_2307780_sentin_0_nurse_assign');
             naGr.addQuery('ward', 'IN', scopeWardIds.join(','));
             naGr.addQuery('assignment_state', 'IN', 'active,handover_pending,needs_assignment');
+            naGr.orderBy('assignment_state');
             naGr.orderBy('sys_created_on');
             naGr.query();
+            var seenRenderAdm = {};
             while (naGr.next()) {
                 var st = naGr.getValue('assignment_state');
                 var admId = naGr.getValue('admission');
+                if (seenRenderAdm[admId]) continue;
                 var admRec = naGr.admission.getRefRecord();
                 if (!admRec.isValidRecord()) continue;
                 var admState = admRec.getValue('admission_state');
                 if (admState === 'departed' || admState === 'discharged' || admState === 'cancelled') continue;
 
+                seenRenderAdm[admId] = true;
                 assignedAdmMap[admId] = true;
                 var occInfo = occByAdm[admId] || null;
                 var pId = admRec.getValue('patient');

@@ -78,19 +78,19 @@ ReferralIntakeService.prototype = {
         };
 
         var m;
-        m = rawText.match(/(?:Patient(?:\s+Name)?)\s*[:\-]?\s*([A-Za-z][A-Za-z\s.'-]{1,60}?)(?:\r?\n|$|Mobile|Phone|Reference|DOB)/i);
+        m = rawText.match(/\b(?:Patient(?:\s+Name)?)\s*[:\-]?\s*([A-Za-z][A-Za-z\s.'-]{1,60}?)(?=\s+\b(?:referred|from|for|Mobile|Phone|Reference|Ref|DOB)\b|,|\.|\r?\n|$)/i);
         if (m) proposed.patient_name = m[1].trim();
 
-        m = rawText.match(/(?:Mobile|Phone|Contact)\s*[:\-]?\s*(\+?[0-9][0-9\s\-()]{6,18}[0-9])/i);
+        m = rawText.match(/\b(?:Mobile|Phone|Contact)\s*[:\-]?\s*(\+?[0-9][0-9\s\-()]{6,18}[0-9])/i);
         if (m) proposed.mobile_phone = m[1].trim();
 
-        m = rawText.match(/(?:Sending facility|Source facility|Hospital|From)\s*[:\-]?\s*([^\r\n]{3,80})/i);
+        m = rawText.match(/\b(?:Sending facility|Source facility|Referred from|From)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\s.'&-]{2,60}?)(?=\s+\b(?:for|to|with|Ref|Reference)\b|,|\.|\r?\n|$)/i);
         if (m) proposed.source_facility = m[1].trim();
 
-        m = rawText.match(/(?:Referring doctor|Referred by|Doctor)\s*[:\-]?\s*(Dr\.?\s*[A-Za-z][A-Za-z\s.'()-]{1,60})/i);
+        m = rawText.match(/\b(?:Referring doctor|Referred by|Doctor)\s*[:\-]?\s*(Dr\.?\s*[A-Za-z][A-Za-z\s.'()-]{1,60})/i);
         if (m) proposed.referring_doctor = m[1].trim();
 
-        m = rawText.match(/(?:Reference|Ref(?:\s*No\.?)?)\s*[:\-]?\s*([A-Za-z0-9\-_]{3,40})/i);
+        m = rawText.match(/\b(?:Referral\s+reference|Reference|Ref(?:\s*No\.?)?)\b\s*[:\-#]?\s*([A-Za-z0-9][A-Za-z0-9\-_]{2,39})/i);
         if (m) proposed.referral_reference = m[1].trim();
 
         m = rawText.match(/(?:Receiving department requested|Department)\s*[:\-]?\s*([A-Za-z\s]{3,50})/i);

@@ -1287,72 +1287,62 @@
       '<div class="sr-dialog-foot"><button type="button" class="hr-btn-secondary" onclick="window.srCloseModal()">Close</button></div></div></div>';
     window.srReloadAttendantModal(admId);
   };
-  window.srReloadAttendantModal = function(admId) {
-    callAjax('listAttendantUsers', null, function(uRes) {
-      var users = (uRes && uRes.users) ? uRes.users : [];
-      callAjax('listStayGrants', { sysparm_admission_id: admId }, function(gRes) {
-        var body = el('attBody');
-        if (!body) return;
-        var grants = (gRes && gRes.grants) ? gRes.grants : [];
-        var uOpts = '<option value="">-- Select attendant account --</option>';
-        for (var u = 0; u < users.length; u++) {
-          uOpts += '<option value="' + esc(users[u].sys_id) + '">' + esc(users[u].name) + ' (' + esc(users[u].user_name) + ')</option>';
-        }
-        var h = '<div id="attErr" class="sr-err-txt"></div>' +
-          '<div class="sr-card sr-stack">' +
-            '<div><strong>Issue new attendant access</strong></div>' +
-            '<div class="sr-grid-2">' +
-              '<div><label class="sr-lbl" for="attUser">Attendant account</label><select id="attUser" class="sr-input">' + uOpts + '</select></div>' +
-              '<div><label class="sr-lbl" for="attType">Grant type</label><select id="attType" class="sr-input"><option value="designated_attendant">Designated Attendant</option><option value="authorized_visitor">Authorized Visitor</option><option value="patient_self">Patient Self</option></select></div>' +
-              '<div><label class="sr-lbl" for="attHours">Valid window (hours)</label><input id="attHours" type="number" min="1" max="720" value="72" class="sr-input" /></div>' +
-              '<div><label class="sr-lbl" for="attConsent">Recorded consent note *</label><input id="attConsent" type="text" class="sr-input" placeholder="Signed consent / verbal check" /></div>' +
-            '</div>' +
+  window.srReloadAttendantModal = function(admId, lastCodeMsg) {
+    callAjax('listStayGrants', { sysparm_admission_id: admId }, function(gRes) {
+      var body = el('attBody');
+      if (!body) return;
+      var grants = (gRes && gRes.grants) ? gRes.grants : [];
+      var h = '<div id="attErr" class="sr-err-txt"></div>';
+      if (lastCodeMsg) {
+        h += '<div class="sr-card" style="background:#E5F7EA;border-color:#86EFAC;color:#046E00;font-weight:600;">' + esc(lastCodeMsg) + '</div>';
+      }
+      if (grants.length > 0) {
+        h += '<div><strong>Active &amp; existing passes (' + grants.length + ')</strong></div>';
+        for (var i = 0; i < grants.length; i++) {
+          var g = grants[i];
+          var isAct = g.access_status === 'active';
+          var isRev = g.access_status === 'revoked';
+          h += '<div class="sr-card sr-row-card"><div><strong>' + esc(g.portal_user_name) + '</strong> ' +
+            '<span class="sr-badge ' + (isAct ? 'sr-b-ready' : 'sr-b-blocked') + '">' + esc(g.access_status) + '</span>' +
+            '<div class="sr-meta">' + esc(g.grant_type) + ' · Location: ' + (g.can_view_location ? 'Shared' : 'Hidden') + ' · Until: ' + esc(g.valid_until || 'None') + '</div></div>' +
             '<div class="sr-actions-row">' +
-              '<label style="display:flex;align-items:center;gap:8px;font-weight:500;"><input type="checkbox" id="attLoc" checked /> Share bed/ward location</label>' +
-              '<label style="display:flex;align-items:center;gap:8px;font-weight:500;"><input type="checkbox" id="attTrans" checked /> Share transfer updates</label>' +
-              '<label style="display:flex;align-items:center;gap:8px;font-weight:500;"><input type="checkbox" id="attSheet" checked /> Allow bed sheet change requests</label>' +
-            '</div>' +
-            '<div><button type="button" class="hr-btn-primary" onclick="window.srIssueGrant(\'' + esc(admId) + '\')">Issue access</button></div>' +
-          '</div>';
-        h += '<div><strong>Existing grants (' + grants.length + ')</strong></div>';
-        if (grants.length === 0) {
-          h += '<div class="sr-meta">No attendant grants issued for this stay yet.</div>';
-        } else {
-          for (var i = 0; i < grants.length; i++) {
-            var g = grants[i];
-            var isAct = g.access_status === 'active';
-            var isRev = g.access_status === 'revoked';
-            h += '<div class="sr-card sr-row-card"><div><strong>' + esc(g.portal_user_name) + '</strong> ' +
-              '<span class="sr-badge ' + (isAct ? 'sr-b-ready' : 'sr-b-blocked') + '">' + esc(g.access_status) + '</span>' +
-              '<div class="sr-meta">' + esc(g.grant_type) + ' · Location: ' + (g.can_view_location ? 'Shared' : 'Hidden') + ' · Until: ' + esc(g.valid_until || 'None') + '</div></div>' +
-              '<div class="sr-actions-row">' +
-                (isAct ? '<button type="button" class="hr-btn-danger" onclick="window.srRevokeGrant(\'' + esc(g.sys_id) + '\',\'' + esc(admId) + '\')">Revoke</button>' : '') +
-                (isRev ? '<button type="button" class="hr-btn-secondary" onclick="window.srRestoreGrant(\'' + esc(g.sys_id) + '\',\'' + esc(admId) + '\')">Restore</button>' : '') +
-              '</div></div>';
-          }
+              (isAct ? '<button type="button" class="hr-btn-danger" onclick="window.srRevokeGrant(\'' + esc(g.sys_id) + '\',\'' + esc(admId) + '\')">Revoke</button>' : '') +
+              (isRev ? '<button type="button" class="hr-btn-secondary" onclick="window.srRestoreGrant(\'' + esc(g.sys_id) + '\',\'' + esc(admId) + '\')">Restore</button>' : '') +
+            '</div></div>';
         }
-        body.innerHTML = h;
-      });
+      }
+      h += '<div class="sr-card sr-stack">' +
+        '<div><strong>' + (grants.length > 0 ? 'Add or replace attendant pass' : 'Issue attendant digital pass') + '</strong><div class="sr-meta">Enter the attendant\'s mobile number. Sentinels provisions their login and generates a 15-minute one-time activation code.</div></div>' +
+        '<div class="sr-grid-2">' +
+          '<div><label class="sr-lbl" for="attName">Attendant name *</label><input id="attName" type="text" class="sr-input" placeholder="e.g., Meena Patel" /></div>' +
+          '<div><label class="sr-lbl" for="attMobile">Attendant mobile (login ID) *</label><input id="attMobile" type="text" class="sr-input" placeholder="10-digit mobile" /></div>' +
+          '<div><label class="sr-lbl" for="attRel">Relationship</label><select id="attRel" class="sr-input"><option value="spouse">Spouse</option><option value="parent">Parent</option><option value="child">Child</option><option value="sibling">Sibling</option><option value="other">Other</option></select></div>' +
+          '<div style="display:flex;align-items:center;padding-top:18px;"><label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;"><input type="checkbox" id="attLoc" checked /> Share bed/ward location</label></div>' +
+        '</div>' +
+        '<div><label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;"><input type="checkbox" id="attConsentChk" checked /> Patient/attendant consent verified</label></div>' +
+        '<div><button type="button" class="hr-btn-primary" onclick="window.srIssueGrant(\'' + esc(admId) + '\')">Issue digital pass &amp; activation code</button></div>' +
+      '</div>';
+      body.innerHTML = h;
     });
   };
   window.srIssueGrant = function(admId) {
-    var uid = el('attUser').value;
-    var note = (el('attConsent').value || '').trim();
+    var name = (el('attName') ? el('attName').value : '').trim();
+    var mob = (el('attMobile') ? el('attMobile').value : '').trim();
     var err = el('attErr');
-    if (!uid) { if (err) err.textContent = 'Select an attendant account.'; return; }
-    if (!note) { if (err) err.textContent = 'Recorded consent note is required.'; return; }
-    callAjax('issueAttendantGrant', {
+    if (!name || !mob) { if (err) err.textContent = 'Attendant name and 10-digit mobile are required.'; return; }
+    if (el('attConsentChk') && !el('attConsentChk').checked) { if (err) err.textContent = 'Confirm patient/attendant consent first.'; return; }
+    callAjax('provisionMobileAttendantGrant', {
       sysparm_admission_id: admId,
-      sysparm_portal_user_id: uid,
-      sysparm_grant_type: el('attType').value,
-      sysparm_valid_hours: el('attHours').value,
-      sysparm_can_view_location: String(el('attLoc').checked),
-      sysparm_can_view_transfer: String(el('attTrans').checked),
-      sysparm_can_request_linen: String(el('attSheet').checked),
-      sysparm_consent_note: note
+      sysparm_att_name: name,
+      sysparm_att_mobile: mob,
+      sysparm_att_rel: el('attRel') ? el('attRel').value : 'family',
+      sysparm_can_view_location: String(el('attLoc') ? el('attLoc').checked : true)
     }, function(res) {
-      if (res && res.success) { showToast('Attendant Access', res.message); window.srReloadAttendantModal(admId); }
-      else if (err) err.textContent = (res && res.message) || 'Failed to issue grant.';
+      if (res && res.success) {
+        var msg = 'Pass ' + (res.masked_ref || 'issued') + ' active for ' + (res.user_name || mob) + (res.activation_code ? (' — 15m Activation Code: ' + res.activation_code) : '');
+        showToast('Attendant Access', msg);
+        window.srReloadAttendantModal(admId, msg);
+      } else if (err) err.textContent = (res && res.message) || 'Failed to issue pass.';
     });
   };
   window.srRevokeGrant = function(gid, admId) {
@@ -1533,7 +1523,13 @@
       var stp3 = !!(state.refCoord && state.refCoord.steps && state.refCoord.steps.length >= 3);
       var stp4 = !!(state.refCoord && state.refCoord.proposal && (state.refCoord.proposal.action === 'reserve_bed' || state.refCoord.proposal.action === 'waitlist'));
       html += '<div class="sr-card" style="margin-bottom:16px;border-color:#032D42;background:#FFFFFF;">' +
-        '<div class="sr-sec-head"><div><h4>Manual external referral entry</h4><p class="sr-sub">Enter external referral details, confirm requirements, and run the Placement Coordinator.</p></div></div>' +
+        '<div class="sr-sec-head"><div><h4>External referral intake &amp; AI extraction</h4><p class="sr-sub">Paste referral details to extract requirements automatically, then review and run Placement Coordinator.</p></div><button type="button" class="hr-btn-secondary" onclick="window.srToggleReferral()">Close</button></div>' +
+        '<div style="background:#F1F5F9;border:1px solid #CBD9E3;border-radius:14px;padding:12px;margin-bottom:14px;">' +
+          '<label class="sr-lbl" for="srRefText">Paste referral note (optional AI pre-fill)</label>' +
+          '<textarea id="srRefText" class="sr-input" rows="2" placeholder="e.g., Patient Rohan Verma referred from City Hospital for General Surgery (surgical), isolation required. Ref REF-1029." oninput="window.srRefTextInput(this.value)">' + esc(state.refText || '') + '</textarea>' +
+          '<div style="margin-top:8px;"><button type="button" class="hr-btn-primary" onclick="window.srRefExtractText()">✦ Extract referral details</button></div>' +
+        '</div>' +
+        '<div class="sr-grid-2">' +
           '<div><label class="sr-lbl">Patient name *</label><input class="sr-input" value="' + esc(rd.patient_name) + '" oninput="window.srRefField(\'patient_name\',this.value)" /></div>' +
           '<div><label class="sr-lbl">Mobile phone *</label><input class="sr-input" value="' + esc(rd.mobile_phone) + '" oninput="window.srRefField(\'mobile_phone\',this.value)" /></div>' +
           '<div><label class="sr-lbl">Referral reference *</label><input class="sr-input" value="' + esc(rd.referral_reference) + '" oninput="window.srRefField(\'referral_reference\',this.value)" /></div>' +
@@ -1597,7 +1593,7 @@
           '<div><label class="sr-lbl">Contact phone *</label><input id="reqContactPhone" class="sr-input" placeholder="e.g., 9876543210" /></div>' +
           '<div><label class="sr-lbl">Relationship</label><select id="reqRel" class="sr-input"><option value="spouse">Spouse</option><option value="parent">Parent</option><option value="child">Child</option><option value="sibling">Sibling</option><option value="other">Other</option></select></div>' +
           '<div><label class="sr-lbl">Payer type</label><select id="reqPayer" class="sr-input"><option value="self_pay">Self pay</option><option value="insurance">Insurance</option><option value="government">Government</option><option value="corporate">Corporate</option></select></div>' +
-          '<div><label class="sr-lbl">Requested bed tier</label><select id="reqTier" class="sr-input"><option value="">Any</option><option value="general_ward">General ward</option><option value="semi_private">Semi-private</option><option value="private">Private</option><option value="icu">ICU</option></select></div>' +
+          '<div><label class="sr-lbl">Requested bed tier</label><select id="reqTier" class="sr-input"><option value="">Any</option><option value="general_ward">General ward</option><option value="semi_private">Semi-private</option><option value="private">Private</option></select></div>' +
           (ra.bed_code ? '' : '<div><label class="sr-lbl">Reserve compatible bed (optional)</label><select id="reqBedId" class="sr-input">' + bedOpts + '</select></div>') +
         '</div>' +
         '<div style="margin-top:14px;padding:14px;background:#F4FAFE;border:1px solid #C8DCEB;border-radius:14px;">' +
@@ -1612,7 +1608,7 @@
           '</div>' +
           '<div style="margin-top:10px;"><label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0F172A;cursor:pointer;"><input type="checkbox" id="reqAttConsent" /> Patient/attendant consent verified (issue mobile pass &amp; 15m activation code)</label></div>' +
         '</div>' +
-        '<div class="sr-actions-row" style="margin-top:14px;"><button type="button" class="hr-btn-primary" onclick="window.srReqSubmit(\'' + esc(ra.sys_id) + '\')">Complete Processing &amp; Reserve</button></div>' +
+        '<div class="sr-actions-row" style="margin-top:14px;"><button type="button" class="hr-btn-primary" onclick="window.srReqSubmit(\'' + esc(ra.sys_id) + '\')">' + (ra.bed_code ? 'Complete admission details' : 'Complete Processing &amp; Reserve') + '</button></div>' +
       '</div>';
     }
 
@@ -1810,6 +1806,7 @@
   window.srReqOpen = function(idx) {
     var r = (state.reqData && state.reqData.requests) ? state.reqData.requests[idx] : null;
     if (!r) return;
+    state.refOpen = false;
     state.reqActive = r;
     state.reqSelectedBedId = '';
     state.reqBeds = [];
@@ -1867,7 +1864,7 @@
     });
   };
 
-  window.srToggleReferral = function() { state.refOpen = !state.refOpen; renderRequestsView(); };
+  window.srToggleReferral = function() { state.refOpen = !state.refOpen; if (state.refOpen) state.reqActive = null; renderRequestsView(); };
   window.srRefTextInput = function(v) { state.refText = v; };
   window.srRefFileChange = function(inp) {
     var f = inp && inp.files && inp.files[0];
@@ -2026,8 +2023,8 @@
   .folder-title { margin: 0 0 6px !important; color: #032D42; }
   .folder-desc { font-size: 14px; color: #42474C; margin: 0 0 14px; line-height: 1.5; }
 
-  .sr-surface { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 26px; padding: 22px; margin-bottom: 22px; box-shadow: 0 8px 24px -12px rgba(3,45,66,0.06); }
-  .sr-card { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
+  .sr-surface { background: #E5EEF5; border: 1px solid #CBD9E3; border-radius: 24px; padding: 22px; margin-bottom: 22px; box-shadow: 0 4px 14px rgba(10,40,60,0.06); }
+  .sr-card { background: #FFFFFF; border: 1px solid #CBD9E3; border-radius: 18px; padding: 16px; box-shadow: 0 4px 12px rgba(10,40,60,0.05); }
   .sr-stack { display: flex; flex-direction: column; gap: 12px; }
   .sr-sec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
   .sr-sec-head h3 { margin: 0 !important; }
@@ -2105,11 +2102,11 @@
   .bm-leg-item { display: inline-flex; align-items: center; gap: 6px; }
   .bm-dot { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid rgba(3,45,66,0.2); }
   .bm-dept-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
-  .bm-dept-panel { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 20px; padding: 16px; }
-  .bm-ward-box { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 16px; padding: 12px 14px; }
+  .bm-dept-panel { background: #E5EEF5; border: 1px solid #CBD9E3; border-radius: 20px; padding: 16px; }
+  .bm-ward-box { background: #FFFFFF; border: 1px solid #CBD9E3; border-radius: 16px; padding: 12px 14px; box-shadow: 0 4px 12px rgba(10,40,60,0.05); }
   .bm-ward-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .bm-rooms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-  .bm-room { background: #F4FAFE; border: 1px solid #DCE5EC; border-radius: 12px; padding: 10px; }
+  .bm-room { background: #F1F5F9; border: 1px solid #CBD9E3; border-radius: 12px; padding: 10px; }
   .bm-room-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
   .bm-beds-row { display: flex; flex-wrap: wrap; gap: 6px; }
   #hspReceptionRoot button.bm-bed { border-radius: 10px !important; padding: 7px 11px !important; font-size: 12px !important; font-weight: 600 !important; cursor: pointer !important; min-height: 36px !important; display: inline-flex !important; align-items: center !important; gap: 5px !important; border-width: 1.5px !important; border-style: solid !important; }

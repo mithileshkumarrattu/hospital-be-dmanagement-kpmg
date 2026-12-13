@@ -247,6 +247,25 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
             var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
             handler.completeCleaning(bedId);
         }
+        // Close linked Service Catalog RITM + REQ when bedside service completes
+        var corr = tGr.getValue('correlation_key') || '';
+        if (corr.indexOf('ritm:') === 0) {
+            var ritmId = corr.substring(5);
+            var ritm = new GlideRecord('sc_req_item');
+            if (ritmId && ritm.get(ritmId)) {
+                ritm.setValue('state', 3);
+                ritm.setValue('stage', 'complete');
+                ritm.work_notes = 'Fulfilled by Housekeeping (' + tGr.getValue('number') + ') at ' + nowStr;
+                ritm.update();
+                var reqId = ritm.getValue('request');
+                var req = new GlideRecord('sc_request');
+                if (reqId && req.get(reqId)) {
+                    req.setValue('request_state', 'closed_complete');
+                    req.setValue('stage', 'closed_complete');
+                    req.update();
+                }
+            }
+        }
 
         return this._json({ success: true, message: 'Completed ' + tGr.getValue('number') + '. Bed sent to Nursing for readiness check.' });
     },

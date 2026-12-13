@@ -366,6 +366,16 @@ ReceptionAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         return this._json(new x_2307780_sentin_0.FamilyPortalService().issueAttendantGrant(admId, userId, gType, hrs, canLoc, note, canTrans, canSheet));
     },
 
+    provisionMobileAttendantGrant: function() {
+        if (!this._hasReceptionAccess()) return this._deny();
+        var admId = this.getParameter('sysparm_admission_id') || '';
+        var name = this.getParameter('sysparm_att_name') || '';
+        var mobile = this.getParameter('sysparm_att_mobile') || '';
+        var rel = this.getParameter('sysparm_att_rel') || 'family';
+        var canLoc = this.getParameter('sysparm_can_view_location') !== 'false';
+        return this._json(new x_2307780_sentin_0.FamilyPortalService().provisionMobileAttendantGrant(admId, name, mobile, rel, canLoc));
+    },
+
     revokeAttendantGrant: function() {
         if (!this._hasReceptionAccess()) return this._deny();
         var gid = this.getParameter('sysparm_grant_id') || '';

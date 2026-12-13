@@ -639,6 +639,7 @@ CapacityService.prototype = {
             utilization_pct: utilPct,
             utilization_label: utilLabel,
             supply_stock: this.getSupplyStock(),
+            replenishment_requests: this.getReplenishmentRequests(),
             demand: demand,
             delays: delays,
             ward_comparison: wardComp,
@@ -1313,11 +1314,11 @@ CapacityService.prototype = {
 
     _defaultSupplyStock: function() {
         return {
-            bedsheet: { key: 'bedsheet', label: 'Fresh bedsheet', available: 24, par: 30, unit: 'sets' },
-            pillow: { key: 'pillow', label: 'Extra pillow', available: 16, par: 20, unit: 'pcs' },
-            pillow_cover: { key: 'pillow_cover', label: 'Pillow cover', available: 28, par: 30, unit: 'pcs' },
-            blanket: { key: 'blanket', label: 'Warm blanket', available: 14, par: 20, unit: 'pcs' },
-            mattress_cover: { key: 'mattress_cover', label: 'Mattress cover', available: 12, par: 15, unit: 'pcs' }
+            bedsheet: { key: 'bedsheet', label: 'Fresh bedsheet', available: 24, par: 30, reorder_threshold: 18, unit: 'sets', last_receipt_at: '' },
+            pillow: { key: 'pillow', label: 'Extra pillow', available: 16, par: 20, reorder_threshold: 12, unit: 'pcs', last_receipt_at: '' },
+            pillow_cover: { key: 'pillow_cover', label: 'Pillow cover', available: 28, par: 30, reorder_threshold: 18, unit: 'pcs', last_receipt_at: '' },
+            blanket: { key: 'blanket', label: 'Warm blanket', available: 14, par: 20, reorder_threshold: 12, unit: 'pcs', last_receipt_at: '' },
+            mattress_cover: { key: 'mattress_cover', label: 'Mattress cover', available: 12, par: 15, reorder_threshold: 9, unit: 'pcs', last_receipt_at: '' }
         };
     },
 
@@ -1331,13 +1332,99 @@ CapacityService.prototype = {
                     if (Object.prototype.hasOwnProperty.call(stock, k) && parsed[k]) {
                         stock[k].available = parseInt(parsed[k].available, 10);
                         if (isNaN(stock[k].available)) stock[k].available = 0;
+                        if (parsed[k].last_receipt_at) stock[k].last_receipt_at = parsed[k].last_receipt_at;
                     }
                 }
             }
         } catch (e) {}
+        var reqs = this.getReplenishmentRequests();
+        var pendByItem = {};
+        for (var ri = 0; ri < reqs.length; ri++) {
+            if (reqs[ri].status === 'pending') pendByItem[reqs[ri].item_key] = (pendByItem[reqs[ri].item_key] || 0) + reqs[ri].requested_qty;
+        }
         var list = [];
-        for (var sk in stock) if (Object.prototype.hasOwnProperty.call(stock, sk)) list.push(stock[sk]);
+        for (var sk in stock) {
+            if (!Object.prototype.hasOwnProperty.call(stock, sk)) continue;
+            var it = stock[sk];
+            it.pending_replenishment = pendByItem[sk] || 0;
+            it.status = it.available <= it.reorder_threshold ? 'Low stock' : (it.available < it.par ? 'Below par' : 'Healthy');
+            list.push(it);
+        }
         return list;
+    },
+
+    getReplenishmentRequests: function() {
+        var list = [];
+        try {
+            var raw = gs.getProperty('x_2307780_sentin_0.replenish_requests_json', '[]');
+            list = JSON.parse(raw) || [];
+        } catch (e) { list = []; }
+        return list;
+    },
+
+    requestReplenishment: function(itemKey, reqQty, groupName, reason) {
+        if (!this._isManagerAuthorized()) {
+            return { success: false, message: 'Hospital Admin or Manager role required.' };
+        }
+        var stock = this._defaultSupplyStock();
+        if (!stock[itemKey]) return { success: false, message: 'Unknown supply item: ' + itemKey };
+        var qty = Math.max(1, Math.min(100, parseInt(reqQty || '10', 10) || 10));
+        var reqs = this.getReplenishmentRequests();
+        var id = 'REP' + String(new GlideDateTime().getNumericValue()).slice(-6);
+        var entry = {
+            id: id,
+            item_key: itemKey,
+            item_label: stock[itemKey].label,
+            requested_qty: qty,
+            responsible_group: groupName || 'Sentinels - Housekeeping Stores',
+            reason: (reason || 'Replenish toward par level').trim(),
+            requested_by: gs.getUserDisplayName(),
+            requested_at: new GlideDateTime().getDisplayValue(),
+            status: 'pending'
+        };
+        reqs.unshift(entry);
+        if (reqs.length > 20) reqs = reqs.slice(0, 20);
+        gs.setProperty('x_2307780_sentin_0.replenish_requests_json', JSON.stringify(reqs));
+        return { success: true, request: entry, message: 'Replenishment request ' + id + ' created for ' + stock[itemKey].label + ' (+' + qty + ').' };
+    },
+
+    confirmReplenishmentReceipt: function(reqId) {
+        if (!this._isManagerAuthorized()) {
+            return { success: false, message: 'Hospital Admin or Manager role required.' };
+        }
+        var reqs = this.getReplenishmentRequests();
+        var target = null;
+        for (var i = 0; i < reqs.length; i++) {
+            if (reqs[i].id === reqId && reqs[i].status === 'pending') { target = reqs[i]; break; }
+        }
+        if (!target) return { success: false, message: 'Pending replenishment request not found.' };
+        var stock = this._defaultSupplyStock();
+        try {
+            var raw = gs.getProperty('x_2307780_sentin_0.supply_stock_json', '');
+            if (raw) {
+                var parsed = JSON.parse(raw);
+                for (var k in stock) {
+                    if (Object.prototype.hasOwnProperty.call(stock, k) && parsed[k] && typeof parsed[k].available !== 'undefined') {
+                        stock[k].available = parseInt(parsed[k].available, 10) || 0;
+                    }
+                }
+            }
+        } catch (e) {}
+        if (stock[target.item_key]) {
+            stock[target.item_key].available += target.requested_qty;
+            stock[target.item_key].last_receipt_at = new GlideDateTime().getDisplayValue();
+            gs.setProperty('x_2307780_sentin_0.supply_stock_json', JSON.stringify(stock));
+        }
+        target.status = 'received';
+        target.received_at = new GlideDateTime().getDisplayValue();
+        target.received_by = gs.getUserDisplayName();
+        gs.setProperty('x_2307780_sentin_0.replenish_requests_json', JSON.stringify(reqs));
+        return {
+            success: true,
+            message: 'Confirmed receipt of ' + target.id + ' (+' + target.requested_qty + ' ' + target.item_label + '). Stock updated.',
+            supply_stock: this.getSupplyStock(),
+            replenishment_requests: reqs
+        };
     },
 
     replenishSupplyStock: function(itemKey, addQty) {

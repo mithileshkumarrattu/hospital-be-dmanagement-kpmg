@@ -242,8 +242,8 @@
   .folder-body { padding: 8px 20px 18px; }
   .folder-title { margin: 0 0 6px !important; font-size: 19px !important; font-weight: 600 !important; }
   .folder-desc { font-size: 14px; color: #42474C; margin: 0 0 14px; }
-  .sr-surface { background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 26px; padding: 22px; margin-bottom: 22px; }
-  .sr-card { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 18px; padding: 16px; }
+  .sr-surface { background: #E5EEF5; border: 1px solid #CBD9E3; border-radius: 24px; padding: 22px; margin-bottom: 22px; box-shadow: 0 4px 14px rgba(10,40,60,0.06); }
+  .sr-card { background: #FFFFFF; border: 1px solid #CBD9E3; border-radius: 18px; padding: 16px; box-shadow: 0 4px 12px rgba(10,40,60,0.05); }
   .sr-row-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: #FFFFFF; }
   .sr-sec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
   .sr-sec-head h3 { margin: 0 !important; }
