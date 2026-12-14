@@ -78,19 +78,22 @@ ReferralIntakeService.prototype = {
         };
 
         var m;
-        m = rawText.match(/\b(?:Patient(?:\s+Name)?)\s*[:\-]?\s*([A-Za-z][A-Za-z\s.'-]{1,60}?)(?=\s+\b(?:referred|from|for|Mobile|Phone|Reference|Ref|DOB)\b|,|\.|\r?\n|$)/i);
+        m = rawText.match(/\b(?:Patient(?:\s+Name)?)\s*[:\-]?\s*([A-Za-z][A-Za-z\s.'-]{1,60}?)(?=\s+\b(?:referred|from|for|Mobile|Phone|Reference|Ref|DOB|under)\b|\(|,|\.|\r?\n|$)/i);
+        if (!m) {
+            m = rawText.match(/\bTransferring\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){1,3})(?=\s*(?:\(|,|from\b|under\b|contact\b|mobile\b|phone\b|for\b|to\b|\r?\n|$))/i);
+        }
         if (m) proposed.patient_name = m[1].trim();
 
         m = rawText.match(/\b(?:Mobile|Phone|Contact)\s*[:\-]?\s*(\+?[0-9][0-9\s\-()]{6,18}[0-9])/i);
         if (m) proposed.mobile_phone = m[1].trim();
 
-        m = rawText.match(/\b(?:Sending facility|Source facility|Referred from|From)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\s.'&-]{2,60}?)(?=\s+\b(?:for|to|with|Ref|Reference)\b|,|\.|\r?\n|$)/i);
+        m = rawText.match(/\b(?:Sending facility|Source facility|Referred from|From)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\s.'&-]{2,60}?)(?=\s+\b(?:for|to|with|Ref|Reference|under|by|via|Case\s*ID)\b|,|\.|\r?\n|$)/i);
         if (m) proposed.source_facility = m[1].trim();
 
-        m = rawText.match(/\b(?:Referring doctor|Referred by|Doctor)\s*[:\-]?\s*(Dr\.?\s*[A-Za-z][A-Za-z\s.'()-]{1,60})/i);
+        m = rawText.match(/\b(?:Referring doctor|Referred by|Doctor|under|by)\s*[:\-]?\s*(Dr\.?\s*(?:[A-Z]\.\s*)*[A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+){0,2})/i);
         if (m) proposed.referring_doctor = m[1].trim();
 
-        m = rawText.match(/\b(?:Referral\s+reference|Reference|Ref(?:\s*No\.?)?)\b\s*[:\-#]?\s*([A-Za-z0-9][A-Za-z0-9\-_]{2,39})/i);
+        m = rawText.match(/\b(?:Referral\s+reference|Reference|Ref(?:\s*No\.?)?|Case\s*ID)\b\s*(?:is\b\s*)?[:\-#]?\s*([A-Za-z0-9][A-Za-z0-9\-_\/]{2,39})/i);
         if (m) proposed.referral_reference = m[1].trim();
 
         m = rawText.match(/(?:Receiving department requested|Department)\s*[:\-]?\s*([A-Za-z\s]{3,50})/i);
@@ -119,9 +122,25 @@ ReferralIntakeService.prototype = {
         else if (/semi-?private/i.test(rawText)) proposed.requested_tier = 'semi_private';
         else if (/shared|general ward/i.test(rawText)) proposed.requested_tier = 'general_ward';
 
-        if (/\boxygen\b|\bO2\b/i.test(rawText)) proposed.oxygen_required = true;
-        if (/\bventilator\b/i.test(rawText)) proposed.ventilator_required = true;
-        if (/\bisolation\b/i.test(rawText)) proposed.isolation_required = true;
+        var hasPositiveRequirement = function(text, kwRegex) {
+            var re = new RegExp(kwRegex.source, 'gi');
+            var match;
+            while ((match = re.exec(text)) !== null) {
+                var idx = match.index;
+                var beforeAll = text.substring(Math.max(0, idx - 60), idx);
+                var lastBreak = Math.max(beforeAll.lastIndexOf('.'), beforeAll.lastIndexOf(';'), beforeAll.lastIndexOf(','));
+                var clauseBefore = lastBreak >= 0 ? beforeAll.substring(lastBreak + 1) : beforeAll;
+                var afterClause = text.substring(idx + match[0].length, Math.min(text.length, idx + match[0].length + 40));
+                var negBefore = /\b(?:no|not|without|denies|negative\s+for|previously|prior|history\s+of|off|weaned\s+(?:from|off)|pending\s+confirmation)\b/i.test(clauseBefore);
+                var negAfter = /^\s*(?:is\s+)?(?:not\s+required|not\s+needed|pending\s+confirmation|previously)\b/i.test(afterClause);
+                if (!negBefore && !negAfter) return true;
+            }
+            return false;
+        };
+
+        if (hasPositiveRequirement(rawText, /\b(?:oxygen|O2)\b/)) proposed.oxygen_required = true;
+        if (hasPositiveRequirement(rawText, /\b(?:ventilator|intubated)\b/)) proposed.ventilator_required = true;
+        if (hasPositiveRequirement(rawText, /\b(?:isolation|isolated)\b/)) proposed.isolation_required = true;
 
         var hasRx = /\bRx\b|prescription|tablet|mg\b|capsule|syrup/i.test(rawText);
         var hasReferralAuth = !!(proposed.referral_reference || proposed.referring_doctor || /inter-?hospital referral|admission order/i.test(rawText));
@@ -175,7 +194,7 @@ ReferralIntakeService.prototype = {
             return {
                 success: true,
                 coordinator_mode: 'rule_based_coordinator',
-                label: 'Placement Coordinator (Rule-based — AI Agent Studio inactive on lab)',
+                label: 'Placement Coordinator (Rule-based placement check)',
                 steps: steps,
                 missing_fields: missing,
                 compatible_beds: [],
@@ -260,7 +279,7 @@ ReferralIntakeService.prototype = {
             return {
                 success: true,
                 coordinator_mode: 'rule_based_coordinator',
-                label: 'Placement Coordinator (Rule-based — AI Agent Studio inactive on lab)',
+                label: 'Placement Coordinator (Rule-based placement check)',
                 steps: steps,
                 missing_fields: [],
                 compatible_beds: [],
@@ -281,7 +300,7 @@ ReferralIntakeService.prototype = {
         return {
             success: true,
             coordinator_mode: 'rule_based_coordinator',
-            label: 'Placement Coordinator (Rule-based — AI Agent Studio inactive on lab)',
+            label: 'Placement Coordinator (Rule-based placement check)',
             steps: steps,
             missing_fields: [],
             compatible_beds: eligible,

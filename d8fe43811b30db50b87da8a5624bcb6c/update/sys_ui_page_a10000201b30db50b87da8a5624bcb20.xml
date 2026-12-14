@@ -247,23 +247,16 @@
   }
 
   // ── HOME VIEW: Reserved beds + Wards and beds (Compact Bed Map) ─────────────
-  function renderHomeContent() {
-    var host = el('homeWorklists');
-    if (!host) return;
-    if (!state.data) {
-      host.innerHTML = '<div class="sr-card" style="text-align:center;padding:28px;">Loading Hospital Reception... <button type="button" class="hr-btn-secondary" onclick="window.srRetry()">Retry</button></div>';
-      return;
-    }
-
-    var holds = state.data.holds || [];
+  function renderReservedBedsSectionHtml(holds) {
+    var list = holds || [];
     var html = '<section class="sr-surface" aria-label="Reserved beds">';
-    html += '<div class="sr-sec-head"><div><h3>Reserved beds</h3><p class="sr-sub">Prioritized by approaching expiry. Ward nursing confirms physical arrival.</p></div><span class="sr-badge sr-b-held">' + plural(holds.length, 'active reservation', 'active reservations') + '</span></div>';
-    if (holds.length === 0) {
+    html += '<div class="sr-sec-head"><div><h3>Reserved beds</h3><p class="sr-sub">Prioritized by approaching expiry. Ward nursing confirms physical arrival.</p></div><span class="sr-badge sr-b-held">' + plural(list.length, 'active reservation', 'active reservations') + '</span></div>';
+    if (list.length === 0) {
       html += '<div class="sr-card sr-empty">No reserved beds requiring follow-up right now.</div>';
     } else {
       html += '<div class="sr-stack">';
-      for (var i = 0; i < holds.length; i++) {
-        var h = holds[i];
+      for (var i = 0; i < list.length; i++) {
+        var h = list[i];
         var hasPhone = !!(h.contact_phone && h.contact_phone.trim());
         html += '<div class="sr-card sr-row-card"><div>' +
           '<div class="sr-pills-row">' +
@@ -284,6 +277,18 @@
       html += '</div>';
     }
     html += '</section>';
+    return html;
+  }
+
+  function renderHomeContent() {
+    var host = el('homeWorklists');
+    if (!host) return;
+    if (!state.data) {
+      host.innerHTML = '<div class="sr-card" style="text-align:center;padding:28px;">Loading Hospital Reception... <button type="button" class="hr-btn-secondary" onclick="window.srRetry()">Retry</button></div>';
+      return;
+    }
+
+    var html = renderReservedBedsSectionHtml(state.data.holds || []);
 
     // Wards and beds (Unified Compact Bed Map)
     html += renderWardAvailabilityHtml();
@@ -482,7 +487,8 @@
       if (state.queuePrioFilter && q.priority_val !== state.queuePrioFilter) return false;
       return true;
     });
-    var html = '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Waiting list</h3><p class="sr-sub">Ordered by approved priority and queue entry time. Separate from Reserved beds.</p></div>' +
+    var html = renderReservedBedsSectionHtml(state.data.holds || []);
+    html += '<div class="sr-surface"><div class="sr-sec-head"><div><h3>Waiting list</h3><p class="sr-sub">Ordered by approved priority and queue entry time.</p></div>' +
       '<div class="sr-actions-row">' +
       '<select class="sr-input" style="width:auto;" onchange="window.srQueueDept(this.value)"><option value="">All departments</option>';
     var depts = state.data.departments || [];
@@ -1506,7 +1512,7 @@
     var html = '<section class="sr-surface">' +
       '<div class="sr-sec-head"><div><h3>Doctor admission requests</h3><p class="sr-sub">Process clinical admission requests, review external referrals, and allocate beds.</p></div>' +
       '<div class="sr-actions-row">' +
-        '<button type="button" class="hr-btn-primary" onclick="window.srToggleReferral()">' + (state.refOpen ? 'Close referral review' : 'Review referral (AI)') + '</button>' +
+        '<button type="button" class="hr-btn-primary" onclick="window.srToggleReferral()">' + (state.refOpen ? 'Close referral review' : 'Review external referral') + '</button>' +
         '<button type="button" class="hr-btn-secondary" onclick="window.srStartAdmission()">Direct Referral / Emergency Admission</button>' +
         '<button type="button" class="hr-btn-secondary" onclick="window.srGoHome()">← Back</button>' +
       '</div></div>';
@@ -1523,16 +1529,16 @@
       var stp3 = !!(state.refCoord && state.refCoord.steps && state.refCoord.steps.length >= 3);
       var stp4 = !!(state.refCoord && state.refCoord.proposal && (state.refCoord.proposal.action === 'reserve_bed' || state.refCoord.proposal.action === 'waitlist'));
       html += '<div class="sr-card" style="margin-bottom:16px;border-color:#032D42;background:#FFFFFF;">' +
-        '<div class="sr-sec-head"><div><h4>External referral intake &amp; AI extraction</h4><p class="sr-sub">Paste referral details to extract requirements automatically, then review and run Placement Coordinator.</p></div><button type="button" class="hr-btn-secondary" onclick="window.srToggleReferral()">Close</button></div>' +
+        '<div class="sr-sec-head"><div><h4>External referral intake &amp; prefill</h4><p class="sr-sub">Paste referral details to prefill fields, then review and check placement rules.</p></div><button type="button" class="hr-btn-secondary" onclick="window.srToggleReferral()">Close</button></div>' +
         '<div style="background:#F1F5F9;border:1px solid #CBD9E3;border-radius:14px;padding:12px;margin-bottom:14px;">' +
-          '<label class="sr-lbl" for="srRefText">Paste referral note (optional AI pre-fill)</label>' +
-          '<textarea id="srRefText" class="sr-input" rows="2" placeholder="e.g., Patient Rohan Verma referred from City Hospital for General Surgery (surgical), isolation required. Ref REF-1029." oninput="window.srRefTextInput(this.value)">' + esc(state.refText || '') + '</textarea>' +
-          '<div style="margin-top:8px;"><button type="button" class="hr-btn-primary" onclick="window.srRefExtractText()">✦ Extract referral details</button></div>' +
+          '<label class="sr-lbl" for="srRefText">Paste referral note (optional rule-based prefill)</label>' +
+          '<textarea id="srRefText" class="sr-input" rows="2" placeholder="e.g., Transferring Ananya Sharma (contact: 9848012345) from Apollo Health City under Dr. Karthik Rao. Case ID is EXT-884." oninput="window.srRefTextInput(this.value)">' + esc(state.refText || '') + '</textarea>' +
+          '<div style="margin-top:8px;"><button type="button" class="hr-btn-primary" onclick="window.srRefExtractText()">Fill from note</button></div>' +
         '</div>' +
         '<div class="sr-grid-2">' +
           '<div><label class="sr-lbl">Patient name *</label><input class="sr-input" value="' + esc(rd.patient_name) + '" oninput="window.srRefField(\'patient_name\',this.value)" /></div>' +
           '<div><label class="sr-lbl">Mobile phone *</label><input class="sr-input" value="' + esc(rd.mobile_phone) + '" oninput="window.srRefField(\'mobile_phone\',this.value)" /></div>' +
-          '<div><label class="sr-lbl">Referral reference *</label><input class="sr-input" value="' + esc(rd.referral_reference) + '" oninput="window.srRefField(\'referral_reference\',this.value)" /></div>' +
+          '<div><label class="sr-lbl">Referring hospital\'s case ID *</label><input class="sr-input" value="' + esc(rd.referral_reference) + '" oninput="window.srRefField(\'referral_reference\',this.value)" /></div>' +
           '<div><label class="sr-lbl">Sending facility</label><input class="sr-input" value="' + esc(rd.source_facility) + '" oninput="window.srRefField(\'source_facility\',this.value)" /></div>' +
           '<div><label class="sr-lbl">Referring doctor</label><input class="sr-input" value="' + esc(rd.referring_doctor) + '" oninput="window.srRefField(\'referring_doctor\',this.value)" /></div>' +
           '<div><label class="sr-lbl">Receiving department *</label><select class="sr-input" onchange="window.srRefField(\'department_id\',this.value)">' + rDeptOpts + '</select></div>' +
@@ -1544,7 +1550,7 @@
           '<label><input type="checkbox" ' + (rd.isolation_required ? 'checked' : '') + ' onchange="window.srRefField(\'isolation_required\',this.checked)" /> Isolation</label>' +
         '</div>' +
         '<div class="sr-actions-row" style="margin-top:12px;">' +
-          '<button type="button" class="hr-btn-primary" onclick="window.srRunCoordinator()">Run Placement Coordinator</button>' +
+          '<button type="button" class="hr-btn-primary" onclick="window.srRunCoordinator()">Check placement rules</button>' +
         '</div>';
 
       if (state.refCoord) {
@@ -1881,16 +1887,17 @@
       state.refExtract = res;
       var p = res.proposed || {};
       var d = state.refDraft;
-      if (!d.patient_name && p.patient_name) d.patient_name = p.patient_name;
-      if (!d.mobile_phone && p.mobile_phone) d.mobile_phone = p.mobile_phone;
-      if (!d.source_facility && p.source_facility) d.source_facility = p.source_facility;
-      if (!d.referring_doctor && p.referring_doctor) d.referring_doctor = p.referring_doctor;
-      if (!d.referral_reference && p.referral_reference) d.referral_reference = p.referral_reference;
-      if (!d.department_id && p.department_id) { d.department_id = p.department_id; d.department_name = p.department_name || ''; }
-      if (p.care_level) d.care_level = p.care_level;
-      d.oxygen_required = d.oxygen_required || !!p.oxygen_required;
-      d.ventilator_required = d.ventilator_required || !!p.ventilator_required;
-      d.isolation_required = d.isolation_required || !!p.isolation_required;
+      d.patient_name = p.patient_name || '';
+      d.mobile_phone = p.mobile_phone || '';
+      d.source_facility = p.source_facility || '';
+      d.referring_doctor = p.referring_doctor || '';
+      d.referral_reference = p.referral_reference || '';
+      d.department_id = p.department_id || '';
+      d.department_name = p.department_name || '';
+      d.care_level = p.care_level || 'general';
+      d.oxygen_required = !!p.oxygen_required;
+      d.ventilator_required = !!p.ventilator_required;
+      d.isolation_required = !!p.isolation_required;
       d.is_prescription_only = !!res.is_prescription_only;
       renderRequestsView();
     });
