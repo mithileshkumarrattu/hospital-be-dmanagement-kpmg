@@ -171,7 +171,7 @@
     var rail = '<aside class="cp-rail' + (state.navOpen ? ' open' : '') + '" aria-label="Administration sections">' +
       '<div class="cp-rail-brand">' +
         '<div class="cp-brand-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke="#62D84E" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/><rect x="14" y="14" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/></svg></div>' +
-        '<div><div style="font-weight:700;font-size:14.5px;color:#FFFFFF;">Sentinels</div><div style="font-size:11px;color:#9EC5DA;">Operations &amp; Capacity</div></div>' +
+        '<div><div style="font-weight:700;font-size:14.5px;color:#FFFFFF;">Hospital</div><div style="font-size:11px;color:#9EC5DA;">Operations &amp; Capacity</div></div>' +
       '</div>' +
       '<nav class="cp-rail-nav">';
     for (var ni = 0; ni < navItems.length; ni++) {
@@ -445,35 +445,6 @@
       }
       h += '</section>';
 
-      var sim = state.simParams;
-      h += '<section class="cp-card"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;"><h2 class="cp-h2">Capacity simulator <span class="cp-pill">Isolated Simulation · No live writes</span></h2>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpResetSim()">Reset scenario</button>' +
-          '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpRunSim()">Run simulation</button>' +
-          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpExplainSim()"' + (state.simAiBusy ? ' disabled' : '') + '>' + (state.simAiBusy ? 'Explaining...' : 'Explain scenario') + '</button>' +
-        '</div></div>' +
-        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0;">' +
-          '<div><label class="cp-kpi-lbl">Additional admissions (+' + esc(sim.add_admissions) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.add_admissions) + '" style="width:100%;" oninput="window.cpSetSim(\'add_admissions\',this.value)" /></div>' +
-          '<div><label class="cp-kpi-lbl">Delayed departures (+' + esc(sim.delayed_departures) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.delayed_departures) + '" style="width:100%;" oninput="window.cpSetSim(\'delayed_departures\',this.value)" /></div>' +
-          '<div><label class="cp-kpi-lbl">Unavailable beds (-' + esc(sim.unavailable_beds) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.unavailable_beds) + '" style="width:100%;" oninput="window.cpSetSim(\'unavailable_beds\',this.value)" /></div>' +
-          '<div><label class="cp-kpi-lbl">Maintenance resolved (+' + esc(sim.resolved_maint) + ')</label><input type="range" min="0" max="5" value="' + esc(sim.resolved_maint) + '" style="width:100%;" oninput="window.cpSetSim(\'resolved_maint\',this.value)" /></div>' +
-          '<div><label class="cp-kpi-lbl">Cleaning/Checks done (+' + esc(sim.completed_inspections) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.completed_inspections) + '" style="width:100%;" oninput="window.cpSetSim(\'completed_inspections\',this.value)" /></div>' +
-          '<div style="display:flex;align-items:center;gap:8px;padding-top:14px;"><input id="cpSimFlex" type="checkbox"' + (sim.use_flexible ? ' checked' : '') + ' onchange="window.cpSetSim(\'use_flexible\',this.checked)" /><label for="cpSimFlex" style="font-weight:600;">Allow Flexible ward beds</label></div>' +
-        '</div>';
-      if (state.simRes) {
-        var sr = state.simRes;
-        h += '<div class="cp-kpi-row" style="margin-top:8px;">' +
-          '<div class="cp-kpi-card"><div class="cp-kpi-lbl">Current ready</div><div class="cp-kpi-val">' + esc(sr.current.ready) + '</div></div>' +
-          '<div class="cp-kpi-card cp-k-green"><div class="cp-kpi-lbl">Simulated ready</div><div class="cp-kpi-val">' + esc(sr.simulated.ready) + '</div><div class="cp-kpi-sub">Delta: ' + (sr.delta.ready >= 0 ? '+' : '') + esc(sr.delta.ready) + '</div></div>' +
-          '<div class="cp-kpi-card"><div class="cp-kpi-lbl">Simulated demand</div><div class="cp-kpi-val">' + esc(sr.simulated.waiting) + '</div><div class="cp-kpi-sub">Delta: +' + esc(sr.delta.waiting) + '</div></div>' +
-          '<div class="cp-kpi-card ' + (sr.simulated.shortfall > 0 ? 'cp-k-red' : 'cp-k-green') + '"><div class="cp-kpi-lbl">Projected shortfall</div><div class="cp-kpi-val">' + esc(sr.simulated.shortfall) + '</div><div class="cp-kpi-sub">' + esc(sr.limiting_constraint) + '</div></div>' +
-        '</div>';
-      }
-      if (state.simAi) {
-        h += '<div class="cp-card" style="background:#F3F8FC;border-color:#032F3E;margin-top:10px;"><strong>Scenario Analysis (' + esc(state.simAi.mode === 'now_assist' ? 'Now Assist summary' : 'Calculated scenario') + ')</strong><div style="margin-top:6px;font-size:13.5px;">' + esc(state.simAi.explanation) + '</div></div>';
-      }
-      h += '</section>';
-
     } else if (state.tab === 'activity') {
       var em = d.email_status || {};
       var acts = (d.recent_activity || []).filter(function(a) {
@@ -630,22 +601,24 @@
     renderDrawer();
     callAjax('summarizeBottlenecks', { sysparm_dept_id: state.filters.dept, sysparm_ward_id: state.filters.ward }, function(res) {
       state.drawerBusy = false;
+      var cleanLayman = function(s) {
+        return String(s || '').replace(/\s*\(ev_[a-z0-9_]+\)/gi, '').replace(/\s*\[ev_[a-z0-9_]+\]/gi, '').trim();
+      };
       var obs = (res && res.observations) || [];
-      var first = obs.length > 0 ? obs[0].text : ((res && res.summary && res.summary[0]) || 'No active bottlenecks in current scope.');
+      var first = obs.length > 0 ? cleanLayman(obs[0].text) : ((res && res.summary && cleanLayman(res.summary[0])) || 'No active bottlenecks in current scope.');
       var fst = obs.length > 0 ? (obs[0].filter_state || '') : '';
       var actId = ''; var actLbl = '';
       if (fst === 'awaiting_cleaning') { actId = 'rebalance_cleaner'; actLbl = 'Dispatch / balance cleaner'; }
       else if (fst === 'out_of_use') { actId = 'escalate_maint'; actLbl = 'Escalate overdue fault'; }
       else if ((state.data && state.data.demand || []).length > 0) { actId = 'auto_match_waiting'; actLbl = 'Auto-match waiting queue'; }
       var checks = [];
-      for (var i = 0; i < obs.length; i++) checks.push(obs[i].text);
-      if (res && res.invocation_ref) checks.push('Source ref: ' + res.invocation_ref);
+      for (var i = 0; i < obs.length; i++) checks.push(cleanLayman(obs[i].text));
       state.drawer = {
         kind: 'ai',
         title: 'Operational Bottleneck Analysis',
         modeLabel: (res && res.mode === 'now_assist') ? 'Now Assist summary' : 'Calculated summary',
         conclusion: first,
-        consequence: obs.length > 1 ? (obs.length + ' findings ranked by waiting impact and unresolved age.') : '',
+        consequence: obs.length > 1 ? (obs.length + ' key findings prioritized by patient impact and wait time.') : '',
         owner: fst === 'awaiting_cleaning' ? 'Housekeeping' : (fst === 'out_of_use' ? 'Maintenance' : 'Hospital Operations'),
         checks: checks,
         actionId: actId,

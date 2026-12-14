@@ -2,7 +2,7 @@
     <sys_ui_page action="INSERT_OR_UPDATE">
         <category>general</category>
         <client_script><![CDATA[(function() {
-  document.title = 'Sentinels — Hospital Bed Operations';
+  document.title = 'Hospital Bed Operations';
   if (window.__SENTINELS_REDIRECT__) {
     window.location.replace(window.__SENTINELS_REDIRECT__);
   }
@@ -109,7 +109,7 @@
       <div class="sh-notice" style="background:#FFFFFF;border-color:#DCE5EC;">
         <div>
           <h2 style="margin:0 0 4px;">Opening ${jvar_sel_title}...</h2>
-          <div class="sh-meta">Continuing to your authorized Sentinels workspace.</div>
+          <div class="sh-meta">Continuing to your authorized hospital workspace.</div>
         </div>
         <a class="sh-btn sh-btn-pri" href="${jvar_redirect}">Continue ↗</a>
       </div>
@@ -126,13 +126,13 @@
             </svg>
           </div>
           <div>
-            <h1>Sentinels Hospital Operations</h1>
+            <h1>Hospital Operations</h1>
             <j:choose>
               <j:when test="${jvar_logged_in}">
                 <div class="sh-meta">Signed in as&#160;<strong>${jvar_user_name}</strong>&#160;· Choose a workspace</div>
               </j:when>
               <j:otherwise>
-                <div class="sh-meta">Choose your role to sign in and open your Sentinels workspace</div>
+                <div class="sh-meta">Choose your role to sign in and open your hospital workspace</div>
               </j:otherwise>
             </j:choose>
           </div>

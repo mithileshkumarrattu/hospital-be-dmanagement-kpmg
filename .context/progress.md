@@ -218,6 +218,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -231,6 +236,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -244,6 +254,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -257,6 +272,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 09:38] Final Agentic AI Coordinator, What-If Simulator & UI Redesign Complete
@@ -270,6 +290,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -283,6 +308,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -296,6 +326,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -309,6 +344,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 01:30] Auto-Nursing, Modern Family Mobile Companion, Service Catalog, Flow & Live AI Complete
@@ -323,6 +363,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -336,6 +381,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -349,6 +399,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -362,6 +417,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 09:38] Final Agentic AI Coordinator, What-If Simulator & UI Redesign Complete
@@ -375,6 +435,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -388,6 +453,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -401,6 +471,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -414,6 +489,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 
@@ -429,6 +509,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -442,6 +527,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -455,6 +545,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -468,6 +563,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 09:38] Final Agentic AI Coordinator, What-If Simulator & UI Redesign Complete
@@ -481,6 +581,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -494,6 +599,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -507,6 +617,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -520,6 +635,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 01:30] Auto-Nursing, Modern Family Mobile Companion, Service Catalog, Flow & Live AI Complete
@@ -534,6 +654,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -547,6 +672,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -560,6 +690,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -573,6 +708,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 09:38] Final Agentic AI Coordinator, What-If Simulator & UI Redesign Complete
@@ -586,6 +726,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -599,6 +744,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -612,6 +762,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -625,6 +780,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 
@@ -639,6 +799,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -652,6 +817,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -665,6 +835,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -678,6 +853,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 09:38] Final Agentic AI Coordinator, What-If Simulator & UI Redesign Complete
@@ -691,6 +871,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -704,6 +889,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -717,6 +907,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -730,6 +925,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 01:30] Auto-Nursing, Modern Family Mobile Companion, Service Catalog, Flow & Live AI Complete
@@ -744,6 +944,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -757,6 +962,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -770,6 +980,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -783,6 +998,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 09:38] Final Agentic AI Coordinator, What-If Simulator & UI Redesign Complete
@@ -796,6 +1016,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -809,6 +1034,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -822,6 +1052,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -835,6 +1070,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 
@@ -849,6 +1089,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -862,6 +1107,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -875,6 +1125,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -888,6 +1143,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 09:38] Final Agentic AI Coordinator, What-If Simulator & UI Redesign Complete
@@ -901,6 +1161,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -914,6 +1179,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -927,6 +1197,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -940,6 +1215,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 01:30] Auto-Nursing, Modern Family Mobile Companion, Service Catalog, Flow & Live AI Complete
@@ -954,6 +1234,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -967,6 +1252,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -980,6 +1270,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -993,6 +1288,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 09:38] Final Agentic AI Coordinator, What-If Simulator & UI Redesign Complete
@@ -1006,6 +1306,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -1019,6 +1324,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-13 23:16] Final Stabilization, Native Agent Studio Execution, Replenishment & Contrast Complete
@@ -1032,6 +1342,11 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.
 
 ## [2026-12-14 09:45] Horizon Hospital Administration & AI Release Complete
@@ -1045,4 +1360,9 @@
 - **[BUILT] Reception 3rd Card (`hsp_reception.do`)**: `Waiting list & reservations` card now renders both **Reserved beds** and **Waiting list** via `renderReservedBedsSectionHtml()`.
 - **[BUILT] Referral Intake Extraction & UI Labels (`ReferralIntakeService`, `hsp_reception.do`)**: Fixed free-form Note A (`Ananya Sharma`, `9848012345`, `EXT-884`, `Apollo Health City`, `Dr. Karthik Rao`) and Note B negation guard (`Vikram Desai`, `RH/26-018`, `Sunrise Clinic`, `Dr. A. Roy`, O2/Vent/Iso unchecked), in-place `Fill from note` overwrite, and honest rule-based labels.
 - **[BUILT] Selective Cleanup & Logical Demo Seed (`sentinels-lab`, rollback `65d1dc93b18d13107f4424e232b0af9b`, verifier `7d1ec89f-763f-473f-82c0-d6bd9f4e3c22`)**: Cleared stale test records; seeded `MED-F1` (Priya Menon + `hsp_attendant_a`), `SUR-M1` (Vikram Nair), `HDU-M1` (Rohan Kulkarni reserved), `HDU-F1` (`BWK0100111` awaiting nurse check), `HDU-X1` (`BWK0100112` maintenance), leaving 13 beds Ready (`MED-M1`, `MED-M2`, `MED-X1`, `MED-X2` free for live recording).
+
+## [2026-12-14 15:37] Pre-Recording Bounded Prep, Role Logins, Simulator Removal & Layman AI Complete
+- **[BUILT] Private Backup & Appointment Cleanup (`SENTINELS-PS24-R1`)**: Backed up all 10 tables (`backup_ps24_r1.json`); deleted all 11 old appointments (`APT100043..APT100053`), stale admissions/work/events, and 15 synthetic patients.
+- **[BUILT] Layman AI, Branding & Escalate Fix (`hsp_home.do`, `hsp_reception.do`, `hsp_capacity.do`, `CapacityService`, rollback `de474153b10953107f4424e232b0af99`)**: Replaced visible `Sentinels` text with `Hospital` / `Hospital Operations`, removed `Capacity simulator`, fixed `resolveBottleneck('escalate_maint')`, and cleaned drawer bullets.
+- **[BUILT] Independent Role Logins & Scenario (`59e5a73f-8e75-417c-b658-a6f9223ef301`)**: Verified `hsp_reception_lab` (`hsp_reception.do`) and `hsp_doc_warda_lab` (`hsp_doctor.do`) with native login and cross-role denial; seeded 8 OPD visits (`APT100054`–`APT100061`), 18-bed scenario, and `ADM0100067` (`Leela Iyer` waiting for `HDU-X2`); verified `Now Assist summary` live.
 - **[LEFT TO DO]**: Record final demo video before December 15, 2026 instance deactivation and submit before December 17, 2026 5:00 PM IST.

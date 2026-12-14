@@ -1318,7 +1318,7 @@
         }
       }
       h += '<div class="sr-card sr-stack">' +
-        '<div><strong>' + (grants.length > 0 ? 'Add or replace attendant pass' : 'Issue attendant digital pass') + '</strong><div class="sr-meta">Enter the attendant\'s mobile number. Sentinels provisions their login and generates a 15-minute one-time activation code.</div></div>' +
+        '<div><strong>' + (grants.length > 0 ? 'Add or replace attendant pass' : 'Issue attendant digital pass') + '</strong><div class="sr-meta">Enter the attendant\'s mobile number. The hospital system provisions their login and generates a 15-minute one-time activation code.</div></div>' +
         '<div class="sr-grid-2">' +
           '<div><label class="sr-lbl" for="attName">Attendant name *</label><input id="attName" type="text" class="sr-input" placeholder="e.g., Meena Patel" /></div>' +
           '<div><label class="sr-lbl" for="attMobile">Attendant mobile (login ID) *</label><input id="attMobile" type="text" class="sr-input" placeholder="10-digit mobile" /></div>' +

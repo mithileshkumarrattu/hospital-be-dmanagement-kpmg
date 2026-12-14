@@ -1533,8 +1533,8 @@ CapacityService.prototype = {
         }
         if (act === 'escalate_maint') {
             var mgr = new GlideRecord('x_2307780_sentin_0_bed_work');
-            mgr.addQuery('work_type', 'IN', 'bed_repair,fault');
-            mgr.addQuery('work_state', 'IN', 'open,assigned,in_progress');
+            mgr.addQuery('work_type', 'IN', 'maintenance_repair,bed_repair,fault');
+            mgr.addQuery('active', true);
             mgr.setLimit(10);
             mgr.query();
             var escCount = 0;
