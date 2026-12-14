@@ -314,7 +314,14 @@ CapacityService.prototype = {
                 cause: bwGr.getDisplayValue('work_type') + ' (' + bwGr.getDisplayValue('state') + ')',
                 since: bwGr.getDisplayValue('planned_at') || bwGr.getDisplayValue('sys_created_on') || 'Unknown',
                 age_min: ageMin,
-                elapsed_label: ageMin === null ? 'Unknown age' : (ageMin + ' min (target ' + targetMin + 'm)'),
+                sla_target_min: (targetMin && targetMin > 0) ? targetMin : null,
+                elapsed_label: ageMin === null ? 'Unknown age' : ((function(m) {
+                    var d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), r = m % 60, p = [];
+                    if (d > 0) p.push(d + 'd');
+                    if (h > 0 || d > 0) p.push(h + 'h');
+                    p.push(r + 'm');
+                    return p.join(' ');
+                })(ageMin) + (targetMin && targetMin > 0 ? (' (' + targetMin + 'm target)') : '')),
                 overdue: isOverdue,
                 escalated: parseInt(bwGr.getValue('escalation') || '0', 10) > 0,
                 owner: owner,
@@ -628,6 +635,36 @@ CapacityService.prototype = {
             }
         ];
 
+        var recentActivity = [];
+        var evAct = new GlideRecord('x_2307780_sentin_0_op_event');
+        evAct.orderByDesc('sys_created_on');
+        evAct.setLimit(30);
+        evAct.query();
+        while (evAct.next()) {
+            var et = evAct.getValue('event_type') || '';
+            var cat = 'placement';
+            if (/clean|turnover|linen|service|ready/i.test(et)) cat = 'turnover';
+            else if (/escalat|maint|fault|breach/i.test(et)) cat = 'escalation';
+            else if (/ai|coord|priority_inspection/i.test(et)) cat = 'ai';
+            recentActivity.push({
+                sys_id: evAct.getUniqueValue(),
+                event_type: et,
+                category: cat,
+                summary: evAct.getValue('summary') || et,
+                occurred_at: evAct.getDisplayValue('sys_created_on') || '',
+                actor_name: evAct.getDisplayValue('actor_user') || evAct.getValue('actor_kind') || 'System',
+                bed_code: evAct.getDisplayValue('bed') || '',
+                adm_number: evAct.getDisplayValue('admission') || ''
+            });
+        }
+
+        var distinctDelayBeds = {};
+        for (var dbi = 0; dbi < delays.length; dbi++) {
+            if (delays[dbi].bed_id) distinctDelayBeds[delays[dbi].bed_id] = true;
+        }
+        var distinctAffectedBeds = 0;
+        for (var dbk in distinctDelayBeds) if (Object.prototype.hasOwnProperty.call(distinctDelayBeds, dbk)) distinctAffectedBeds++;
+
         return {
             authorized: true,
             as_of: nowDT.getDisplayValue(),
@@ -638,10 +675,10 @@ CapacityService.prototype = {
             counts: counts,
             utilization_pct: utilPct,
             utilization_label: utilLabel,
-            supply_stock: this.getSupplyStock(),
-            replenishment_requests: this.getReplenishmentRequests(),
+            distinct_affected_beds: distinctAffectedBeds,
             demand: demand,
             delays: delays,
+            recent_activity: recentActivity,
             ward_comparison: wardComp,
             movement_today: mv,
             time_and_utilization: {
@@ -1547,6 +1584,67 @@ CapacityService.prototype = {
             active_housekeeping_and_service: openClean,
             awaiting_nurse_check: awaitingCheck,
             summary: expDisch + ' stay(s) expected for discharge today, ' + openClean + ' active housekeeping/service task(s), and ' + awaitingCheck + ' bed(s) awaiting nurse readiness sign-off.'
+        };
+    },
+
+    simulatePendingChecksPass: function(deptFilter, wardFilter) {
+        if (!this._isManagerAuthorized()) return { authorized: false, success: false, message: 'Manager role required.' };
+        var snap = this.getDashboardSnapshot(deptFilter || '', wardFilter || '', '', '');
+        var handler = new x_2307780_sentin_0.BedOpsCommandHandler();
+        var checkBeds = [];
+        for (var wi = 0; wi < (snap.scoped_wards || []).length; wi++) {
+            var wd = snap.scoped_wards[wi];
+            for (var ri = 0; ri < (wd.rooms || []).length; ri++) {
+                var beds = wd.rooms[ri].beds || [];
+                for (var bi = 0; bi < beds.length; bi++) {
+                    if (beds[bi].state_key === 'awaiting_nurse_check') {
+                        checkBeds.push({
+                            bed_id: beds[bi].sys_id,
+                            bed_code: beds[bi].bed_code,
+                            ward_name: wd.name,
+                            department_id: wd.department_id
+                        });
+                    }
+                }
+            }
+        }
+        var usedBeds = {};
+        var potentialMatches = [];
+        var demand = snap.demand || [];
+        for (var di = 0; di < demand.length; di++) {
+            var dm = demand[di];
+            if (!dm.adm_id) continue;
+            var admGr = new GlideRecord('x_2307780_sentin_0_adm');
+            if (!admGr.get(dm.adm_id)) continue;
+            var patGr = admGr.patient.getRefRecord();
+            var reqObj = {
+                department: admGr.getValue('department') || '',
+                care_level: admGr.getValue('requested_care_level') || 'general',
+                accept_alt_care: admGr.getValue('accept_alt_care') == '1',
+                requires_oxygen: admGr.getValue('requires_oxygen') == '1',
+                requires_ventilator: admGr.getValue('requires_ventilator') == '1',
+                requires_isolation: admGr.getValue('requires_isolation') == '1',
+                patient_gender: patGr.isValidRecord() ? (patGr.getValue('gender') || '') : ''
+            };
+            for (var ci = 0; ci < checkBeds.length; ci++) {
+                var cb = checkBeds[ci];
+                if (usedBeds[cb.bed_id]) continue;
+                var deptOk = handler._isDepartmentCompatible ? handler._isDepartmentCompatible(cb.department_id, reqObj) : (cb.department_id === reqObj.department);
+                if (!deptOk) continue;
+                usedBeds[cb.bed_id] = true;
+                potentialMatches.push({ adm_number: dm.adm_number, bed_code: cb.bed_code, ward_name: cb.ward_name });
+                break;
+            }
+        }
+        return {
+            authorized: true,
+            success: true,
+            is_simulation: true,
+            awaiting_check_count: checkBeds.length,
+            awaiting_check_beds: checkBeds,
+            potentially_matched_waiting: potentialMatches.length,
+            remaining_waiting: Math.max(0, demand.length - potentialMatches.length),
+            potential_matches: potentialMatches
         };
     },
 

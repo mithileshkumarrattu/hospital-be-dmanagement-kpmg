@@ -115,56 +115,14 @@ CapacityAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
         }
     },
 
-    replenishSupplyStock: function() {
+    simulatePendingChecksPass: function() {
         try {
-            return this._json(new x_2307780_sentin_0.CapacityService().replenishSupplyStock(
-                this.getParameter('sysparm_item_key') || '',
-                this.getParameter('sysparm_qty') || '10'
+            return this._json(new x_2307780_sentin_0.CapacityService().simulatePendingChecksPass(
+                this.getParameter('sysparm_dept_id') || '',
+                this.getParameter('sysparm_ward_id') || ''
             ));
         } catch (ex) {
-            return this._json({ success: false, message: 'Restock failed: ' + ex.message });
-        }
-    },
-
-    requestReplenishment: function() {
-        try {
-            return this._json(new x_2307780_sentin_0.CapacityService().requestReplenishment(
-                this.getParameter('sysparm_item_key') || '',
-                this.getParameter('sysparm_qty') || '10',
-                this.getParameter('sysparm_group') || '',
-                this.getParameter('sysparm_reason') || ''
-            ));
-        } catch (ex) {
-            return this._json({ success: false, message: 'Replenishment request failed: ' + ex.message });
-        }
-    },
-
-    confirmReplenishmentReceipt: function() {
-        try {
-            return this._json(new x_2307780_sentin_0.CapacityService().confirmReplenishmentReceipt(
-                this.getParameter('sysparm_req_id') || ''
-            ));
-        } catch (ex) {
-            return this._json({ success: false, message: 'Receipt confirmation failed: ' + ex.message });
-        }
-    },
-
-    resolveBottleneck: function() {
-        try {
-            return this._json(new x_2307780_sentin_0.CapacityService().resolveBottleneck(
-                this.getParameter('sysparm_action_type') || '',
-                this.getParameter('sysparm_target_id') || ''
-            ));
-        } catch (ex) {
-            return this._json({ success: false, message: 'Resolve bottleneck failed: ' + ex.message });
-        }
-    },
-
-    getTurnoverCoordinatorBrief: function() {
-        try {
-            return this._json(new x_2307780_sentin_0.CapacityService().getTurnoverCoordinatorBrief());
-        } catch (ex) {
-            return this._json({ success: false, message: 'Turnover brief failed: ' + ex.message });
+            return this._json({ success: false, message: 'Simulation failed: ' + ex.message });
         }
     },
 

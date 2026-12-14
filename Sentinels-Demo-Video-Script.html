@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sentinels — 7-Minute Hackathon Demo Video Script (Two Presenters)</title>
+<style>
+  :root {
+    --bg: #edf3f8;
+    --surface: #e5eef5;
+    --card: #ffffff;
+    --navy: #032f3e;
+    --teal: #074c60;
+    --green: #046e00;
+    --green-soft: #d9f5df;
+    --blue-soft: #d8edff;
+    --amber-soft: #ffe6be;
+    --purple-soft: #e9dfff;
+    --text: #102b36;
+    --muted: #4c6270;
+    --border: #cbd9e3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+  .hero {
+    background: linear-gradient(135deg, #032f3e 0%, #074c60 100%);
+    color: #ffffff;
+    border-radius: 22px;
+    padding: 28px 30px;
+    margin-bottom: 22px;
+    box-shadow: 0 10px 28px rgba(3, 47, 62, 0.18);
+  }
+  .hero h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.2; }
+  .hero p { margin: 0; color: #d5ecff; font-size: 14.5px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    background: rgba(255,255,255,0.14); color: #ffffff; border: 1px solid rgba(255,255,255,0.22);
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
+  @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+    padding: 20px; box-shadow: 0 4px 12px rgba(10, 40, 60, 0.06);
+  }
+  .card h2, .card h3 { margin: 0 0 10px; color: var(--navy); }
+  .section-band {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 22px;
+    padding: 20px; margin-bottom: 20px;
+  }
+  .scene {
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+    padding: 20px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(10, 40, 60, 0.05);
+  }
+  .scene:last-child { margin-bottom: 0; }
+  .scene-head {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border);
+  }
+  .time-badge {
+    background: var(--navy); color: #ffffff; font-weight: 700; font-size: 12.5px;
+    padding: 5px 12px; border-radius: 999px;
+  }
+  .speaker-badge {
+    font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 999px;
+  }
+  .sp1 { background: var(--blue-soft); color: #075985; }
+  .sp2 { background: var(--green-soft); color: var(--green); }
+  .sp-both { background: var(--purple-soft); color: #5b21b6; }
+  .url-bar {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px; background: #f1f5f9; border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; color: var(--navy);
+    word-break: break-all;
+  }
+  .cols { display: grid; grid-template-columns: 1fr 1.35fr; gap: 18px; }
+  @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
+  .screen-box {
+    background: #f8fbfd; border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+  }
+  .screen-box h4, .voice-box h4 {
+    margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+  }
+  .voice-box {
+    background: #ffffff; border-left: 4px solid var(--navy); padding: 4px 0 4px 16px;
+  }
+  .cue {
+    display: inline-block; background: var(--amber-soft); color: #92400e;
+    font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-bottom: 6px;
+  }
+  ul.tight { margin: 6px 0 0 18px; padding: 0; }
+  ul.tight li { margin-bottom: 5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; background: #f8fbfd; }
+  .quote { font-size: 15px; color: var(--text); margin: 0 0 10px; }
+  .note { background: var(--green-soft); border: 1px solid #86efac; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; color: #064e3b; }
+  @media print { body { background: #ffffff; } .section-band { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>Sentinels — Hospital Bed &amp; Ward Occupancy Management System</h1>
+    <p>7-Minute Two-Presenter Hackathon Build Submission Script &amp; Shot-by-Shot Storyboard (Problem Statement #24 · ServiceNow University India)</p>
+    <div class="pill-row">
+      <span class="pill">Total Target Runtime: 7:00 (Rule limit: &le; 10:00)</span>
+      <span class="pill">Live Demo Share: ~71% (5:00 of 7:00)</span>
+      <span class="pill">Presenters: Speaker 1 (Product &amp; Clinical Flow) + Speaker 2 (AI, Ops &amp; Architecture)</span>
+      <span class="pill">Instance: sya-nov-1768-0003.lab.service-now.com</span>
+    </div>
+  </header>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Pre-Recording Checklist (2 Minutes Before Hit Record)</h3>
+      <ul class="tight">
+        <li><strong>Clean Start State</strong>: Open <code>hsp_capacity.do</code> &rarr; confirm all 9 wards (General Medicine, General Surgery, Critical Care &times; Male/Female/Flexible = 18 beds) are visible, and keep <strong>one waiting admission</strong> ready for the AI Placement Coordinator demo (or create it live in Scene 3).</li>
+        <li><strong>Pre-Opened Browser Tabs (1440&times;900 or 1366&times;768, 100% zoom)</strong>:
+          <br/>Tab 1: <code>hsp_home.do</code> | Tab 2: <code>hsp_reception.do</code> | Tab 3: <code>hsp_doctor.do</code> | Tab 4: <code>hsp_nurse.do</code> | Tab 5: <code>hsp_family.do</code> (mobile 375px window or DevTools device view) | Tab 6: <code>hsp_housekeeping.do</code> | Tab 7: <code>hsp_capacity.do</code> | Tab 8: <code>hsp_maintenance.do</code>.</li>
+        <li><strong>Golden Rule of Presenting</strong>: Never narrate typing into boxes ("Now I type name..."). Speed-cut or pre-fill forms, click the decisive action button, and immediately explain <strong>why it matters</strong> and <strong>which downstream workspace just updated automatically</strong>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>7-Minute Runtime Allocation</h3>
+      <table>
+        <thead><tr><th>Block</th><th>Time</th><th>Focus</th><th>Lead</th></tr></thead>
+        <tbody>
+          <tr><td><strong>1. Hook &amp; Problem</strong></td><td>0:00 – 0:50</td><td>Problem Statement #24 &amp; "Why 10 vacant beds != 10 allocatable beds"</td><td>Speaker 1</td></tr>
+          <tr><td><strong>2. Architecture</strong></td><td>0:50 – 1:35</td><td>ServiceNow 9-ward data model, Business Rules, Flows &amp; AI layer</td><td>Speaker 2</td></tr>
+          <tr><td><strong>3. Live Demo Pt 1</strong></td><td>1:35 – 3:45</td><td>Home &rarr; Reception &rarr; Doctor &rarr; Auto-Nursing &rarr; Transfer &rarr; Discharge</td><td>Speaker 1</td></tr>
+          <tr><td><strong>4. Live Demo Pt 2</strong></td><td>3:45 – 5:15</td><td>Family Mobile <code>RITM</code> &rarr; Housekeeping 30m SLA &rarr; Nurse Sign-Off</td><td>Speaker 2</td></tr>
+          <tr><td><strong>5. AI Command Ctr</strong></td><td>5:15 – 6:35</td><td>AI Placement Coordinator &rarr; Now Assist Skills &rarr; What-If Simulator</td><td>Speaker 2</td></tr>
+          <tr><td><strong>6. Impact &amp; Close</strong></td><td>6:35 – 7:00</td><td>PS-24 coverage, future scope (EHR/IoT), and closing line</td><td>Both</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SCENE 1 & 2: PROBLEM & ARCHITECTURE -->
+  <section class="section-band">
+    <h2 style="margin:0 0 14px;color:var(--navy);">Part 1 — Problem Statement &amp; Architecture (0:00 – 1:35)</h2>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 1: The Real-World Hospital Bottleneck (Slide 1–2)</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp1">Speaker 1</span>
+          <span class="time-badge">0:00 – 0:50 (50s)</span>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>On Screen (Slides / Visuals)</h4>
+          <ul class="tight">
+            <li>Title card: <strong>Sentinels — Hospital Bed &amp; Ward Occupancy Management</strong> (Problem Statement #24).</li>
+            <li>Visual diagram showing a patient waiting in Reception while beds sit in <em>Cleaning</em>, <em>Awaiting Nurse Check</em>, or <em>Maintenance</em>.</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"Hospitals rarely suffer from a lack of physical beds — they suffer from a lack of <strong>real-time coordination</strong>. A patient waits in Reception for hours even when beds are physically empty, because one bed is awaiting housekeeping, another is waiting for nursing readiness sign-off, and a third is blocked by maintenance."</p>
+          <p class="quote">"Manual phone calls and spreadsheets between Reception, Doctors, Nursing, Housekeeping, and Administration create blind spots, delayed admissions, and underutilized capacity. <strong>Sentinels</strong> solves this on ServiceNow by turning every bed state change into an automated, role-driven workflow."</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 2: Approach, Design &amp; ServiceNow Architecture (Slide 3)</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp2">Speaker 2</span>
+          <span class="time-badge">0:50 – 1:35 (45s)</span>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>On Screen (Architecture Diagram)</h4>
+          <ul class="tight">
+            <li>3 Departments &rarr; 9 Wards (Male, Female, Flexible) &rarr; 9 Rooms &rarr; 18 Beds.</li>
+            <li>Badges for: <strong>Scoped Tables &amp; ACLs</strong>, <strong>13 Business Rules</strong>, <strong>Service Catalog + Flow Designer</strong>, <strong>30m Native SLAs</strong>, <strong>Now Assist Skill Kit + AI Agent Studio</strong>.</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"We built Sentinels as a scoped ServiceNow application spanning <strong>3 clinical departments and 9 wards</strong> — Male, Female, and Flexible wards per department. Under the hood, <strong>13 active Business Rules</strong> enforce exclusive bed reservations so two staff members can never double-book a bed."</p>
+          <p class="quote">"Every transition — from doctor order to nurse arrival, transfer, discharge, Service Catalog bedside requests, 30-minute housekeeping SLAs, and maintenance escalations — is backed by Flow Designer, event-driven email notifications, Now Assist generative skills, and our AI Agent Studio Placement Coordinator. Let's see it live."</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PART 2: LIVE DEMO PT 1 -->
+  <section class="section-band">
+    <h2 style="margin:0 0 14px;color:var(--navy);">Part 2 — Live Demo: Clinical &amp; Ward Journey (1:35 – 3:45)</h2>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 3: Unified Role-Card Home &amp; Reception Intake</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp1">Speaker 1</span>
+          <span class="time-badge">1:35 – 2:20 (45s)</span>
+        </div>
+      </div>
+      <div class="url-bar">https://sya-nov-1768-0003.lab.service-now.com/x_2307780_sentin_0_hsp_home.do &rarr; x_2307780_sentin_0_hsp_reception.do</div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>What to Show (Keep Typing Off-Camera or Fast)</h4>
+          <ul class="tight">
+            <li>Show <strong>Sentinels Home</strong>: 6 crisp role cards (Reception, Doctor, Ward Nursing, Patient &amp; Attendant, Housekeeping, Hospital Administration) + Maintenance.</li>
+            <li>Click <strong>Reception</strong> &rarr; show the 3 launchers (<em>Patient appointments</em>, <em>Admission requests</em>, <em>Waiting list &amp; reservations</em>) and the color-coded live bed map below.</li>
+            <li>In <em>Patient appointments</em>, show a booked &amp; checked-in appointment (<code>APT...</code>) for a General Medicine doctor.</li>
+            <li>Briefly open <em>Review referral (AI)</em>, paste a 1-line external referral, and click <strong>✦ Extract referral details</strong> to show instant AI pre-fill.</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"Every hospital role enters through one unified Sentinels Home. Opening <strong>Reception</strong>, the front desk sees real-time bed availability across all 9 wards alongside three focused workflows: Appointments, Admission Requests, and the Waiting Queue."</p>
+          <p class="quote">"Here, Reception books and checks in an outpatient consultation with a General Medicine doctor. And for external hospital transfers, Reception can paste a referral note and click <strong>Extract referral details</strong> — AI automatically parses the patient, referring hospital, reference ID, department, care level, and isolation requirements into a single reviewable intake form."</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 4: Doctor Consultation &amp; Automated Bed Placement</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp1">Speaker 1</span>
+          <span class="time-badge">2:20 – 2:55 (35s)</span>
+        </div>
+      </div>
+      <div class="url-bar">https://sya-nov-1768-0003.lab.service-now.com/x_2307780_sentin_0_hsp_doctor.do &rarr; Back to Reception</div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>What to Show</h4>
+          <ul class="tight">
+            <li>Open <strong>Doctor</strong> &rarr; select the checked-in patient &rarr; click <strong>Start consultation</strong> &rarr; choose <strong>Routine ward admission</strong> (or <strong>Critical-care placement</strong>).</li>
+            <li>Show the instant server-validated placement outcome: <strong>Bed Reserved</strong> (e.g., <code>MED-M1</code>) or <strong>Waiting</strong>.</li>
+            <li>Switch briefly to Reception &rarr; <em>Admission requests</em> &rarr; click <strong>Process request</strong>, enter guarantor + check <em>Same as guarantor</em> + <em>Consent verified</em> &rarr; click <strong>Complete admission details</strong> &rarr; show the generated <strong>Attendant digital pass &amp; 6-digit activation code</strong>!</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"Next, the <strong>Doctor</strong> opens their consultation queue. Instead of wrestling with conflicting tier and acuity fields, the clinician makes one clear decision: Routine admission or Critical-care placement. Sentinels' canonical compatibility engine checks gender policy, department rules, and equipment, and immediately reserves a compatible bed."</p>
+          <p class="quote">"Back in Reception, one click completes guarantor details and — with patient consent — automatically provisions the attendant's mobile login and a 15-minute one-time activation code."</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 5: Ward Nursing — Zero-Manual Ownership, Transfer &amp; Discharge</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp1">Speaker 1</span>
+          <span class="time-badge">2:55 – 3:45 (50s)</span>
+        </div>
+      </div>
+      <div class="url-bar">https://sya-nov-1768-0003.lab.service-now.com/x_2307780_sentin_0_hsp_nurse.do</div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>What to Show</h4>
+          <ul class="tight">
+            <li>In <strong>Ward Nursing</strong> &rarr; <em>Ward tasks</em> &rarr; click <strong>Confirm arrival</strong> on <code>MED-M1</code>.</li>
+            <li>Immediately open <strong>My patients</strong>: point out the <strong>Ward priorities</strong> banner and the <strong>2-column patient cards</strong> — the patient is <strong>automatically assigned</strong> to the ward's on-duty nurse with zero manual Nurse Manager intervention.</li>
+            <li>Set <strong>Expected discharge date</strong>, then click <strong>Request transfer</strong> to another ward (e.g. Flexible), switch to receiving ward &rarr; <strong>Accept &amp; hold bed</strong> &rarr; <strong>Confirm departure</strong> &rarr; <strong>Confirm arrival</strong> (showing automatic nurse handover and closure of the old ward assignment).</li>
+            <li>Finally, click <strong>Discharge patient</strong> &rarr; bed immediately flips to <em>Awaiting cleaning</em> and disappears from occupied stays.</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"In <strong>Ward Nursing</strong>, as soon as the nurse clicks <strong>Confirm arrival</strong>, Sentinels automatically assigns the patient to the ward's designated nurse — no manual roster lookup required. Notice the 2-column patient cards and the <strong>Ward priorities</strong> banner highlighting pending inspections, transfers, and missing discharge dates."</p>
+          <p class="quote">"When the patient transfers across wards, Sentinels coordinates both sending and receiving nurses in four tracked stages, automatically closing the old ward's ownership and assigning the receiving nurse on arrival. And the moment the nurse clicks <strong>Discharge patient</strong>, housekeeping is dispatched automatically."</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PART 3: LIVE DEMO PT 2 -->
+  <section class="section-band">
+    <h2 style="margin:0 0 14px;color:var(--navy);">Part 3 — Patient Companion, Service Catalog &amp; Housekeeping (3:45 – 5:15)</h2>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 6: Patient &amp; Attendant Mobile Companion + Service Catalog (<code>RITM</code>)</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp2">Speaker 2</span>
+          <span class="time-badge">3:45 – 4:30 (45s)</span>
+        </div>
+      </div>
+      <div class="url-bar">https://sya-nov-1768-0003.lab.service-now.com/x_2307780_sentin_0_hsp_family.do (375px Mobile View)</div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>What to Show</h4>
+          <ul class="tight">
+            <li>Show the 4-tab mobile app experience: <strong>My Stay</strong> (4 consented facts: status, permitted location, ready estimate, last update + assigned nurse + room cleaning history).</li>
+            <li>Tap <strong>Updates</strong> (live milestone timeline) &rarr; tap <strong>Help &amp; Access</strong> (visiting hours, rules, FAQs, digital pass).</li>
+            <li>Tap <strong>Services</strong> (8 Service Catalog items) &rarr; select <strong>Fresh bedsheet</strong> (Qty 1) &rarr; submit &rarr; point out the generated <strong><code>RITM...</code></strong> number and 4-stage tracker (<em>Submitted &rarr; Assigned &rarr; In progress &rarr; Completed</em>).</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"Meanwhile, the patient's family uses our mobile-first <strong>Patient &amp; Attendant</strong> companion. Protected by consent-scoped access grants, it answers four critical questions in real time: where the patient is, their current care stage, their bed-ready estimate, and when the status last changed."</p>
+          <p class="quote">"In the <strong>Services</strong> tab, attendants can request comfort items like a <strong>Fresh bedsheet</strong>. Behind the scenes, this submits a real ServiceNow <strong>Service Catalog</strong> item, generates a <code>RITM</code> ticket, triggers our published <strong>Flow Designer</strong> fulfilment flow, reserves stock, and updates a live 4-stage tracker."</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 7: Housekeeping 30-Min SLA, Workload AI &amp; Nurse Readiness Check</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp2">Speaker 2</span>
+          <span class="time-badge">4:30 – 5:15 (45s)</span>
+        </div>
+      </div>
+      <div class="url-bar">https://sya-nov-1768-0003.lab.service-now.com/x_2307780_sentin_0_hsp_housekeeping.do &rarr; hsp_nurse.do</div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>What to Show</h4>
+          <ul class="tight">
+            <li>In <strong>Housekeeping</strong>, show the 2-column task grid with both the discharged bed's <strong>30-minute SLA countdown bar</strong> and the <code>RITM</code> <strong>Fresh bedsheet</strong> task auto-assigned to the least-loaded cleaner.</li>
+            <li>Click <strong>✦ Optimize workload</strong> to demonstrate AI workload balancing across cleaners.</li>
+            <li>Click <strong>Start cleaning</strong> &rarr; <strong>Complete cleaning</strong> (explain that completing the <code>RITM</code> task closes the Service Catalog item automatically, and completing turnover routes the bed to Nursing).</li>
+            <li>Jump to <strong>Ward Nursing</strong> &rarr; <strong>Check cleaned bed</strong> &rarr; mark ready &rarr; bed turns green (<em>Available</em>) in Reception!</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"In <strong>Housekeeping</strong>, both the discharged bed turnover and the attendant's Service Catalog bedsheet request arrive automatically, assigned to the least-loaded cleaner with a live <strong>30-minute ServiceNow SLA</strong> progress bar. Supervisors can click <strong>Optimize workload</strong> to rebalance pending jobs safely without interrupting active work."</p>
+          <p class="quote">"Completing the bedsheet task automatically closes the Service Catalog <code>RITM</code> and updates the family's tracker to <em>Completed</em>. Completing turnover routes the bed back to <strong>Ward Nursing</strong> for final readiness sign-off — turning the bed green and allocatable again across the entire hospital."</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PART 4: AI COMMAND CENTRE -->
+  <section class="section-band">
+    <h2 style="margin:0 0 14px;color:var(--navy);">Part 4 — Agentic AI, Now Assist &amp; Command Centre (5:15 – 6:35)</h2>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 8: AI Placement Coordinator — Resolving a Waiting Delay</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp2">Speaker 2</span>
+          <span class="time-badge">5:15 – 5:50 (35s)</span>
+        </div>
+      </div>
+      <div class="url-bar">https://sya-nov-1768-0003.lab.service-now.com/x_2307780_sentin_0_hsp_reception.do (or hsp_capacity.do)</div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>What to Show</h4>
+          <ul class="tight">
+            <li>On a waiting admission (or in <em>Waiting &amp; Delays</em>), click <strong>Investigate delay</strong>.</li>
+            <li>Show the <strong>AI Placement Coordinator</strong> modal: 4 live progress pills (<em>Request reviewed &rarr; Capacity checked &rarr; Action prepared &rarr; Outcome verified</em>), clear root-cause explanation, expandable <em>View evidence</em>, and one-click authorized action (e.g., <strong>Request priority inspection</strong> or <strong>Reserve compatible bed</strong>) &rarr; show <strong>✓ Outcome verified</strong>.</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"Here is our flagship agentic workflow. When a patient is waiting despite available capacity elsewhere, staff click <strong>Investigate delay</strong>. Our <strong>AI Placement Coordinator</strong> — built with scoped ServiceNow AI Agent Studio tools — inspects requirements, checks compatible Flexible wards, finds beds stuck in cleaning or inspection, and recommends an authorized action like <strong>Request priority inspection</strong> or <strong>Reserve bed</strong>. One click executes the workflow and verifies the outcome."</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 9: Hospital Administration — Horizon Command Centre, Live Now Assist &amp; What-If Simulator</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp2">Speaker 2</span>
+          <span class="time-badge">5:50 – 6:35 (45s)</span>
+        </div>
+      </div>
+      <div class="url-bar">https://sya-nov-1768-0003.lab.service-now.com/x_2307780_sentin_0_hsp_capacity.do</div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>What to Show</h4>
+          <ul class="tight">
+            <li><strong>Overview &amp; Bed Map</strong>: 4 executive KPIs, stacked ward occupancy bars, movement chart &amp; turnaround split, and the <strong>4-column color-coded Bed Matrix</strong>.</li>
+            <li>Click <strong>Explain bottlenecks</strong> &rarr; show live <strong>Now Assist Skill Kit</strong> insights with actionable buttons (<em>Dispatch cleaner</em>, <em>Escalate fault</em>, <em>Auto-match waiting</em>).</li>
+            <li>Open <strong>Plan for a Date</strong> &rarr; click <strong>Explain this date's plan</strong> (second live Now Assist skill) &rarr; drag sliders in <strong>Capacity simulator</strong> (e.g., +3 admissions, +1 delayed departure) and click <strong>✦ Explain scenario</strong> (emphasize <em>Isolated Simulation · No live writes</em>).</li>
+            <li>Briefly show <strong>Automations &amp; Email</strong> &rarr; <em>Supplies &amp; bedside stock</em> (<code>Below par</code> &rarr; <em>Request replenishment</em> &rarr; <em>Confirm receipt</em>).</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote">"Finally, <strong>Hospital Administration</strong> gives leadership a unified command centre: live occupancy, turnaround timings, a 4-column interactive bed matrix, and supply replenishment tracking."</p>
+          <p class="quote">"Clicking <strong>Explain bottlenecks</strong> invokes our live <strong>Now Assist Skill Kit</strong> model to pinpoint delays and trigger immediate fixes. And in <strong>Plan for a Date</strong>, our <strong>Capacity Simulator</strong> lets administrators test surge admissions or delayed discharges on an isolated snapshot and ask Now Assist to explain the projected shortfall — without touching a single live patient record."</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PART 5: CLOSING -->
+  <section class="section-band">
+    <h2 style="margin:0 0 10px;color:var(--navy);">Part 5 — Impact, Future Scope &amp; Closing (6:35 – 7:00)</h2>
+    <div class="scene">
+      <div class="scene-head">
+        <div><strong>Scene 10: Summary &amp; Closing Statement</strong></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="speaker-badge sp-both">Speaker 1 &rarr; Speaker 2</span>
+          <span class="time-badge">6:35 – 7:00 (25s)</span>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="screen-box">
+          <h4>On Screen (Closing Slide)</h4>
+          <ul class="tight">
+            <li>Recap: 7 Portals · 9 Wards · 13 Business Rules · Service Catalog + Flow Designer · 30m SLAs · Email Alerts · Now Assist + AI Agent Studio.</li>
+            <li>Future Roadmap: HL7/FHIR EHR sync &amp; IoT smart-bed occupancy sensors.</li>
+          </ul>
+        </div>
+        <div class="voice-box">
+          <h4>Spoken Script</h4>
+          <p class="quote"><strong>Speaker 1:</strong> "Built on ServiceNow with future-ready hooks for HL7/FHIR EHR integration and IoT smart-bed sensors, Sentinels turns fragmented hospital handoffs into one connected platform."</p>
+          <p class="quote"><strong>Speaker 2:</strong> "With Sentinels, every bed has a status, every delay has an owner, and every patient movement brings the hospital together. Thank you."</p>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <strong>Judge-Evaluation Tip (Innovation, Impact, Completeness, UX):</strong> Keep transitions snappy! When switching tabs, pause 0.5 seconds on the new page's header so judges clearly see the role name (<em>Hospital Reception</em>, <em>Doctor Consultation</em>, <em>Hospital Nursing</em>, <em>Patient &amp; Attendant</em>, <em>Housekeeping</em>, <em>Hospital Administration</em>) before clicking the primary action.
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

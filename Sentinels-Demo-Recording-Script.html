@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinels demo recording script</title>
+<meta name="claude:search" content="A seven-minute, two-presenter screen-recording script for a hospital bed and ward management app built on ServiceNow. It follows one patient and one bed through six portals, with click paths, zoom and split-screen directions, spoken lines for each presenter, a workflow diagram and a recording checklist. Looks like a director's run sheet with timed scene cards.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111413);--ink:light-dark(#111413,#e8ebe9);--mut:light-dark(#59615e,#9aa3a0);--line:light-dark(#d8d8d4,#2b302e);--card:light-dark(#f4f4f1,#191c1b);--acc:light-dark(#0d6e66,#45bbaf);--y:#ffe600;--s1:light-dark(#1d4ed8,#8fb0ff);--s2:light-dark(#0d6e66,#5fd0c3);--occ:#a64646;--dir:#e2a83f;--rdy:#3fc492;--hold:#5692ec}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+main{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw) 80px}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0;font-weight:600}
+h2{font-size:30px;line-height:1.1;margin:0 0 12px;font-weight:600}
+h3{font-size:19px;margin:0;font-weight:600}
+p{margin:0 0 10px;max-width:72ch}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;align-items:center;padding:40px 0 26px}
+.lead{font-size:19px;margin-top:14px}.meta{color:var(--mut);font-size:14px;margin-top:10px}
+.journey{background:#0b1416;border-radius:14px;padding:20px;color:#e2ece9}
+.journey .track{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:12px}
+.journey .st{border-radius:8px;padding:10px 8px;font-size:12px;font-weight:600;color:#fff;text-align:center;line-height:1.3}
+.journey small{display:block;font-weight:500;opacity:.85;margin-top:4px}
+.journey .cap{color:#9fb3b0;font-size:13px;margin-top:12px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav .scroll{display:flex;gap:6px;padding:10px 0;white-space:nowrap}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:999px}
+nav a:hover{border-color:var(--acc);color:var(--acc)}
+section{padding:44px 0 6px;border-bottom:1px solid var(--line)}
+.timeline{display:flex;height:40px;border-radius:8px;overflow:hidden;margin:14px 0 6px;font-size:12px;font-weight:600;color:#fff}
+.timeline div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;padding:0 4px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.box{background:var(--card);border-radius:10px;padding:16px}.box p,.box li{font-size:15px}
+ul{margin:6px 0 0;padding-left:20px}li{margin-bottom:4px}
+.sc{border:1px solid var(--line);border-radius:12px;margin-top:16px;overflow:hidden}
+.sc>header{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding:14px 16px;background:var(--card)}
+.sc .n{font-weight:700;color:var(--acc)}.sc .t{color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+.sc .promise{width:100%;font-size:15px;color:var(--mut)}
+.beat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;padding:14px 16px;border-top:1px solid var(--line)}
+.beat .tc{font-variant-numeric:tabular-nums;font-size:13px;color:var(--mut);font-weight:600}
+.scr ul{font-size:15px}
+.say p{margin:0 0 8px;font-size:15.5px}
+.say b{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:6px}
+.s1 b{background:light-dark(#dbe6ff,#1c2b55);color:var(--s1)}.s2 b{background:light-dark(#d6f1ed,#123a35);color:var(--s2)}
+.cap{display:inline-block;background:var(--y);color:#111;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;margin:2px 0 6px}
+.fx{font-size:13px;color:var(--mut);margin-top:6px}
+.split{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;border:1px solid var(--acc);color:var(--acc);margin-right:6px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--mut);font-weight:600}
+button{font:600 14px "Hanken Grotesk",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--acc);background:var(--bg);color:var(--acc);cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+pre.s{background:var(--card);border-radius:10px;padding:16px;font:14px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-height:520px;overflow-y:auto}
+.diagram{background:var(--card);border-radius:12px;padding:16px}
+.lanes{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0;font-size:13px}
+.lanes .ln{padding:10px 8px;border-bottom:1px solid var(--line);font-weight:600}
+.lanes .rw{position:relative;border-bottom:1px solid var(--line);min-height:46px}
+.lanes .ev{position:absolute;top:8px;height:30px;border-radius:7px;color:#fff;font-weight:600;font-size:12px;display:flex;align-items:center;padding:0 8px;white-space:nowrap;overflow:hidden}
+.note{color:var(--mut);font-size:14px}
+@media(max-width:860px){.hero,.grid2,.grid3,.beat{grid-template-columns:1fr}.journey .track{grid-template-columns:repeat(3,minmax(0,1fr))}.lanes{grid-template-columns:96px minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<div class="hero">
+  <div>
+    <h1>One patient. One bed. Six portals. Watch the colour change.</h1>
+    <p class="lead">The demo follows a single patient, Raghavan Nair, from appointment to discharge, and a single bed, MED-M1, from free to occupied to cleaned and back to ready. Every portal is one chapter. Every click changes something in another portal, and we show it happening.</p>
+    <p class="meta">Two presenters · 7:00 total · 5:20 of live product (76%) · S1 = Guide (tells the patient's story) · S2 = Engineer (says what the platform just did)</p>
+  </div>
+  <div class="journey" aria-label="The bed's journey through the demo">
+    <div style="font-weight:600">Bed MED-M1, through the demo</div>
+    <div class="track">
+      <div class="st" style="background:var(--rdy)">Available<small>Reception</small></div>
+      <div class="st" style="background:var(--hold)">Reserved<small>Doctor</small></div>
+      <div class="st" style="background:var(--occ)">Occupied<small>Nursing</small></div>
+      <div class="st" style="background:var(--dir)">Awaiting cleaning<small>Discharge</small></div>
+      <div class="st" style="background:#8a6dd8">Awaiting check<small>Housekeeping</small></div>
+      <div class="st" style="background:var(--rdy)">Available<small>Nursing sign-off</small></div>
+    </div>
+    <p class="cap">The recurring device: after every key click, cut for one second to the bed map and let the judges see MED-M1 change colour.</p>
+  </div>
+</div>
+
+<nav><div class="scroll">
+  <a href="#shape">Shape</a><a href="#rules">Presenting rules</a><a href="#open">0:00 Open</a><a href="#p1">Reception</a><a href="#p2">Doctor</a><a href="#p3">Nursing</a><a href="#p4">Attendant</a><a href="#p5">Housekeeping</a><a href="#p6">Administration</a><a href="#connect">6:00 Connect</a><a href="#close">Close</a><a href="#prep">Recording plan</a><a href="#full">Full script</a>
+</div></nav>
+
+<section id="shape">
+  <h2>The shape of the seven minutes</h2>
+  <div class="timeline" aria-label="Runtime split">
+    <div style="width:9%;background:#111">Open 0:40</div>
+    <div style="width:13%;background:#3b5bb5">Reception 0:55</div>
+    <div style="width:10%;background:#4a63a8">Doctor 0:40</div>
+    <div style="width:14%;background:#0d6e66">Nursing 1:00</div>
+    <div style="width:10%;background:#167a72">Attendant 0:45</div>
+    <div style="width:10%;background:#2a8a80">Housekeeping 0:45</div>
+    <div style="width:20%;background:#7b4fc2">Administration + AI 1:15</div>
+    <div style="width:14%;background:#333">Connect + close 1:00</div>
+  </div>
+  <div class="grid3" style="margin-top:14px">
+    <div class="box"><h3>One thread</h3><p>Not six product tours. One patient's day, told through six people's screens. Judges always know where they are in the story.</p></div>
+    <div class="box"><h3>Cause, then effect</h3><p>Three split-screen moments show a click in one portal changing another portal live. That is what "real-time visibility" looks like.</p></div>
+    <div class="box"><h3>Two voices with jobs</h3><p>S1 says what the person needs. S2 says, in one line, what the platform did behind the click. Never both explaining the same thing.</p></div>
+  </div>
+</section>
+
+<section id="rules">
+  <h2>Presenting rules for both speakers</h2>
+  <div class="grid2">
+    <div class="box"><h3>On screen</h3><ul>
+      <li>Every form is pre-filled or speed-cut. Never show typing.</li>
+      <li>Land on each portal and hold its header for one second before touching anything.</li>
+      <li>Move the cursor slowly and deliberately to the button, pause, then click.</li>
+      <li>Zoom in (editor keyframe, 140%) on the button before the click and on the result after it.</li>
+      <li>Yellow captions name the platform feature: "Business Rule", "Flow Designer", "SLA", "Now Assist", "AI Agent".</li>
+    </ul></div>
+    <div class="box"><h3>In the voice</h3><ul>
+      <li>Say what changed and for whom, not what you are clicking.</li>
+      <li>Use the patient's name. "Raghavan's bed", not "the record".</li>
+      <li>S2 keeps each "behind the click" line under 12 words where possible.</li>
+      <li>Leave half a second of silence after each colour change. Let it land.</li>
+      <li>Record voice after the screen capture if live narration stumbles; it's easier to sync.</li>
+    </ul></div>
+  </div>
+</section>
+
+<div id="scenes"></div>
+
+<section id="connect">
+  <h2>6:00 – 6:40 · Connect it all: the workflow diagram</h2>
+  <p>Full-screen diagram (screen-capture this section of the page, or rebuild it as a slide). Six actor lanes, one patient's events across time. The arrows between lanes are the handoffs that used to be phone calls.</p>
+  <div class="diagram" id="lanes" aria-label="Swimlane diagram of the six actors and their handoffs"></div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="box">
+      <p class="say s1" style="margin:0"><b>S1</b> "Six people, six screens, one patient. Every arrow you see used to be a phone call or a paper slip. Now each one is a workflow that runs the moment someone finishes their part."</p>
+    </div>
+    <div class="box">
+      <p class="say s2" style="margin:0"><b>S2</b> "We designed it the way KPMG designs operating models: the process, the people, how each service is delivered, the technology, the measures, and the controls. And the AI follows Trusted AI: it explains itself, it simulates without writing to live data, and a person approves every action."</p>
+    </div>
+  </div>
+  <div class="scroll" style="margin-top:14px"><table class="stack">
+    <thead><tr><th>KPMG operating-model layer</th><th>What we show for it in Sentinels</th></tr></thead>
+    <tbody>
+      <tr><td><b>Process</b></td><td>Appointment → placement → arrival → transfer → discharge → cleaning → readiness → reuse</td></tr>
+      <tr><td><b>People</b></td><td>Reception, Doctor, Ward Nursing, Patient &amp; Attendant, Housekeeping, Administration (plus Maintenance)</td></tr>
+      <tr><td><b>Service delivery</b></td><td>Auto-assignment to the on-duty nurse and least-loaded cleaner, 30-minute SLAs, escalations</td></tr>
+      <tr><td><b>Technology</b></td><td>Scoped app, Business Rules, Service Catalog + Flow Designer, notifications, Now Assist, AI Agent Studio</td></tr>
+      <tr><td><b>Measures</b></td><td>Command Centre KPIs, occupancy by ward, turnaround split, bed matrix</td></tr>
+      <tr><td><b>Governance</b></td><td>Exclusive bed reservations, consent-scoped family access, isolated simulation, human-approved AI actions</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="close">
+  <h2>6:40 – 7:00 · Close</h2>
+  <div class="grid2">
+    <div class="box"><p class="cap">On screen</p><p>Back to the Command Centre bed matrix, all green except live occupancy. Fade to the Sentinels name and one line: "Every bed has a status. Every delay has an owner."</p></div>
+    <div class="box say">
+      <p class="s1"><b>S1</b> "This morning, Raghavan's bed changed colour six times. Six different people touched it, and not one of them had to make a phone call."</p>
+      <p class="s2"><b>S2</b> "Ready for EHR integration and smart-bed sensors next. Sentinels: every bed has a status, every delay has an owner. Thank you."</p>
+    </div>
+  </div>
+</section>
+
+<section id="prep">
+  <h2>Recording plan (do this today: the instance closes on 15 December)</h2>
+  <div class="grid3">
+    <div class="box"><h3>Before recording</h3><ul>
+      <li>Seed one patient: <b>Raghavan Nair</b>, General Medicine, attendant <b>Meera</b>.</li>
+      <li>Keep one extra waiting admission for the AI Placement Coordinator scene.</li>
+      <li>Put one bed in "awaiting nurse check" so Explain bottlenecks has something real to find.</li>
+      <li>Open the 8 tabs in order. Browser at 100%, 1440×900. Hide bookmarks and notifications.</li>
+      <li>Second window at 375 px for the attendant view.</li>
+    </ul></div>
+    <div class="box"><h3>How to record</h3><ul>
+      <li>One recording per portal (6 takes) plus the open and the three split-screens.</li>
+      <li>Record raw screen first, all portals, today. Voice can be added later.</li>
+      <li>Do each take twice. Keep the cleaner one.</li>
+      <li>For split-screens: two browser windows side by side, record the full screen.</li>
+      <li>Export or back up the app to your repository before 15 December.</li>
+    </ul></div>
+    <div class="box"><h3>If something breaks live</h3><ul>
+      <li>An AI skill is slow: cut the wait in the edit and keep the result.</li>
+      <li>A button fails: re-take that portal only. Don't restart everything.</li>
+      <li>A list is empty: reseed and re-record that portal; the story still flows.</li>
+      <li>Never show an error dialog in the final cut.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="full">
+  <h2>Full spoken script</h2>
+  <p>Everything both presenters say, in order, with timecodes. Use it as the reading copy for voice recording.</p>
+  <div><button type="button" id="copyall">Copy full script</button></div>
+  <pre class="s" id="fulltext" style="margin-top:12px"></pre>
+</section>
+</main>
+
+<script>
+{
+const SC=[
+ {id:"open",n:"Open",t:"0:00 – 0:40",title:"The question, answered in three seconds",promise:"Start at the end: the answer the hospital never had.",beats:[
+  {tc:"0:00–0:12",scr:["Command Centre (hsp_capacity.do) Bed Matrix full screen, no narration for 2 s.","Slow push-in on the 4-column colour-coded matrix."],cap:"Hospital Administration · live Bed Matrix",
+   s1:"Every hospital asks one question all day long: is there a bed? Most can't answer it without a phone call. This screen answers it in three seconds.",s2:""},
+  {tc:"0:12–0:28",scr:["Cut to Sentinels Home (hsp_home.do). Hover across the role cards one by one, left to right."],cap:"One home · six roles",
+   s1:"Today we'll follow one patient, Raghavan Nair, through every person who touches his stay, from the front desk to the day his bed is ready for someone else.",
+   s2:"Six portals, one scoped ServiceNow app. Each person sees only what their job needs."},
+  {tc:"0:28–0:40",scr:["Hold on the Home with the journey strip graphic overlaid: Available → Reserved → Occupied → Awaiting cleaning → Awaiting check → Available."],cap:"Watch bed MED-M1",
+   s1:"And keep an eye on one bed: MED-M1. Every time someone does their job, it changes colour.",s2:""}
+ ]},
+ {id:"p1",n:"Portal 1 · Reception",t:"0:40 – 1:35",title:"The front desk finally sees the whole hospital",promise:"Role promise: \"Know what's free before the family finishes asking.\"",beats:[
+  {tc:"0:40–0:55",scr:["Click Reception card. Hold header 1 s.","Pan down to the live colour-coded bed map; hover MED-M1 (green).","Point at the three launchers: Patient appointments, Admission requests, Waiting list & reservations."],cap:"Reception · live bed map across 9 wards",
+   s1:"Reception used to call each ward to ask what's free. Now the front desk sees every bed in every ward, live, the moment it opens the screen.",
+   s2:"Three Departments, nine wards: male, female and flexible. Colour is the bed's real state."},
+  {tc:"0:55–1:10",scr:["Open Patient appointments. Show Raghavan's booked and checked-in appointment (APT…) with a General Medicine doctor. Zoom on the status."],cap:"Appointment → check-in",
+   s1:"Raghavan has an appointment with General Medicine. He's checked in, so the doctor already knows he's here.",s2:"Check-in puts him straight into the doctor's queue. No message needed."},
+  {tc:"1:10–1:35",scr:["Open Review referral (AI). The one-line referral note is already pasted.","Click ✦ Extract referral details. Zoom on the form filling: patient, referring hospital, reference ID, department, care level, isolation."],cap:"Generative AI · referral extraction",
+   s1:"Some patients arrive from another hospital with a note. Instead of retyping it,",
+   s2:"one click, and AI reads the note and fills the intake: patient, hospital, reference, department, care level, isolation. Reception reviews and confirms."}
+ ]},
+ {id:"p2",n:"Portal 2 · Doctor",t:"1:35 – 2:15",title:"One clinical decision, one bed, instantly",promise:"Role promise: \"Decide the care. The system finds the bed.\"",beats:[
+  {tc:"1:35–1:55",scr:["Open Doctor (hsp_doctor.do). Hold header.","Select Raghavan → Start consultation → choose Routine ward admission. Zoom on the two choices before the click."],cap:"Doctor · one decision",
+   s1:"The doctor makes one decision: routine ward admission or critical care. That's all the doctor should have to decide.",
+   s2:"Behind that click, the compatibility engine checks gender policy, department and equipment, then reserves a matching bed."},
+  {tc:"1:55–2:05",scr:["SPLIT SCREEN: Doctor on the left showing 'Bed Reserved · MED-M1'; Reception bed map on the right with MED-M1 turning from green to reserved."],split:"Split-screen 1",cap:"Business Rule · exclusive reservation",
+   s1:"Watch the right side. Reception sees MED-M1 change before anyone picks up a phone.",s2:"An exclusive reservation: two people can never book the same bed."},
+  {tc:"2:05–2:15",scr:["Back to Reception → Admission requests → Process request (pre-filled) → Complete admission details.","Zoom on the generated attendant digital pass and 6-digit activation code."],cap:"Consent-scoped family access",
+   s1:"Reception completes the admission, and with Raghavan's consent, his daughter Meera gets her own access.",s2:"A digital pass and a one-time activation code, created automatically."}
+ ]},
+ {id:"p3",n:"Portal 3 · Ward Nursing",t:"2:15 – 3:15",title:"The ward runs itself, the nurse stays in charge",promise:"Role promise: \"Spend the shift on patients, not on paperwork.\"",beats:[
+  {tc:"2:15–2:30",scr:["Open Ward Nursing (hsp_nurse.do) → Ward tasks. Hold header.","Click Confirm arrival on MED-M1. One-second cut to the bed map: MED-M1 now occupied."],cap:"Arrival · bed becomes occupied",
+   s1:"Raghavan reaches the ward. The bed only counts as occupied when a nurse confirms he's physically here, not when someone phones ahead.",
+   s2:"Confirm arrival assigns him to the ward's on-duty nurse automatically. No roster lookup."},
+  {tc:"2:30–2:45",scr:["Open My patients. Pan across the Ward priorities banner and the two-column patient cards. Set the expected discharge date (pre-picked)."],cap:"Ward priorities · patient cards",
+   s1:"Each nurse opens the shift to a priorities banner: inspections due, transfers waiting, discharge dates missing. The work comes to her.",s2:""},
+  {tc:"2:45–3:05",scr:["Request transfer to the Flexible ward → switch to receiving ward → Accept & hold bed → Confirm departure → Confirm arrival. Speed-ramp the middle steps to 2×; show the four stage chips advancing."],cap:"Four-stage transfer",
+   s1:"If Raghavan needs to move wards, both nurses work the same transfer, step by step.",
+   s2:"Four tracked stages. His old bed is held until he actually leaves, and his new nurse is assigned the moment he arrives."},
+  {tc:"3:05–3:15",scr:["Click Discharge patient. Cut to the bed map: the bed flips to amber, Awaiting cleaning."],cap:"Flow Designer · discharge → housekeeping",
+   s1:"And when it's time to go home, one click.",s2:"Discharge flips the bed to Awaiting cleaning and dispatches housekeeping. Automatically."}
+ ]},
+ {id:"p4",n:"Portal 4 · Patient & Attendant",t:"3:15 – 4:00",title:"The family stops guessing",promise:"Role promise: \"Answer the four questions every family asks.\"",beats:[
+  {tc:"3:15–3:35",scr:["375 px mobile window (hsp_family.do), as if on Meera's phone. Show My Stay: status, permitted location, ready estimate, last update, assigned nurse, room cleaning history.","Tap Updates: the live milestone timeline. Tap Help & Access."],cap:"Mobile · consent-scoped",
+   s1:"This is Meera's phone. Families always ask the same four things: where is he, what's happening, when will it be ready, and when did that last change. Now it's on her screen.",
+   s2:"She only sees what Raghavan consented to share. No internal notes, no other patients."},
+  {tc:"3:35–4:00",scr:["Tap Services (8 Service Catalog items) → Fresh bedsheet, quantity 1 → Submit. Zoom on the RITM number and the four-stage tracker: Submitted → Assigned → In progress → Completed."],cap:"Service Catalog · RITM · Flow Designer",
+   s1:"She needs a fresh bedsheet. No hunting for a nurse:",
+   s2:"a real Service Catalog request, a RITM, and a published fulfilment flow that assigns it and tracks it live."}
+ ]},
+ {id:"p5",n:"Portal 5 · Housekeeping",t:"4:00 – 4:45",title:"Every dirty bed has an owner and a clock",promise:"Role promise: \"Know what to clean next and how long you have.\"",beats:[
+  {tc:"4:00–4:15",scr:["Open Housekeeping (hsp_housekeeping.do). Hold header.","Show the task grid: Raghavan's turnover with the 30-minute SLA bar, and Meera's Fresh bedsheet task, both auto-assigned."],cap:"30-minute SLA · auto-assignment",
+   s1:"Housekeeping didn't get a phone call. Both jobs are already here: the discharged bed and Meera's bedsheet.",
+   s2:"Assigned to the least-loaded cleaner, with a live 30-minute SLA."},
+  {tc:"4:15–4:25",scr:["Click ✦ Optimize workload. Show tasks rebalancing across cleaners."],cap:"AI · workload balancing",
+   s1:"When one cleaner is swamped,",s2:"the supervisor rebalances pending jobs in one click, without touching work already in progress."},
+  {tc:"4:25–4:45",scr:["SPLIT SCREEN: Housekeeping left, Meera's phone right. Complete the bedsheet task: the RITM tracker on the right jumps to Completed.","Then Start cleaning → Complete cleaning on the turnover. Cut to Nursing → Check cleaned bed → mark ready. Bed map: MED-M1 turns green."],split:"Split-screen 2",cap:"Cleaned → nurse check → available",
+   s1:"Watch Meera's phone: done. And the bed goes back to the nurse for one last check, then green again.",
+   s2:"Cleaning alone never frees a bed. A nurse signs it off, then every portal sees it as available."}
+ ]},
+ {id:"p6",n:"Portal 6 · Hospital Administration",t:"4:45 – 6:00",title:"The administrator sees, understands, and acts",promise:"Role promise: \"See the whole hospital, find the bottleneck, fix it.\"",beats:[
+  {tc:"4:45–5:05",scr:["Open Hospital Administration (hsp_capacity.do) → Overview & Bed Map. Pan: 4 executive KPIs, stacked occupancy by ward, movement chart and turnaround split, the Bed Matrix."],cap:"Dashboards & Reporting",
+   s1:"This is the screen the hospital administrator never had: occupancy by ward, how fast beds turn around, and every bed's state in one matrix.",s2:""},
+  {tc:"5:05–5:25",scr:["Click Explain bottlenecks. Zoom on the Now Assist insights and their action buttons: Dispatch cleaner, Escalate fault, Auto-match waiting."],cap:"Now Assist Skill Kit · live",
+   s1:"But numbers don't tell you what to do. So we ask:",
+   s2:"Now Assist reads the live records and names the bottleneck, with a button to fix each one."},
+  {tc:"5:25–5:45",scr:["A patient is waiting while capacity exists elsewhere. Click Investigate delay.","Show the AI Placement Coordinator: four progress pills (Request reviewed → Capacity checked → Action prepared → Outcome verified), the root cause, View evidence, then one authorised action (Reserve compatible bed or Request priority inspection) → ✓ Outcome verified."],cap:"Agentic AI · AI Agent Studio",split:"Hero moment",
+   s1:"Here's our favourite moment. A patient is waiting, but there's room somewhere. Instead of five phone calls,",
+   s2:"our AI Placement Coordinator investigates: checks requirements, finds compatible wards, spots beds stuck in cleaning, proposes one action, and verifies the result. A person approves the action."},
+  {tc:"5:45–6:00",scr:["Plan for a Date → Explain this date's plan. Then the Capacity simulator: drag +3 admissions and +1 delayed departure → ✦ Explain scenario. Zoom on the 'Isolated simulation · no live writes' label."],cap:"What-if simulation · no live writes",
+   s1:"And for tomorrow: what if three more patients arrive and one discharge slips?",
+   s2:"The simulator runs on an isolated snapshot and Now Assist explains the shortfall. Not one live record changes."}
+ ]}
+];
+const LANES=[
+ ["Reception",[[0,18,"Check-in · AI referral","#3b5bb5"],[40,14,"Admission + family pass","#3b5bb5"]]],
+ ["Doctor",[[19,20,"Decision → bed reserved","#4a63a8"]]],
+ ["Ward Nursing",[[55,10,"Arrival","#0d6e66"],[66,9,"Transfer","#0d6e66"],[76,9,"Discharge","#0d6e66"],[93,7,"Ready","#0d6e66"]]],
+ ["Patient & Attendant",[[55,20,"My Stay · Updates","#167a72"],[76,10,"Bedsheet RITM","#167a72"]]],
+ ["Housekeeping",[[86,7,"SLA clean","#2a8a80"]]],
+ ["Administration + AI",[[0,100,"Live Bed Matrix · Explain bottlenecks · AI Placement Coordinator · Simulator","#7b4fc2"]]]
+];
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+document.getElementById("scenes").innerHTML=SC.map(s=>`<section id="${s.id}"><h2>${esc(s.t)} · ${esc(s.n)}</h2>
+<article class="sc"><header><span class="n">${esc(s.n)}</span><span class="t">${esc(s.t)}</span><h3>${esc(s.title)}</h3><span class="promise">${esc(s.promise)}</span></header>
+${s.beats.map(b=>`<div class="beat"><div class="scr"><div class="tc">${esc(b.tc)}</div>${b.split?`<span class="split">${esc(b.split)}</span>`:""}<span class="cap">${esc(b.cap)}</span><ul>${b.scr.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+<div class="say">${b.s1?`<p class="s1"><b>S1</b>${esc(b.s1)}</p>`:""}${b.s2?`<p class="s2"><b>S2</b>${esc(b.s2)}</p>`:""}</div></div>`).join("")}
+</article></section>`).join("");
+document.getElementById("lanes").innerHTML=`<div class="lanes">${LANES.map(l=>`<div class="ln">${esc(l[0])}</div><div class="rw">${l[1].map(e=>`<div class="ev" style="left:${e[0]}%;width:${e[1]}%;background:${e[3]}" title="${esc(e[2])}">${esc(e[2])}</div>`).join("")}</div>`).join("")}</div><p class="note" style="margin:10px 0 0">Read left to right as one patient's stay. Each handoff between lanes is a Business Rule or Flow that fires on its own.</p>`;
+const lines=[];
+SC.forEach(s=>{lines.push(`== ${s.t} · ${s.n} — ${s.title}`);s.beats.forEach(b=>{lines.push(`[${b.tc}]  (${b.cap})`);if(b.s1)lines.push(`S1: ${b.s1}`);if(b.s2)lines.push(`S2: ${b.s2}`)});lines.push("")});
+lines.push("== 6:00 – 6:40 · Connect");lines.push(`S1: ${document.querySelector('#connect .s1').textContent.replace(/^S1\s*/,"")}`);lines.push(`S2: ${document.querySelector('#connect .s2').textContent.replace(/^S2\s*/,"")}`);lines.push("");
+lines.push("== 6:40 – 7:00 · Close");document.querySelectorAll('#close .say p').forEach(p=>lines.push(p.textContent.replace(/^(S\d)\s*/,"$1: ")));
+const full=lines.join("\n");
+document.getElementById("fulltext").textContent=full;
+document.getElementById("copyall").addEventListener("click",e=>{const b=e.currentTarget;const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy full script",1400)};
+ try{navigator.clipboard.writeText(full).then(done,()=>{})}catch(err){}});
+}
+</script>
+</body>
+</html>

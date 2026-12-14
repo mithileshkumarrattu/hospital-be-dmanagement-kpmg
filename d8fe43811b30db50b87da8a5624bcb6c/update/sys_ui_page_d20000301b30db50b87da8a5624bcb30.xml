@@ -8,17 +8,24 @@
     data: null,
     plan: null,
     planAi: null,
-    ai: null,
-    drawer: null,
+    pendingSim: null,
+    simRes: null,
+    simAi: null,
+    simParams: { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true },
+    drawer: null, // { kind: 'bed'|'ai'|'placement'|'delay', title, modeLabel, scope, status, elapsed, conclusion, consequence, owner, checks:[], actionId, targetId, actionLabel, bed, execResult }
     loading: false,
-    aiBusy: false,
+    drawerBusy: false,
     planBusy: false,
     planAiBusy: false,
+    simAiBusy: false,
     invBusy: false,
     errorMsg: '',
     bannerMsg: '',
     bannerErr: false,
-    tab: 'overview', // 'overview' | 'planning' | 'automations' | 'demand'
+    tab: 'overview', // 'overview' | 'matrix' | 'delays' | 'planning' | 'activity'
+    delayFilter: 'all',
+    actFilter: 'all',
+    navOpen: false,
     filters: { dept: '', ward: '', room: '', stateFilter: '' },
     planDate: ''
   };
@@ -29,20 +36,38 @@
     if (s === null || s === undefined) return '';
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  function fmtDur(mins) {
+    if (mins === null || mins === undefined || isNaN(Number(mins))) return '—';
+    var m = Math.max(0, Math.round(Number(mins)));
+    var d = Math.floor(m / 1440);
+    var h = Math.floor((m % 1440) / 60);
+    var rem = m % 60;
+    var parts = [];
+    if (d > 0) parts.push(d + 'd');
+    if (h > 0 || d > 0) parts.push(h + 'h');
+    parts.push(rem + 'm');
+    return parts.join(' ');
+  }
+  function fmtSla(dl) {
+    if (!dl) return 'No SLA configured';
+    var t = dl.sla_target_min || dl.target_min || null;
+    if (t === null || t === undefined || isNaN(Number(t)) || Number(t) <= 0) return 'No SLA configured';
+    return t + 'm target';
+  }
   function fmtAvg(val, n) {
-    if (!n) return 'No observations (n=0)';
+    if (!n) return 'No completed checks yet';
     return val + ' min (n=' + n + ')';
   }
 
-  function callAjax(method, params, cb) {
-    var ga = new GlideAjax('x_2307780_sentin_0.CapacityAjax');
+  function callAjax(method, params, cb, ns) {
+    var ga = new GlideAjax(ns || 'x_2307780_sentin_0.CapacityAjax');
     ga.addParam('sysparm_name', method);
     if (params) {
       for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) ga.addParam(k, params[k]);
     }
     ga.getXMLAnswer(function(ans) {
       if (!ans) { cb({ success: false, message: 'No response from server. Please retry.' }); return; }
-      try { cb(JSON.parse(ans)); } catch (e) { cb({ success: false, message: 'Unable to parse response.' }); }
+      try { cb(JSON.parse(ans)); } catch (e) { cb({ success: false, message: 'Unable to parse server response.' }); }
     });
   }
 
@@ -69,6 +94,38 @@
     });
   }
 
+  function buildDeptSegments(d) {
+    var wards = d.scoped_wards || [];
+    var useWards = !!state.filters.dept;
+    var groups = {};
+    var order = [];
+    for (var wi = 0; wi < wards.length; wi++) {
+      var w = wards[wi];
+      var key = useWards ? w.sys_id : (w.department_id || w.department_name || 'dept');
+      var lbl = useWards ? w.name : (w.department_name || 'Department');
+      if (!groups[key]) {
+        groups[key] = { key: key, label: lbl, isWard: useWards, occupied: 0, reserved: 0, available: 0, turnover: 0, blocked: 0, total: 0 };
+        order.push(key);
+      }
+      var g = groups[key];
+      for (var ri = 0; ri < (w.rooms || []).length; ri++) {
+        var beds = w.rooms[ri].beds || [];
+        for (var bi = 0; bi < beds.length; bi++) {
+          var sk = beds[bi].state_key;
+          g.total++;
+          if (sk === 'available') g.available++;
+          else if (sk === 'reserved') g.reserved++;
+          else if (sk === 'occupied') g.occupied++;
+          else if (sk === 'awaiting_cleaning' || sk === 'cleaning_in_progress' || sk === 'awaiting_nurse_check') g.turnover++;
+          else g.blocked++;
+        }
+      }
+    }
+    var out = [];
+    for (var oi = 0; oi < order.length; oi++) out.push(groups[order[oi]]);
+    return out;
+  }
+
   function render() {
     var host = el('capMain');
     if (!host) return;
@@ -76,7 +133,7 @@
     if (refBtn) { refBtn.disabled = state.loading; refBtn.textContent = state.loading ? 'Refreshing...' : 'Refresh'; }
 
     if (state.loading && !state.data) {
-      host.innerHTML = '<div class="cp-card cp-empty">Loading hospital-wide capacity, delays, and movement...</div>';
+      host.innerHTML = '<div class="cp-card cp-empty">Loading Hospital Operations &amp; Capacity...</div>';
       return;
     }
     if (state.errorMsg && !state.data) {
@@ -84,16 +141,13 @@
       return;
     }
 
-    var h = '';
-    if (state.errorMsg) h += '<div class="cp-err">' + esc(state.errorMsg) + ' <button type="button" class="cp-link" onclick="window.cpRefresh()">Retry</button></div>';
-    if (state.bannerMsg) h += '<div class="' + (state.bannerErr ? 'cp-err' : 'cp-ok') + '">' + esc(state.bannerMsg) + '</div>';
-
     var d = state.data;
     var c = d.counts || {};
     var mv = d.movement_today || {};
     var tu = d.time_and_utilization || {};
     var delays = d.delays || [];
     var demand = d.demand || [];
+    var turnoverTotal = (c.awaiting_cleaning || 0) + (c.cleaning_in_progress || 0) + (c.awaiting_nurse_check || 0);
 
     var deptOpts = '<option value="">All departments</option>';
     for (var di = 0; di < (d.departments || []).length; di++) {
@@ -106,228 +160,196 @@
       wardOpts += '<option value="' + esc(wd.sys_id) + '"' + (state.filters.ward === wd.sys_id ? ' selected' : '') + '>' + esc(wd.name) + '</option>';
     }
 
-    h += '<div class="cp-meta-bar"><span>Snapshot: <strong>' + esc(d.as_of) + '</strong> &middot; ' + esc(d.utilization_label) + '</span>' +
-      '<div class="cp-tab-row" role="tablist">' +
-        '<button type="button" class="cp-tab' + (state.tab === 'overview' ? ' active' : '') + '" onclick="window.cpTab(\'overview\')">Overview &amp; Bed Map</button>' +
-        '<button type="button" class="cp-tab' + (state.tab === 'planning' ? ' active' : '') + '" onclick="window.cpTab(\'planning\')">Plan for a Date</button>' +
-        '<button type="button" class="cp-tab' + (state.tab === 'demand' ? ' active' : '') + '" onclick="window.cpTab(\'demand\')">Waiting &amp; Delays (' + demand.length + ' / ' + delays.length + ')</button>' +
-        '<button type="button" class="cp-tab' + (state.tab === 'automations' ? ' active' : '') + '" onclick="window.cpTab(\'automations\')">Automations &amp; Email</button>' +
-      '</div></div>';
+    var navItems = [
+      { id: 'overview', label: 'Overview' },
+      { id: 'matrix', label: 'Bed matrix' },
+      { id: 'delays', label: 'Delays & SLAs (' + delays.length + ')' },
+      { id: 'planning', label: 'Capacity plan' },
+      { id: 'activity', label: 'Activity' }
+    ];
 
-    h += '<div class="cp-card cp-filter-bar">' +
-      '<select class="cp-select" aria-label="Filter by department" onchange="window.cpFilter(\'dept\', this.value)">' + deptOpts + '</select>' +
-      '<select class="cp-select" aria-label="Filter by ward" onchange="window.cpFilter(\'ward\', this.value)">' + wardOpts + '</select>' +
-      '<button type="button" class="cp-btn-sec" onclick="window.cpClear()">Clear filters</button>' +
-      '<button type="button" class="cp-btn-primary" onclick="window.cpAiSummary()"' + (state.aiBusy ? ' disabled' : '') + '>' + (state.aiBusy ? 'Summarizing...' : 'Explain bottlenecks') + '</button>' +
-    '</div>';
-
-    if (state.ai) {
-      h += '<div class="cp-card cp-ai-panel">' +
-        '<div class="cp-sec-head">' +
-          '<div><strong>' + esc(state.ai.mode === 'now_assist' ? 'Now Assist · Bottleneck Insights' : (state.ai.label || 'Bottleneck Summary')) + '</strong></div>' +
-          '<div style="display:flex;gap:8px;align-items:center;">' +
-            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpResolveBottleneck(\'auto_match_waiting\')">Auto-match waiting</button>' +
-            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpDismissAi()">Dismiss</button>' +
-          '</div>' +
-        '</div>';
-      var obs = state.ai.observations || [];
-      for (var oi = 0; oi < obs.length; oi++) {
-        var fst = obs[oi].filter_state || '';
-        var actBtn = '';
-        if (fst === 'awaiting_cleaning') actBtn = '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpResolveBottleneck(\'assign_cleaner\')">Dispatch cleaner</button>';
-        else if (fst === 'out_of_use') actBtn = '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpResolveBottleneck(\'escalate_maint\')">Escalate fault</button>';
-        h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #D5E0EA;border-radius:12px;background:#FFFFFF;margin-top:8px;flex-wrap:wrap;">' +
-          '<div style="flex:1;min-width:220px;font-size:13.5px;color:#032D42;">' + esc(obs[oi].text) + '</div>' +
-          '<div style="display:flex;gap:8px;align-items:center;">' +
-            actBtn +
-            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpToggleState(\'' + esc(fst) + '\')">Filter beds &rarr;</button>' +
-          '</div>' +
-        '</div>';
-      }
-      if (state.ai.invocation_ref) {
-        h += '<details style="margin-top:10px;font-size:12px;color:#64748B;"><summary style="cursor:pointer;">Technical details</summary><div style="margin-top:4px;">' + esc(state.ai.label || '') + ' &middot; ' + esc(state.ai.invocation_ref) + '</div></details>';
-      }
-      h += '</div>';
+    var rail = '<aside class="cp-rail' + (state.navOpen ? ' open' : '') + '" aria-label="Administration sections">' +
+      '<div class="cp-rail-brand">' +
+        '<div class="cp-brand-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke="#62D84E" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/><rect x="14" y="14" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/></svg></div>' +
+        '<div><div style="font-weight:700;font-size:14.5px;color:#FFFFFF;">Sentinels</div><div style="font-size:11px;color:#9EC5DA;">Operations &amp; Capacity</div></div>' +
+      '</div>' +
+      '<nav class="cp-rail-nav">';
+    for (var ni = 0; ni < navItems.length; ni++) {
+      var nv = navItems[ni];
+      rail += '<button type="button" class="cp-rail-btn' + (state.tab === nv.id ? ' active' : '') + '" onclick="window.cpTab(\'' + nv.id + '\')">' + esc(nv.label) + '</button>';
     }
+    rail += '</nav>' +
+      '<div class="cp-rail-foot"><a class="cp-rail-back" href="/x_2307780_sentin_0_hsp_home.do">&larr; All workspaces</a></div>' +
+    '</aside>';
+
+    var h = '<div class="cp-shell">' + rail + '<div class="cp-workspace">';
+
+    // Top bar
+    h += '<header class="cp-top">' +
+      '<div>' +
+        '<div style="display:flex;align-items:center;gap:10px;">' +
+          '<button type="button" class="cp-btn-sec cp-btn-sm cp-mob-menu" onclick="window.cpToggleNav()">Menu</button>' +
+          '<h1 class="cp-title">Hospital Administration</h1>' +
+        '</div>' +
+        '<div class="cp-sub">Snapshot: <strong>' + esc(d.as_of) + '</strong> &middot; ' + esc(d.utilization_label) + '</div>' +
+      '</div>' +
+      '<div class="cp-top-controls">' +
+        '<select class="cp-select" aria-label="Filter by department" onchange="window.cpFilter(\'dept\', this.value)">' + deptOpts + '</select>' +
+        '<select class="cp-select" aria-label="Filter by ward" onchange="window.cpFilter(\'ward\', this.value)">' + wardOpts + '</select>' +
+        (state.filters.dept || state.filters.ward || state.filters.stateFilter ? '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpClear()">Clear</button>' : '') +
+        '<button id="capRefreshBtn" type="button" class="cp-btn-sec" onclick="window.cpRefresh()">Refresh</button>' +
+        '<button type="button" class="cp-btn-primary" onclick="window.cpExplainBottlenecks()">Explain bottlenecks</button>' +
+      '</div>' +
+    '</header>';
+
+    if (state.errorMsg) h += '<div class="cp-err">' + esc(state.errorMsg) + ' <button type="button" class="cp-link" onclick="window.cpRefresh()">Retry</button></div>';
+    if (state.bannerMsg) h += '<div class="' + (state.bannerErr ? 'cp-err' : 'cp-ok') + '">' + esc(state.bannerMsg) + '</div>';
 
     if (state.tab === 'overview') {
-      // Primary Executive Row: 4 key questions
-      var oldest = delays.length > 0 ? delays[0] : null;
-      for (var dIdx = 1; dIdx < delays.length; dIdx++) {
-        if ((delays[dIdx].age_min || 0) > (oldest.age_min || 0)) oldest = delays[dIdx];
+      // 4 Primary KPI Cards
+      var oldestWaitMin = null;
+      for (var wqi = 0; wqi < demand.length; wqi++) {
+        var wa = demand[wqi].wait_min || demand[wqi].age_min;
+        if (wa !== undefined && wa !== null && (oldestWaitMin === null || wa > oldestWaitMin)) oldestWaitMin = wa;
       }
-      h += '<div class="cp-lead-grid">' +
-        '<button type="button" class="cp-lead cp-k-green' + (state.filters.stateFilter === 'available' ? ' active' : '') + '" onclick="window.cpToggleState(\'available\')">' +
-          '<div class="cp-kpi-lbl">Ready to allocate</div><div class="cp-lead-val">' + esc(c.available || 0) + '</div><div class="cp-kpi-sub">Of ' + esc(c.in_service || 0) + ' in-service (' + esc(c.total_inventory || 0) + ' physical)</div></button>' +
-        '<button type="button" class="cp-lead' + (state.filters.stateFilter === 'occupied' ? ' active' : '') + '" onclick="window.cpToggleState(\'occupied\')">' +
-          '<div class="cp-kpi-lbl">Occupied / in-service</div><div class="cp-lead-val">' + esc(tu.occupancy_numerator || 0) + ' / ' + esc(tu.occupancy_denominator || 0) + '</div><div class="cp-kpi-sub">' + esc(tu.utilization_pct || 0) + '% current occupancy</div></button>' +
-        '<button type="button" class="cp-lead" onclick="window.cpTab(\'demand\')">' +
-          '<div class="cp-kpi-lbl">Waiting admissions</div><div class="cp-lead-val">' + esc(demand.length) + '</div><div class="cp-kpi-sub">Click to view demand &amp; match</div></button>' +
-        '<button type="button" class="cp-lead ' + (oldest ? 'cp-k-red' : '') + '" onclick="window.cpTab(\'demand\')">' +
-          '<div class="cp-kpi-lbl">Oldest actionable delay</div><div class="cp-lead-val" style="font-size:18px;line-height:1.25;">' + (oldest ? esc(oldest.bed_code + ' · ' + oldest.category) : 'None') + '</div><div class="cp-kpi-sub">' + (oldest ? esc(oldest.owner + ' · ' + oldest.elapsed_label) : 'No open blockers') + '</div></button>' +
-      '</div>';
+      var deptCount = (d.departments || []).length;
+      h += '<section class="cp-kpi-row" aria-label="Key hospital metrics">' +
+        '<button type="button" class="cp-kpi-card" onclick="window.cpDrillMatrix(\'occupied\')">' +
+          '<div class="cp-kpi-lbl">Occupancy</div>' +
+          '<div class="cp-kpi-val">' + esc(tu.utilization_pct || 0) + '%</div>' +
+          '<div class="cp-kpi-sub">' + esc(tu.occupancy_numerator || 0) + ' of ' + esc(tu.occupancy_denominator || 0) + ' in-service &middot; ' + esc(c.reserved || 0) + ' reserved</div>' +
+        '</button>' +
+        '<button type="button" class="cp-kpi-card cp-k-green" onclick="window.cpDrillMatrix(\'available\')">' +
+          '<div class="cp-kpi-lbl">Ready now</div>' +
+          '<div class="cp-kpi-val">' + esc(c.available || 0) + '</div>' +
+          '<div class="cp-kpi-sub">Immediately allocatable across ' + esc(deptCount) + ' dept(s)</div>' +
+        '</button>' +
+        '<button type="button" class="cp-kpi-card' + (demand.length > 0 ? ' cp-k-amber' : '') + '" onclick="window.cpTab(\'delays\')">' +
+          '<div class="cp-kpi-lbl">Waiting admissions</div>' +
+          '<div class="cp-kpi-val">' + esc(demand.length) + '</div>' +
+          '<div class="cp-kpi-sub">' + (demand.length > 0 ? ('Oldest wait: ' + (oldestWaitMin !== null ? fmtDur(oldestWaitMin) : 'Active queue')) : 'No waiting queue') + '</div>' +
+        '</button>' +
+        '<button type="button" class="cp-kpi-card" onclick="window.cpDrillMatrix(\'awaiting_cleaning\')">' +
+          '<div class="cp-kpi-lbl">Turnover</div>' +
+          '<div class="cp-kpi-val">' + esc(turnoverTotal) + '</div>' +
+          '<div class="cp-kpi-sub">' + esc(c.awaiting_cleaning || 0) + ' wait &middot; ' + esc(c.cleaning_in_progress || 0) + ' clean &middot; ' + esc(c.awaiting_nurse_check || 0) + ' check</div>' +
+        '</button>' +
+      '</section>';
 
-      // Secondary State Counts Strip
-      var secKpis = [
-        { k: 'reserved', l: 'Reserved', v: c.reserved || 0, cls: '' },
-        { k: 'awaiting_cleaning', l: 'Waiting cleaning', v: c.awaiting_cleaning || 0, cls: 'cp-k-amber' },
-        { k: 'cleaning_in_progress', l: 'Cleaning active', v: c.cleaning_in_progress || 0, cls: 'cp-k-amber' },
-        { k: 'awaiting_nurse_check', l: 'Awaiting inspection', v: c.awaiting_nurse_check || 0, cls: 'cp-k-purple' },
-        { k: 'out_of_use', l: 'Blocked / out of use', v: c.out_of_use || 0, cls: 'cp-k-red' }
-      ];
-      h += '<div class="cp-kpi-grid">';
-      for (var ki = 0; ki < secKpis.length; ki++) {
-        var kp = secKpis[ki];
-        var act = (state.filters.stateFilter === kp.k);
-        h += '<button type="button" class="cp-kpi ' + (kp.cls || '') + (act ? ' active' : '') + '" onclick="window.cpToggleState(\'' + esc(kp.k) + '\')">' +
-          '<div class="cp-kpi-lbl">' + esc(kp.l) + '</div><div class="cp-kpi-val">' + esc(kp.v) + '</div></button>';
-      }
-      h += '</div>';
-
-      // Top Delays & Movement Today + Turnaround
-      h += '<div class="cp-two-col">';
-      h += '<div class="cp-card"><div class="cp-sec-head"><h2 style="margin:0;font-size:16px;">Top delays &amp; ownership</h2><button type="button" class="cp-link" onclick="window.cpTab(\'demand\')">View all (' + delays.length + ')</button></div>';
-      if (delays.length === 0) {
-        h += '<div class="cp-muted">No open operational delays in scope.</div>';
+      // Single Priority Recommendation Banner (only urgent when real queue/blocker exists)
+      var topWait = demand.length > 0 ? demand[0] : null;
+      var topDelay = delays.length > 0 ? delays[0] : null;
+      if (topWait) {
+        h += '<div class="cp-rec-banner">' +
+          '<div><div class="cp-rec-eyebrow">Placement priority</div>' +
+            '<div class="cp-rec-title">' + esc(topWait.adm_number) + ' waiting for ' + esc(topWait.department_name) + ' (' + esc(c.available || 0) + ' ready elsewhere)</div>' +
+            '<div class="cp-rec-sub">Owner: Reception / Bed Operations &middot; Check compatible alternatives, pending inspections, or cleaning blocks.</div>' +
+          '</div>' +
+          '<button type="button" class="cp-btn-green" onclick="window.cpInvestigatePlacement(\'' + esc(topWait.adm_id) + '\',\'' + esc(topWait.adm_number) + '\')">Investigate placement</button>' +
+        '</div>';
+      } else if (topDelay) {
+        h += '<div class="cp-rec-banner">' +
+          '<div><div class="cp-rec-eyebrow">Operational bottleneck</div>' +
+            '<div class="cp-rec-title">' + esc(topDelay.bed_code) + ' (' + esc(topDelay.ward_name) + ') &middot; ' + esc(topDelay.category) + '</div>' +
+            '<div class="cp-rec-sub">Owner: ' + esc(topDelay.owner || 'Operations') + ' &middot; ' + esc(topDelay.elapsed_label) + ' &middot; ' + esc(d.distinct_affected_beds || 0) + ' affected bed(s)</div>' +
+          '</div>' +
+          '<button type="button" class="cp-btn-green" onclick="window.cpExplainBottlenecks()">Explain bottlenecks</button>' +
+        '</div>';
       } else {
-        for (var dl = 0; dl < Math.min(4, delays.length); dl++) {
-          var dItem = delays[dl];
-          h += '<div class="cp-mini-row"><div><strong>' + esc(dItem.bed_code) + '</strong> (' + esc(dItem.ward_name) + ') &middot; ' + esc(dItem.category) +
-            '<div class="cp-muted">' + esc(dItem.elapsed_label) + ' &middot; Owner: ' + esc(dItem.owner) + '</div></div>' +
-            '<a class="cp-btn-sec cp-btn-sm" href="' + esc(dItem.workflow_url) + '" target="_blank">Open</a></div>';
+        h += '<div class="cp-clear-banner">' +
+          '<div><strong>All clear</strong> &middot; No waiting admissions or open operational blockers in current scope.</div>' +
+          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpTab(\'matrix\')">Open Bed matrix &rarr;</button>' +
+        '</div>';
+      }
+
+      // Two-Column Row: Needs Attention (left) + Time Between Handoffs (right)
+      h += '<div class="cp-two-col">';
+      h += '<section class="cp-card"><div class="cp-sec-head"><h2 class="cp-h2">Needs attention</h2><button type="button" class="cp-link" onclick="window.cpTab(\'delays\')">View all (' + delays.length + ')</button></div>' +
+        '<div class="cp-muted" style="margin-bottom:10px;">' + esc(delays.length) + ' open issue(s) across ' + esc(d.distinct_affected_beds || 0) + ' distinct bed(s) &middot; ' + esc(c.out_of_use || 0) + ' blocked</div>';
+      if (delays.length === 0) {
+        h += '<div class="cp-empty-inline">No open exceptions in scope.</div>';
+      } else {
+        for (var dl = 0; dl < Math.min(3, delays.length); dl++) {
+          var item = delays[dl];
+          h += '<div class="cp-exc-row">' +
+            '<div><div style="font-weight:700;color:#0B2D3B;">' + esc(item.bed_code) + ' &middot; ' + esc(item.ward_name) + '</div>' +
+              '<div class="cp-muted">' + esc(item.category) + ' &middot; ' + esc(item.elapsed_label || fmtDur(item.age_min)) + ' &middot; ' + fmtSla(item) + '</div>' +
+              '<div class="cp-muted">Owner: ' + esc(item.owner || 'Unassigned') + '</div></div>' +
+            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpOpenBed(\'' + esc(item.bed_id) + '\')">Review</button>' +
+          '</div>';
         }
       }
+      h += '</section>';
+
+      var intervals = [
+        { label: 'Discharge auth → Physical departure', sub: 'Pre-departure interval', val: tu.da_to_dep_avg_min, n: tu.da_to_dep_n, col: '#64748B' },
+        { label: 'Physical departure → Cleaning start', sub: 'Turnover dispatch', val: tu.dep_to_clean_avg_min, n: tu.dep_to_clean_n, col: '#0284C7' },
+        { label: 'Cleaning start → Cleaning complete', sub: 'Housekeeping duration', val: tu.clean_dur_avg_min, n: tu.clean_dur_n, col: '#D97706' },
+        { label: 'Cleaning complete → Nurse pass', sub: 'Readiness sign-off', val: tu.clean_to_sign_avg_min, n: tu.clean_to_sign_n, col: '#046E00' }
+      ];
+      var maxInt = 30;
+      for (var ii = 0; ii < intervals.length; ii++) if (intervals[ii].val && intervals[ii].val > maxInt) maxInt = intervals[ii].val;
+      h += '<section class="cp-card"><div class="cp-sec-head"><h2 class="cp-h2">Time between handoffs</h2><span class="cp-muted">Measured stage averages</span></div>';
+      for (var ij = 0; ij < intervals.length; ij++) {
+        var iv = intervals[ij];
+        var pctW = (iv.n > 0 && iv.val !== null) ? Math.max(8, Math.min(100, Math.round((iv.val / maxInt) * 100))) : 0;
+        h += '<div style="margin-bottom:11px;">' +
+          '<div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;"><span><strong>' + esc(iv.label) + '</strong> <span class="cp-muted">(' + esc(iv.sub) + ')</span></span><strong>' + esc(fmtAvg(iv.val, iv.n)) + '</strong></div>' +
+          '<div style="height:8px;background:#EDF3F8;border-radius:9999px;overflow:hidden;"><div style="height:100%;width:' + pctW + '%;background:' + iv.col + ';border-radius:9999px;"></div></div>' +
+        '</div>';
+      }
+      h += '<div class="cp-muted" style="font-size:11.5px;">Stage averages are shown separately; stages are not summed into a synthetic total.</div></section>';
       h += '</div>';
 
-      h += '<div class="cp-card"><h2 style="margin:0 0 8px;font-size:16px;">Movement today &amp; turnaround split</h2>' +
-        (function() {
-          var mvVals = [
-            { lbl: 'Admissions', val: mv.admissions_created || 0, col: '#032D42' },
-            { lbl: 'Arrivals', val: mv.arrivals_confirmed || 0, col: '#16A34A' },
-            { lbl: 'Transfers', val: (mv.transfers_completed || 0) + (mv.transfers_pending || 0), col: '#0284C7' },
-            { lbl: 'Departures', val: (mv.departures_completed || 0) + (mv.departures_pending || 0), col: '#D97706' }
-          ];
-          var maxV = 1;
-          for (var mi = 0; mi < mvVals.length; mi++) if (mvVals[mi].val > maxV) maxV = mvVals[mi].val;
-          var svg = '<svg viewBox="0 0 360 72" width="100%" height="72" role="img" aria-label="Hospital movement bar chart" style="margin-bottom:8px;">';
-          for (var mj = 0; mj < mvVals.length; mj++) {
-            var x = 10 + mj * 88;
-            var bh = Math.max(4, Math.round((mvVals[mj].val / maxV) * 36));
-            var y = 46 - bh;
-            svg += '<rect x="' + x + '" y="' + y + '" width="44" height="' + bh + '" rx="4" fill="' + mvVals[mj].col + '"></rect>' +
-              '<text x="' + (x + 22) + '" y="' + (y - 3) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#032D42">' + mvVals[mj].val + '</text>' +
-              '<text x="' + (x + 22) + '" y="62" text-anchor="middle" font-size="10" fill="#42474C">' + mvVals[mj].lbl + '</text>';
-          }
-          return svg + '</svg>';
-        })() +
-        '<div class="cp-mv-grid">' +
-          '<div><span class="cp-muted">Admissions</span><br/><strong>' + esc(mv.admissions_created || 0) + '</strong></div>' +
-          '<div><span class="cp-muted">Arrivals</span><br/><strong>' + esc(mv.arrivals_confirmed || 0) + '</strong></div>' +
-          '<div><span class="cp-muted">Transfers (done / pend)</span><br/><strong>' + esc(mv.transfers_completed || 0) + ' / ' + esc(mv.transfers_pending || 0) + '</strong></div>' +
-          '<div><span class="cp-muted">Departures (done / pend)</span><br/><strong>' + esc(mv.departures_completed || 0) + ' / ' + esc(mv.departures_pending || 0) + '</strong></div>' +
-        '</div>' +
-        '<div class="cp-turn-list">' +
-          '<div><strong>Departure &rarr; Clean start:</strong> ' + fmtAvg(tu.dep_to_clean_avg_min, tu.dep_to_clean_n) + '</div>' +
-          '<div><strong>Cleaning duration:</strong> ' + fmtAvg(tu.clean_dur_avg_min, tu.clean_dur_n) + '</div>' +
-          '<div><strong>Clean done &rarr; Nurse sign-off:</strong> ' + fmtAvg(tu.clean_to_sign_avg_min, tu.clean_to_sign_n) + '</div>' +
-          '<div><strong>Discharge auth &rarr; Departure:</strong> ' + fmtAvg(tu.da_to_dep_avg_min, tu.da_to_dep_n) + '</div>' +
-        '</div>' +
-      '</div></div>';
-
-      // Stacked Ward Capacity Chart (clickable segments filter the bed map)
-      h += '<div class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;">' +
-        '<h2 style="margin:0;font-size:16px;">Ward capacity distribution <span class="cp-muted" style="font-weight:500;">(Click a segment to filter beds)</span></h2>' +
+      // Bottom Row: Segmented Capacity by Department (or Ward if dept filtered)
+      var segGroups = buildDeptSegments(d);
+      h += '<section class="cp-card"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;"><h2 class="cp-h2">Capacity by ' + (state.filters.dept ? 'ward' : 'department') + ' <span class="cp-muted" style="font-weight:500;">(Select a segment to open Bed matrix)</span></h2>' +
         '<div class="cp-legend">' +
-          '<span class="cp-leg"><i class="cp-dot cp-d-avail"></i>Ready</span>' +
-          '<span class="cp-leg"><i class="cp-dot cp-d-res"></i>Reserved</span>' +
           '<span class="cp-leg"><i class="cp-dot cp-d-occ"></i>Occupied</span>' +
+          '<span class="cp-leg"><i class="cp-dot cp-d-res"></i>Reserved</span>' +
+          '<span class="cp-leg"><i class="cp-dot cp-d-avail"></i>Ready</span>' +
           '<span class="cp-leg"><i class="cp-dot cp-d-clean"></i>Turnover</span>' +
           '<span class="cp-leg"><i class="cp-dot cp-d-oos"></i>Blocked</span>' +
         '</div></div>';
-      for (var wbi = 0; wbi < (d.scoped_wards || []).length; wbi++) {
-        var wb = d.scoped_wards[wbi];
-        var segs = { available: 0, reserved: 0, occupied: 0, turnover: 0, out_of_use: 0 };
-        var wTot = 0;
-        for (var wri = 0; wri < (wb.rooms || []).length; wri++) {
-          var wrm = wb.rooms[wri];
-          for (var wbd = 0; wbd < (wrm.beds || []).length; wbd++) {
-            var sk = wrm.beds[wbd].state_key;
-            wTot++;
-            if (sk === 'available') segs.available++;
-            else if (sk === 'reserved') segs.reserved++;
-            else if (sk === 'occupied') segs.occupied++;
-            else if (sk === 'awaiting_cleaning' || sk === 'cleaning_in_progress' || sk === 'awaiting_nurse_check') segs.turnover++;
-            else segs.out_of_use++;
-          }
-        }
-        var denom = Math.max(1, wTot);
-        var segDefs = [
-          { key: 'available', cnt: segs.available, col: '#16A34A', title: 'Ready' },
-          { key: 'reserved', cnt: segs.reserved, col: '#F59E0B', title: 'Reserved' },
-          { key: 'occupied', cnt: segs.occupied, col: '#032D42', title: 'Occupied' },
-          { key: 'awaiting_cleaning', cnt: segs.turnover, col: '#0284C7', title: 'Cleaning / Inspection' },
-          { key: 'out_of_use', cnt: segs.out_of_use, col: '#DC2626', title: 'Blocked' }
+      for (var sgi = 0; sgi < segGroups.length; sgi++) {
+        var sg = segGroups[sgi];
+        var denom = Math.max(1, sg.total);
+        var parts = [
+          { st: 'occupied', cnt: sg.occupied, col: '#032F3E', lbl: 'Occupied' },
+          { st: 'reserved', cnt: sg.reserved, col: '#0284C7', lbl: 'Reserved' },
+          { st: 'available', cnt: sg.available, col: '#16A34A', lbl: 'Ready' },
+          { st: 'awaiting_cleaning', cnt: sg.turnover, col: '#D97706', lbl: 'Turnover' },
+          { st: 'out_of_use', cnt: sg.blocked, col: '#DC2626', lbl: 'Blocked' }
         ];
-        h += '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">' +
-          '<div style="min-width:170px;font-size:13px;"><strong>' + esc(wb.name) + '</strong> <span class="cp-muted">(' + wTot + ')</span></div>' +
-          '<div style="flex:1;height:20px;background:#EEF4F8;border-radius:9999px;overflow:hidden;display:flex;">';
-        for (var sgi = 0; sgi < segDefs.length; sgi++) {
-          var sg = segDefs[sgi];
-          if (sg.cnt <= 0) continue;
-          var pct = (sg.cnt / denom) * 100;
-          h += '<button type="button" title="' + esc(wb.name + ': ' + sg.cnt + ' ' + sg.title) + '" ' +
-            'onclick="window.cpFilter(\'ward\',\'' + esc(wb.sys_id) + '\');window.cpFilter(\'state\',\'' + esc(sg.key) + '\')" ' +
-            'style="width:' + pct.toFixed(2) + '%;height:100%;border:0;padding:0;cursor:pointer;background:' + sg.col + ';color:#fff;font-size:11px;font-weight:700;">' + sg.cnt + '</button>';
+        h += '<div style="display:flex;align-items:center;gap:12px;margin-bottom:9px;">' +
+          '<div style="min-width:170px;font-size:13px;"><strong>' + esc(sg.label) + '</strong> <span class="cp-muted">(' + sg.total + ')</span></div>' +
+          '<div style="flex:1;height:22px;background:#EDF3F8;border-radius:9999px;overflow:hidden;display:flex;">';
+        for (var pi = 0; pi < parts.length; pi++) {
+          var pt = parts[pi];
+          if (pt.cnt <= 0) continue;
+          var pw = (pt.cnt / denom) * 100;
+          h += '<button type="button" title="' + esc(sg.label + ': ' + pt.cnt + ' ' + pt.lbl) + '" ' +
+            'onclick="window.cpDrillSegment(\'' + (sg.isWard ? 'ward' : 'dept') + '\',\'' + esc(sg.key) + '\',\'' + esc(pt.st) + '\')" ' +
+            'style="width:' + pw.toFixed(2) + '%;height:100%;border:0;padding:0;cursor:pointer;background:' + pt.col + ';color:#FFFFFF;font-size:11px;font-weight:700;">' + pt.cnt + '</button>';
         }
         h += '</div></div>';
       }
-      h += '</div>';
+      h += '</section>';
 
-      // Outpatient & Admission Request Flow (separate from inpatient occupancy)
-      var pf = d.patient_flow || {};
-      h += '<div class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head"><h2 style="margin:0;font-size:16px;">Outpatient &amp; admission request flow</h2><span class="cp-muted">Separate from inpatient bed occupancy</span></div>' +
-        '<div class="cp-mv-grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:10px;">' +
-          '<div><span class="cp-muted">Appointments today</span><br/><strong>' + esc(pf.appointments_today || 0) + '</strong></div>' +
-          '<div><span class="cp-muted">Checked in</span><br/><strong>' + esc(pf.checked_in || 0) + '</strong></div>' +
-          '<div><span class="cp-muted">In consultation</span><br/><strong>' + esc(pf.in_consultation || 0) + '</strong></div>' +
-          '<div><span class="cp-muted">Completed consults</span><br/><strong>' + esc(pf.consultations_completed || 0) + '</strong></div>' +
-          '<div><span class="cp-muted">Pending requests</span><br/><strong>' + esc(pf.pending_reception_requests || 0) + '</strong></div>' +
-          '<div><span class="cp-muted">Urgent / Critical inc.</span><br/><strong>' + esc(pf.urgent_requests || 0) + ' / ' + esc(pf.critical_incomplete || 0) + '</strong></div>' +
-        '</div>' +
-        '<div class="cp-turn-list" style="display:flex;flex-wrap:wrap;gap:16px;">' +
-          '<div><strong>Check-in &rarr; Consult:</strong> ' + fmtAvg(pf.checkin_to_consult_avg_min, pf.checkin_to_consult_n) + '</div>' +
-          '<div><strong>Consult duration:</strong> ' + fmtAvg(pf.consult_dur_avg_min, pf.consult_dur_n) + '</div>' +
-          '<div><strong>Doctor req &rarr; Admin done:</strong> ' + fmtAvg(pf.req_to_admin_avg_min, pf.req_to_admin_n) + '</div>' +
-        '</div></div>';
-
-      // Ward Comparison
-      h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 10px;font-size:16px;">Ward comparison <span class="cp-muted" style="font-weight:500;">(Waiting demand total: ' + demand.length + ', dept-wide counted once at hospital level)</span></h2>';
-      h += '<div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Ward</th><th>Occupied / In-service</th><th>Ready</th><th>Ward-specific waiting</th><th>Oldest blocker</th></tr></thead><tbody>';
-      for (var wci = 0; wci < (d.ward_comparison || []).length; wci++) {
-        var wc = d.ward_comparison[wci];
-        h += '<tr onclick="window.cpFilter(\'ward\', \'' + esc(wc.sys_id) + '\')" style="cursor:pointer;">' +
-          '<td><strong>' + esc(wc.name) + '</strong><div class="cp-muted">' + esc(wc.department_name) + '</div></td>' +
-          '<td>' + esc(wc.occupied) + ' / ' + esc(wc.in_service) + '</td>' +
-          '<td><span class="cp-pill cp-p-green">' + esc(wc.ready) + '</span></td>' +
-          '<td>' + esc(wc.waiting_demand) + '</td>' +
-          '<td>' + esc(wc.oldest_blocker) + '</td></tr>';
-      }
-      h += '</tbody></table></div></div>';
-
-      // Live Bed Map with Nursing legend
-      h += '<div class="cp-card"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;"><h2 style="margin:0;font-size:16px;">Live hospital bed map</h2>' +
+    } else if (state.tab === 'matrix') {
+      h += '<section class="cp-card"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;"><h2 class="cp-h2">Live hospital bed matrix</h2>' +
         '<div class="cp-legend">' +
           '<span class="cp-leg"><i class="cp-dot cp-d-avail"></i>Available</span>' +
           '<span class="cp-leg"><i class="cp-dot cp-d-res"></i>Reserved</span>' +
           '<span class="cp-leg"><i class="cp-dot cp-d-occ"></i>Occupied</span>' +
           '<span class="cp-leg"><i class="cp-dot cp-d-clean"></i>Cleaning</span>' +
           '<span class="cp-leg"><i class="cp-dot cp-d-insp"></i>Nurse check</span>' +
-          '<span class="cp-leg"><i class="cp-dot cp-d-oos"></i>Blocked / Out of use</span>' +
+          '<span class="cp-leg"><i class="cp-dot cp-d-oos"></i>Blocked</span>' +
         '</div></div>';
       for (var swi = 0; swi < (d.scoped_wards || []).length; swi++) {
         var sw = d.scoped_wards[swi];
-        h += '<div class="cp-ward-blk"><div class="cp-ward-title">' + esc(sw.name) + ' <span class="cp-muted">&middot; ' + esc(sw.department_name) + '</span></div>';
-        h += '<div class="cp-bed-matrix">';
+        h += '<div class="cp-ward-blk"><div class="cp-ward-title">' + esc(sw.name) + ' <span class="cp-muted">&middot; ' + esc(sw.department_name) + '</span></div>' +
+          '<div class="cp-bed-matrix">';
         for (var rmi = 0; rmi < (sw.rooms || []).length; rmi++) {
           var rm = sw.rooms[rmi];
           for (var bdi = 0; bdi < (rm.beds || []).length; bdi++) {
@@ -350,42 +372,85 @@
         }
         h += '</div></div>';
       }
-      h += '</div>';
+      h += '</section>';
+
+    } else if (state.tab === 'delays') {
+      h += '<div class="cp-two-col">' +
+        '<section class="cp-card"><div class="cp-sec-head"><h2 class="cp-h2">Waiting queue (' + demand.length + ')</h2></div>';
+      if (!demand.length) h += '<div class="cp-empty-inline">No waiting admissions in scope.</div>';
+      for (var dmi = 0; dmi < demand.length; dmi++) {
+        var dm = demand[dmi];
+        h += '<div class="cp-exc-row"><div><strong>' + esc(dm.adm_number) + '</strong> &middot; ' + esc(dm.priority_label) + ' &middot; ' + esc(dm.department_name) +
+          '<div class="cp-muted">' + esc(dm.scope_label) + ' &middot; Queued: ' + esc(dm.queue_entered_at) + '</div></div>' +
+          (dm.adm_id ? '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpInvestigatePlacement(\'' + esc(dm.adm_id) + '\',\'' + esc(dm.adm_number) + '\')">Investigate placement</button>' : '') +
+        '</div>';
+      }
+      h += '</section><section class="cp-card"><div class="cp-sec-head"><h2 class="cp-h2">Open delays &amp; SLAs (' + delays.length + ')</h2>' +
+        '<select class="cp-select" style="min-height:34px;padding:4px 10px !important;" onchange="window.cpSetDelayFilter(this.value)">' +
+          '<option value="all"' + (state.delayFilter === 'all' ? ' selected' : '') + '>All stages</option>' +
+          '<option value="clean"' + (state.delayFilter === 'clean' ? ' selected' : '') + '>Cleaning</option>' +
+          '<option value="check"' + (state.delayFilter === 'check' ? ' selected' : '') + '>Nurse check</option>' +
+          '<option value="maint"' + (state.delayFilter === 'maint' ? ' selected' : '') + '>Maintenance</option>' +
+        '</select></div>';
+      var shownDelays = delays.filter(function(dlItem) {
+        if (state.delayFilter === 'all') return true;
+        var catL = String(dlItem.category || '').toLowerCase();
+        if (state.delayFilter === 'clean') return catL.indexOf('clean') > -1;
+        if (state.delayFilter === 'check') return catL.indexOf('check') > -1 || catL.indexOf('inspect') > -1;
+        if (state.delayFilter === 'maint') return catL.indexOf('maint') > -1 || catL.indexOf('fault') > -1 || catL.indexOf('block') > -1;
+        return true;
+      });
+      if (!shownDelays.length) h += '<div class="cp-empty-inline">No matching open exceptions.</div>';
+      for (var dli2 = 0; dli2 < shownDelays.length; dli2++) {
+        var dl2 = shownDelays[dli2];
+        h += '<div class="cp-exc-row"><div><strong>' + esc(dl2.bed_code) + '</strong> (' + esc(dl2.ward_name) + ') &middot; ' + esc(dl2.category) +
+          (dl2.escalated ? ' <span class="cp-pill cp-p-red">Escalated</span>' : '') +
+          '<div class="cp-muted">' + esc(dl2.cause) + ' &middot; ' + esc(dl2.elapsed_label || fmtDur(dl2.age_min)) + ' &middot; ' + fmtSla(dl2) + ' &middot; Owner: ' + esc(dl2.owner || 'Unassigned') + '</div></div>' +
+          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpOpenBed(\'' + esc(dl2.bed_id) + '\')">Review</button></div>';
+      }
+      h += '</section></div>';
+
     } else if (state.tab === 'planning') {
       var defDate = state.planDate || (new Date().toISOString().slice(0, 10));
-      h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 10px;font-size:17px;">Plan for a date <span class="cp-pill">Date-based scenario</span></h2>' +
+      h += '<section class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head"><h2 class="cp-h2">Capacity plan <span class="cp-pill">Capacity scenario</span></h2>' +
+        '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpRunPendingChecksSim()">What if pending checks pass?</button></div>' +
         '<div class="cp-filter-bar" style="margin-bottom:12px;">' +
           '<input id="cpPlanDate" type="date" class="cp-input" value="' + esc(defDate) + '" />' +
           '<button type="button" class="cp-btn-primary" onclick="window.cpRunPlan()"' + (state.planBusy ? ' disabled' : '') + '>' + (state.planBusy ? 'Calculating...' : 'Calculate capacity') + '</button>' +
           '<button type="button" class="cp-btn-sec" onclick="window.cpExplainPlan()"' + (state.planAiBusy ? ' disabled' : '') + '>' + (state.planAiBusy ? 'Explaining...' : 'Explain this date\'s plan') + '</button>' +
         '</div>';
+      if (state.pendingSim) {
+        var ps = state.pendingSim;
+        h += '<div class="cp-card" style="background:#E5F7EA;border-color:#86EFAC;margin-bottom:12px;">' +
+          '<strong>Read-only scenario: What if pending nurse checks pass?</strong>' +
+          '<div style="margin-top:4px;font-size:13.5px;">' + esc(ps.awaiting_check_count) + ' bed(s) awaiting only nursing verification could potentially match <strong>' + esc(ps.potentially_matched_waiting) + '</strong> queued admission(s) (' + esc(ps.remaining_waiting) + ' remaining in queue). No live reservations or records were changed.</div>' +
+        '</div>';
+      }
       if (state.planAi) {
-        h += '<div class="cp-card cp-ai-panel" style="margin-bottom:12px;">' +
-          '<div class="cp-sec-head"><strong>' + esc(state.planAi.label || 'Plan Brief') + '</strong><span class="cp-pill">' + esc(state.planAi.invocation_ref || '') + '</span></div>' +
+        h += '<div class="cp-card" style="background:#F3F8FC;border-color:#032F3E;margin-bottom:12px;">' +
+          '<div class="cp-sec-head"><strong>' + esc(state.planAi.label || 'Plan Brief') + '</strong><span class="cp-pill">' + esc(state.planAi.mode === 'now_assist' ? 'Now Assist summary' : 'Calculated scenario') + '</span></div>' +
           '<div style="font-size:13.5px;line-height:1.5;">' + esc(state.planAi.brief || '') + '</div></div>';
       }
       if (state.plan) {
         var pl = state.plan;
-        h += '<div class="cp-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:12px;">' +
-          '<div class="cp-kpi cp-k-green"><div class="cp-kpi-lbl">Ready now (measured)</div><div class="cp-kpi-val">' + esc(pl.measured_ready_now) + '</div></div>' +
-          '<div class="cp-kpi"><div class="cp-kpi-lbl">Est. discharges by ' + esc(pl.target_date) + '</div><div class="cp-kpi-val">' + esc(pl.estimated_discharges_by_date) + '</div></div>' +
-          '<div class="cp-kpi"><div class="cp-kpi-lbl">Incoming transfers (measured)</div><div class="cp-kpi-val">' + esc(pl.measured_incoming_transfers) + '</div></div>' +
-          '<div class="cp-kpi cp-k-amber"><div class="cp-kpi-lbl">Projected ready (est.)</div><div class="cp-kpi-val">' + esc(pl.projected_ready_estimate) + '</div></div>' +
-          '<div class="cp-kpi"><div class="cp-kpi-lbl">Waiting demand (separate)</div><div class="cp-kpi-val">' + esc(pl.measured_waiting_demand) + '</div></div>' +
+        h += '<div class="cp-kpi-row" style="margin-bottom:12px;">' +
+          '<div class="cp-kpi-card cp-k-green"><div class="cp-kpi-lbl">Ready now (measured)</div><div class="cp-kpi-val">' + esc(pl.measured_ready_now) + '</div></div>' +
+          '<div class="cp-kpi-card"><div class="cp-kpi-lbl">Expected departures</div><div class="cp-kpi-val">' + esc(pl.estimated_discharges_by_date) + '</div><div class="cp-kpi-sub">By ' + esc(pl.target_date) + ' (operational estimate)</div></div>' +
+          '<div class="cp-kpi-card"><div class="cp-kpi-lbl">Incoming transfers</div><div class="cp-kpi-val">' + esc(pl.measured_incoming_transfers) + '</div></div>' +
+          '<div class="cp-kpi-card cp-k-amber"><div class="cp-kpi-lbl">Projected ready</div><div class="cp-kpi-val">' + esc(pl.projected_ready_estimate) + '</div><div class="cp-kpi-sub">Waiting demand: ' + esc(pl.measured_waiting_demand) + '</div></div>' +
         '</div>' +
-        '<div class="cp-card" style="background:#F8FBFD;"><strong>Demand forecast:</strong> ' + esc(pl.demand_forecast_note) + '<ul style="margin:8px 0 0 18px;">';
-        for (var ai = 0; ai < (pl.assumptions || []).length; ai++) h += '<li>' + esc(pl.assumptions[ai]) + '</li>';
-        h += '</ul></div>';
+        '<div class="cp-muted" style="font-size:12.5px;">' + esc(pl.demand_forecast_note) + ' Expected discharge dates do not guarantee clinical readiness or completed turnover.</div>';
       } else {
-        h += '<div class="cp-muted">Select a target date and click Calculate capacity to project ready beds using expected discharge dates, incoming transfers, and current blocks.</div>';
+        h += '<div class="cp-muted">Select a target date and click Calculate capacity to compare measured ready capacity, expected departures, and waiting demand.</div>';
       }
-      h += '</div>';
-      var sim = state.simParams || { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true };
-      h += '<div class="cp-card"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;"><h2 style="margin:0;font-size:17px;">Capacity simulator <span class="cp-pill">Isolated Simulation · No live writes</span></h2>' +
+      h += '</section>';
+
+      var sim = state.simParams;
+      h += '<section class="cp-card"><div class="cp-sec-head" style="flex-wrap:wrap;gap:8px;"><h2 class="cp-h2">Capacity simulator <span class="cp-pill">Isolated Simulation · No live writes</span></h2>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
           '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpResetSim()">Reset scenario</button>' +
           '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpRunSim()">Run simulation</button>' +
-          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpExplainSim()"' + (state.simAiBusy ? ' disabled' : '') + '>' + (state.simAiBusy ? 'Explaining...' : '✦ Explain scenario') + '</button>' +
+          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpExplainSim()"' + (state.simAiBusy ? ' disabled' : '') + '>' + (state.simAiBusy ? 'Explaining...' : 'Explain scenario') + '</button>' +
         '</div></div>' +
         '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0;">' +
           '<div><label class="cp-kpi-lbl">Additional admissions (+' + esc(sim.add_admissions) + ')</label><input type="range" min="0" max="10" value="' + esc(sim.add_admissions) + '" style="width:100%;" oninput="window.cpSetSim(\'add_admissions\',this.value)" /></div>' +
@@ -397,111 +462,50 @@
         '</div>';
       if (state.simRes) {
         var sr = state.simRes;
-        h += '<div class="cp-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:8px;">' +
-          '<div class="cp-kpi"><div class="cp-kpi-lbl">Current ready</div><div class="cp-kpi-val">' + esc(sr.current.ready) + '</div></div>' +
-          '<div class="cp-kpi cp-k-green"><div class="cp-kpi-lbl">Simulated ready</div><div class="cp-kpi-val">' + esc(sr.simulated.ready) + '</div><div class="cp-kpi-sub">Delta: ' + (sr.delta.ready >= 0 ? '+' : '') + esc(sr.delta.ready) + '</div></div>' +
-          '<div class="cp-kpi"><div class="cp-kpi-lbl">Simulated demand</div><div class="cp-kpi-val">' + esc(sr.simulated.waiting) + '</div><div class="cp-kpi-sub">Delta: +' + esc(sr.delta.waiting) + '</div></div>' +
-          '<div class="cp-kpi ' + (sr.simulated.shortfall > 0 ? 'cp-k-red' : 'cp-k-green') + '"><div class="cp-kpi-lbl">Projected shortfall</div><div class="cp-kpi-val">' + esc(sr.simulated.shortfall) + '</div><div class="cp-kpi-sub">' + esc(sr.limiting_constraint) + '</div></div>' +
+        h += '<div class="cp-kpi-row" style="margin-top:8px;">' +
+          '<div class="cp-kpi-card"><div class="cp-kpi-lbl">Current ready</div><div class="cp-kpi-val">' + esc(sr.current.ready) + '</div></div>' +
+          '<div class="cp-kpi-card cp-k-green"><div class="cp-kpi-lbl">Simulated ready</div><div class="cp-kpi-val">' + esc(sr.simulated.ready) + '</div><div class="cp-kpi-sub">Delta: ' + (sr.delta.ready >= 0 ? '+' : '') + esc(sr.delta.ready) + '</div></div>' +
+          '<div class="cp-kpi-card"><div class="cp-kpi-lbl">Simulated demand</div><div class="cp-kpi-val">' + esc(sr.simulated.waiting) + '</div><div class="cp-kpi-sub">Delta: +' + esc(sr.delta.waiting) + '</div></div>' +
+          '<div class="cp-kpi-card ' + (sr.simulated.shortfall > 0 ? 'cp-k-red' : 'cp-k-green') + '"><div class="cp-kpi-lbl">Projected shortfall</div><div class="cp-kpi-val">' + esc(sr.simulated.shortfall) + '</div><div class="cp-kpi-sub">' + esc(sr.limiting_constraint) + '</div></div>' +
         '</div>';
       }
       if (state.simAi) {
-        h += '<div class="cp-card cp-ai-panel" style="margin-top:10px;"><strong>✦ Scenario Analysis (' + esc(state.simAi.mode === 'now_assist' ? 'Now Assist' : 'Simulation') + ')</strong><div style="margin-top:6px;font-size:13.5px;">' + esc(state.simAi.explanation) + '</div></div>';
+        h += '<div class="cp-card" style="background:#F3F8FC;border-color:#032F3E;margin-top:10px;"><strong>Scenario Analysis (' + esc(state.simAi.mode === 'now_assist' ? 'Now Assist summary' : 'Calculated scenario') + ')</strong><div style="margin-top:6px;font-size:13.5px;">' + esc(state.simAi.explanation) + '</div></div>';
       }
-      h += '</div>';
-    } else if (state.tab === 'demand') {
-      h += '<div class="cp-two-col">';
-      h += '<div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Waiting demand (' + demand.length + ')</h2>';
-      if (!demand.length) h += '<div class="cp-muted">No waiting admissions in scope.</div>';
-      for (var dmi = 0; dmi < demand.length; dmi++) {
-        var dm = demand[dmi];
-        h += '<div class="cp-mini-row"><div><strong>' + esc(dm.adm_number) + '</strong> &middot; ' + esc(dm.priority_label) + ' &middot; ' + esc(dm.department_name) +
-          '<div class="cp-muted">' + esc(dm.scope_label) + ' &middot; Queued: ' + esc(dm.queue_entered_at) + '</div></div>' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-            '<span class="cp-pill">' + esc(dm.compatibility_note) + '</span>' +
-            (dm.adm_id ? '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpInvestigateDelay(\'' + esc(dm.adm_id) + '\',\'' + esc(dm.adm_number) + '\')">Investigate delay</button>' : '') +
-          '</div></div>';
-      }
-      if (state.delayInv) {
-        var di = state.delayInv;
-        h += '<div style="margin-top:12px;padding:12px 14px;background:#F0F7FC;border:1px solid #032D42;border-radius:14px;">' +
-          '<div class="cp-sec-head" style="margin-bottom:6px;"><strong>Placement Delay Coordinator — ' + esc(di.adm_number) + '</strong>' +
-          '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpCloseDelayInv()">Close</button></div>';
-        for (var ti = 0; ti < (di.trace || []).length; ti++) {
-          var tr = di.trace[ti];
-          h += '<div class="cp-muted" style="margin-bottom:4px;">• <strong>' + esc(tr.tool) + '</strong> (' + esc(tr.status) + '): ' + esc(tr.summary) + '</div>';
-        }
-        h += '<div style="margin-top:6px;font-size:13px;"><strong>Outcome:</strong> ' + esc(di.outcome) + ' &middot; <strong>Next owner:</strong> ' + esc(di.next_owner) + '</div></div>';
-      }
-      h += '</div><div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Delays &amp; escalations (' + delays.length + ')</h2>';
-      if (!delays.length) h += '<div class="cp-muted">No open operational delays in scope.</div>';
-      for (var dli2 = 0; dli2 < delays.length; dli2++) {
-        var dl2 = delays[dli2];
-        h += '<div class="cp-mini-row"><div><strong>' + esc(dl2.bed_code) + '</strong> (' + esc(dl2.ward_name) + ') &middot; ' + esc(dl2.category) +
-          (dl2.escalated ? ' <span class="cp-pill cp-p-red">Escalated</span>' : '') +
-          '<div class="cp-muted">' + esc(dl2.cause) + ' &middot; ' + esc(dl2.elapsed_label) + ' &middot; Owner: ' + esc(dl2.owner) + '</div></div>' +
-          '<a class="cp-btn-sec cp-btn-sm" href="' + esc(dl2.workflow_url) + '" target="_blank">Open</a></div>';
-      }
-      h += '</div></div>';
-    } else if (state.tab === 'automations') {
+      h += '</section>';
+
+    } else if (state.tab === 'activity') {
       var em = d.email_status || {};
-      var recEsc = d.recent_escalations || [];
-      h += '<div class="cp-card" style="margin-bottom:14px;"><h2 style="margin:0 0 8px;font-size:16px;">Operational alerts &amp; escalations</h2>' +
-        '<div><strong>Active escalations logged:</strong> ' + esc(em.auto_escalations_logged || 0) + '</div>' +
-        '<details style="margin-top:8px;font-size:12px;color:#4C6270;"><summary style="cursor:pointer;font-weight:600;">Technical configuration &amp; diagnostics</summary><div style="margin-top:4px;">Lab SMTP outbound: ' + esc(em.smtp_active) + ' &middot; Redirect override: ' + esc(em.test_redirect) + '</div></details>';
-      if (recEsc.length > 0) {
-        h += '<div style="margin-top:10px;display:grid;gap:6px;">';
-        for (var rei = 0; rei < recEsc.length; rei++) {
-          h += '<div class="cp-mini-row"><span>' + esc(recEsc[rei].summary) + '</span><span class="cp-muted">' + esc(recEsc[rei].occurred_at) + '</span></div>';
+      var acts = (d.recent_activity || []).filter(function(a) {
+        return state.actFilter === 'all' || a.category === state.actFilter;
+      });
+      h += '<section class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head"><h2 class="cp-h2">Operational activity &amp; escalations</h2>' +
+        '<select class="cp-select" style="min-height:34px;padding:4px 10px !important;" onchange="window.cpSetActFilter(this.value)">' +
+          '<option value="all"' + (state.actFilter === 'all' ? ' selected' : '') + '>All events</option>' +
+          '<option value="placement"' + (state.actFilter === 'placement' ? ' selected' : '') + '>Placement</option>' +
+          '<option value="turnover"' + (state.actFilter === 'turnover' ? ' selected' : '') + '>Turnover</option>' +
+          '<option value="escalation"' + (state.actFilter === 'escalation' ? ' selected' : '') + '>Escalations</option>' +
+          '<option value="ai"' + (state.actFilter === 'ai' ? ' selected' : '') + '>AI &amp; Priority</option>' +
+        '</select></div>';
+      if ((em.auto_escalations_logged || 0) === 0) {
+        h += '<div class="cp-muted" style="margin-bottom:10px;">No escalations are open.</div>';
+      }
+      if (acts.length === 0) {
+        h += '<div class="cp-empty-inline">No recorded operational events match this filter.</div>';
+      } else {
+        h += '<div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Time</th><th>Operational event</th><th>Record</th><th>Actor</th></tr></thead><tbody>';
+        for (var ai = 0; ai < acts.length; ai++) {
+          var ac = acts[ai];
+          h += '<tr><td>' + esc(ac.occurred_at) + '</td><td><strong>' + esc(ac.summary) + '</strong></td><td>' + esc(ac.bed_code || ac.adm_number || '—') + '</td><td>' + esc(ac.actor_name) + '</td></tr>';
         }
-        h += '</div>';
+        h += '</tbody></table></div>';
       }
-      h += '</div>';
-      h += '<div class="cp-card" style="margin-bottom:14px;"><div class="cp-sec-head"><h2 style="margin:0;font-size:16px;">Supplies &amp; bedside stock</h2>' +
-        '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpRunTurnoverBrief()">Turnover coordinator brief</button></div>' +
-        (state.turnoverBrief ? '<div class="cp-ok" style="margin-bottom:10px;">' + esc(state.turnoverBrief.summary) + '</div>' : '') +
-        '<div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Item</th><th>Available</th><th>Par / Reorder</th><th>Pending</th><th>Status</th><th>Action</th></tr></thead><tbody>';
-      var stList = d.supply_stock || [];
-      for (var sti = 0; sti < stList.length; sti++) {
-        var stIt = stList[sti];
-        var stCls = stIt.status === 'Low stock' ? 'cp-p-red' : (stIt.status === 'Below par' ? 'cp-p-amber' : 'cp-p-green');
-        h += '<tr><td><strong>' + esc(stIt.label) + '</strong>' + (stIt.last_receipt_at ? '<div class="cp-muted">Last receipt: ' + esc(stIt.last_receipt_at) + '</div>' : '') + '</td>' +
-          '<td>' + esc(stIt.available) + ' ' + esc(stIt.unit) + '</td>' +
-          '<td>' + esc(stIt.par) + ' / ' + esc(stIt.reorder_threshold) + ' ' + esc(stIt.unit) + '</td>' +
-          '<td>' + (stIt.pending_replenishment > 0 ? ('+' + esc(stIt.pending_replenishment)) : '0') + '</td>' +
-          '<td><span class="cp-pill ' + stCls + '">' + esc(stIt.status) + '</span></td>' +
-          '<td><button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpOpenRepForm(\'' + esc(stIt.key) + '\',\'' + esc(stIt.label) + '\')">Request replenishment</button></td></tr>';
-      }
-      h += '</tbody></table></div>';
-      if (state.repDraft) {
-        h += '<div style="margin-top:12px;padding:12px 14px;background:#F1F5F9;border:1px solid #CBD9E3;border-radius:14px;">' +
-          '<div style="font-weight:700;margin-bottom:8px;">Request replenishment — ' + esc(state.repDraft.label) + '</div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-            '<input id="cpRepQty" type="number" min="1" max="100" value="10" class="cp-input" style="width:90px;" />' +
-            '<input id="cpRepGroup" type="text" value="Sentinels - Housekeeping Stores" class="cp-input" style="min-width:200px;" />' +
-            '<input id="cpRepReason" type="text" placeholder="Reason..." value="Replenish toward par level" class="cp-input" style="flex:1;min-width:180px;" />' +
-            '<button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpSubmitRep(\'' + esc(state.repDraft.key) + '\')">Submit request</button>' +
-            '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpCloseRepForm()">Cancel</button>' +
-          '</div></div>';
-      }
-      var repReqs = (d.replenishment_requests || []).filter(function(rr) { return rr.status === 'pending'; });
-      if (repReqs.length > 0) {
-        h += '<div style="margin-top:12px;"><strong style="font-size:13.5px;">Pending replenishment requests (' + repReqs.length + ')</strong><div class="cp-table-wrap" style="margin-top:6px;"><table class="cp-table"><thead><tr><th>ID</th><th>Item</th><th>Qty</th><th>Responsible group</th><th>Requested</th><th>Action</th></tr></thead><tbody>';
-        for (var rqi = 0; rqi < repReqs.length; rqi++) {
-          var rq = repReqs[rqi];
-          h += '<tr><td><strong>' + esc(rq.id) + '</strong></td><td>' + esc(rq.item_label) + '</td><td>+' + esc(rq.requested_qty) + '</td><td>' + esc(rq.responsible_group) + '</td><td>' + esc(rq.requested_at) + '</td>' +
-            '<td><button type="button" class="cp-btn-primary cp-btn-sm" onclick="window.cpConfirmRep(\'' + esc(rq.id) + '\')">Confirm receipt</button></td></tr>';
-        }
-        h += '</tbody></table></div></div>';
-      }
-      h += '</div>';
-      h += '<div class="cp-card"><h2 style="margin:0 0 10px;font-size:16px;">Operational automations</h2><div class="cp-table-wrap"><table class="cp-table"><thead><tr><th>Automation</th><th>What it does</th><th>When it runs</th><th>Target team</th><th>Threshold</th></tr></thead><tbody>';
-      for (var aui = 0; aui < (d.automations || []).length; aui++) {
-        var au = d.automations[aui];
-        h += '<tr><td><strong>' + esc(au.name) + '</strong></td><td>' + esc(au.business_summary) + '<details style="margin-top:4px;font-size:11.5px;color:#4C6270;"><summary style="cursor:pointer;">Technical details</summary><div>' + esc(au.technical_detail) + '</div></details></td><td>' + esc(au.when_it_runs) + '</td><td>' + esc(au.recipient_team) + '</td><td>' + esc(au.threshold) + '</td></tr>';
-      }
-      h += '</tbody></table></div></div>';
+      h += '<details style="margin-top:14px;font-size:12px;color:#4C6270;"><summary style="cursor:pointer;font-weight:600;">Diagnostics (restricted)</summary>' +
+        '<div style="margin-top:6px;">Lab SMTP outbound: ' + esc(em.smtp_active) + ' &middot; Redirect override: ' + esc(em.test_redirect) + ' &middot; Auto-escalations logged: ' + esc(em.auto_escalations_logged || 0) + '</div>' +
+      '</details></section>';
     }
 
+    h += '</div></div>';
     host.innerHTML = h;
     renderDrawer();
   }
@@ -511,13 +515,11 @@
     if (!wrap) return;
     if (!state.drawer) { wrap.style.display = 'none'; wrap.innerHTML = ''; return; }
     wrap.style.display = 'flex';
-    var b = state.drawer;
-    wrap.innerHTML = '<div class="cp-dialog" onclick="event.stopPropagation()">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
-        '<h3 style="margin:0;">Bed ' + esc(b.bed_code) + '</h3>' +
-        '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpCloseBed()">Close</button>' +
-      '</div>' +
-      '<div style="display:grid;gap:6px;font-size:14px;margin-bottom:14px;">' +
+    var dr = state.drawer;
+    var body = '';
+    if (dr.kind === 'bed') {
+      var b = dr.bed;
+      body = '<div style="display:grid;gap:8px;font-size:14px;margin-bottom:16px;">' +
         '<div><strong>State:</strong> ' + esc(b.state_label) + '</div>' +
         '<div><strong>Location:</strong> ' + esc(b.department_name) + ' &middot; ' + esc(b.ward_name) + ' &middot; ' + esc(b.room_name) + '</div>' +
         '<div><strong>Owning team:</strong> ' + esc(b.owner) + '</div>' +
@@ -525,7 +527,7 @@
         '<div><strong>Last updated:</strong> ' + esc(b.last_updated) + '</div>' +
         (b.block_reason ? '<div style="color:#991B1B;"><strong>Block reason:</strong> ' + esc(b.block_reason) + '</div>' : '') +
       '</div>' +
-      '<div style="border-top:1px solid #DCE5EC;padding-top:12px;">' +
+      '<div style="border-top:1px solid #CBD9E3;padding-top:14px;">' +
         '<div style="font-weight:700;margin-bottom:8px;">Inventory serviceability</div>' +
         '<select id="cpInvSvc" class="cp-select" style="width:100%;margin-bottom:8px;">' +
           '<option value="true"' + (b.in_service ? ' selected' : '') + '>In service (active inventory)</option>' +
@@ -533,39 +535,174 @@
         '</select>' +
         '<input id="cpInvReason" class="cp-input" style="width:100%;margin-bottom:10px;" type="text" placeholder="Reason if out of service..." value="' + esc(b.block_reason || '') + '" />' +
         '<button type="button" class="cp-btn-primary"' + (state.invBusy ? ' disabled' : '') + ' onclick="window.cpSaveBed(\'' + esc(b.sys_id) + '\')">Save inventory state</button>' +
+      '</div>';
+    } else {
+      if (state.drawerBusy) {
+        body = '<div class="cp-empty">Running operational checks...</div>';
+      } else {
+        body = '<div class="cp-card" style="background:#F3F8FC;border-color:#CBD9E3;margin-bottom:12px;">' +
+          '<div style="font-weight:700;font-size:15px;color:#032F3E;margin-bottom:6px;">' + esc(dr.conclusion) + '</div>' +
+          (dr.consequence ? '<div style="font-size:13.5px;color:#263E4B;margin-bottom:6px;">' + esc(dr.consequence) + '</div>' : '') +
+          (dr.owner ? '<div class="cp-muted"><strong>Next responsible team:</strong> ' + esc(dr.owner) + '</div>' : '') +
+        '</div>';
+        if (dr.checks && dr.checks.length > 0) {
+          body += '<details open style="margin-bottom:12px;font-size:13px;"><summary style="cursor:pointer;font-weight:700;color:#032F3E;">What was checked</summary><ul style="margin:8px 0 0 18px;padding:0;">';
+          for (var ci = 0; ci < dr.checks.length; ci++) body += '<li style="margin-bottom:4px;">' + esc(dr.checks[ci]) + '</li>';
+          body += '</ul></details>';
+        }
+        if (dr.execResult) {
+          body += '<div class="cp-card" style="background:' + (dr.execResult.success ? '#D9F5DF' : '#FFE0E0') + ';border-color:#86EFAC;margin-bottom:12px;">' +
+            '<strong>' + (dr.execResult.success ? 'Verified outcome: ' : 'Notice: ') + '</strong>' + esc(dr.execResult.message) +
+          '</div>';
+        }
+      }
+    }
+
+    var footer = '<button type="button" class="cp-btn-sec" onclick="window.cpCloseDrawer()">Close</button>';
+    if (dr.kind !== 'bed' && !state.drawerBusy && dr.actionId && !dr.execResult) {
+      footer = '<button type="button" class="cp-btn-primary" onclick="window.cpExecDrawerAction()">' + esc(dr.actionLabel || 'Execute action') + '</button>' + footer;
+    }
+
+    wrap.innerHTML = '<div class="cp-drawer" role="dialog" aria-modal="true" aria-label="' + esc(dr.title) + '" onclick="event.stopPropagation()">' +
+      '<div class="cp-drawer-head">' +
+        '<div><div class="cp-pill" style="margin-bottom:4px;">' + esc(dr.modeLabel) + '</div><h3 style="margin:0;font-size:17px;color:#032F3E;">' + esc(dr.title) + '</h3></div>' +
+        '<button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpCloseDrawer()">&times;</button>' +
       '</div>' +
+      '<div class="cp-drawer-body">' + body + '</div>' +
+      '<div class="cp-drawer-foot">' + footer + '</div>' +
     '</div>';
   }
 
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && state.drawer) window.cpCloseDrawer();
+  });
+
+  window.cpToggleNav = function() { state.navOpen = !state.navOpen; render(); };
   window.cpRefresh = function() { fetchSnapshot(false); };
-  window.cpTab = function(t) { state.tab = t; render(); };
+  window.cpTab = function(t) { state.tab = t; state.navOpen = false; render(); };
+  window.cpSetDelayFilter = function(v) { state.delayFilter = v; render(); };
+  window.cpSetActFilter = function(v) { state.actFilter = v; render(); };
   window.cpFilter = function(k, v) {
     state.filters[k] = v;
     if (k === 'dept') { state.filters.ward = ''; state.filters.room = ''; }
     if (k === 'ward') state.filters.room = '';
     fetchSnapshot(false);
   };
-  window.cpToggleState = function(st) {
+  window.cpDrillMatrix = function(st) {
     state.filters.stateFilter = (state.filters.stateFilter === st) ? '' : st;
-    state.tab = 'overview';
+    state.tab = 'matrix';
+    fetchSnapshot(false);
+  };
+  window.cpDrillSegment = function(kind, id, st) {
+    if (kind === 'dept') { state.filters.dept = id; state.filters.ward = ''; }
+    else { state.filters.ward = id; }
+    state.filters.stateFilter = st;
+    state.tab = 'matrix';
     fetchSnapshot(false);
   };
   window.cpClear = function() { state.filters = { dept: '', ward: '', room: '', stateFilter: '' }; fetchSnapshot(false); };
-  window.cpDismissAi = function() { state.ai = null; render(); };
-  window.cpAiSummary = function() {
-    state.aiBusy = true;
-    render();
-    callAjax('summarizeBottlenecks', { sysparm_dept_id: state.filters.dept, sysparm_ward_id: state.filters.ward }, function(res) {
-      state.aiBusy = false;
-      state.ai = res;
-      render();
+  window.cpCloseDrawer = function() { state.drawer = null; renderDrawer(); };
+
+  window.cpOpenBed = function(id) {
+    callAjax('getBedDrawer', { sysparm_bed_id: id }, function(res) {
+      if (res && res.success && res.bed) {
+        state.drawer = { kind: 'bed', title: 'Bed ' + res.bed.bed_code, modeLabel: 'Bed details', bed: res.bed };
+        renderDrawer();
+      }
     });
   };
+  window.cpSaveBed = function(id) {
+    var svc = el('cpInvSvc') ? el('cpInvSvc').value : 'true';
+    var rsn = el('cpInvReason') ? el('cpInvReason').value : '';
+    state.invBusy = true; renderDrawer();
+    callAjax('updateBedInventory', { sysparm_bed_id: id, sysparm_in_service: svc, sysparm_block_reason: rsn }, function(res) {
+      state.invBusy = false;
+      state.bannerMsg = (res && res.message) || 'Updated.';
+      state.bannerErr = !(res && res.success);
+      if (res && res.success) state.drawer = null;
+      fetchSnapshot(true);
+    });
+  };
+
+  window.cpExplainBottlenecks = function() {
+    state.drawerBusy = true;
+    state.drawer = { kind: 'ai', title: 'Operational Bottleneck Analysis', modeLabel: 'Checking...', conclusion: '', checks: [] };
+    renderDrawer();
+    callAjax('summarizeBottlenecks', { sysparm_dept_id: state.filters.dept, sysparm_ward_id: state.filters.ward }, function(res) {
+      state.drawerBusy = false;
+      var obs = (res && res.observations) || [];
+      var first = obs.length > 0 ? obs[0].text : ((res && res.summary && res.summary[0]) || 'No active bottlenecks in current scope.');
+      var fst = obs.length > 0 ? (obs[0].filter_state || '') : '';
+      var actId = ''; var actLbl = '';
+      if (fst === 'awaiting_cleaning') { actId = 'rebalance_cleaner'; actLbl = 'Dispatch / balance cleaner'; }
+      else if (fst === 'out_of_use') { actId = 'escalate_maint'; actLbl = 'Escalate overdue fault'; }
+      else if ((state.data && state.data.demand || []).length > 0) { actId = 'auto_match_waiting'; actLbl = 'Auto-match waiting queue'; }
+      var checks = [];
+      for (var i = 0; i < obs.length; i++) checks.push(obs[i].text);
+      if (res && res.invocation_ref) checks.push('Source ref: ' + res.invocation_ref);
+      state.drawer = {
+        kind: 'ai',
+        title: 'Operational Bottleneck Analysis',
+        modeLabel: (res && res.mode === 'now_assist') ? 'Now Assist summary' : 'Calculated summary',
+        conclusion: first,
+        consequence: obs.length > 1 ? (obs.length + ' findings ranked by waiting impact and unresolved age.') : '',
+        owner: fst === 'awaiting_cleaning' ? 'Housekeeping' : (fst === 'out_of_use' ? 'Maintenance' : 'Hospital Operations'),
+        checks: checks,
+        actionId: actId,
+        actionLabel: actLbl
+      };
+      renderDrawer();
+    });
+  };
+
+  window.cpInvestigatePlacement = function(admId, admNum) {
+    state.drawerBusy = true;
+    state.drawer = { kind: 'placement', title: 'Placement Investigation — ' + (admNum || ''), modeLabel: 'Checking...', conclusion: '', checks: [] };
+    renderDrawer();
+    callAjax('investigatePlacement', { sysparm_admission_id: admId }, function(res) {
+      state.drawerBusy = false;
+      if (!res || !res.success) {
+        state.drawer = { kind: 'placement', title: 'Placement Investigation', modeLabel: 'Placement rules', conclusion: (res && res.message) || 'Investigation failed.', checks: [] };
+        renderDrawer();
+        return;
+      }
+      state.drawer = {
+        kind: 'placement',
+        title: 'Placement Investigation — ' + (res.adm_number || admNum || ''),
+        modeLabel: 'Placement rules',
+        conclusion: res.headline,
+        consequence: res.explanation + ' (' + res.impact + ')',
+        owner: res.blocker,
+        checks: res.evidence || [],
+        actionId: res.action_id || '',
+        targetId: res.target_id || '',
+        admId: res.adm_id || admId,
+        affectedBedId: res.affected_bed_id || '',
+        actionLabel: res.recommended_action || 'Execute action'
+      };
+      renderDrawer();
+    }, 'x_2307780_sentin_0.SentinelsAiAjax');
+  };
+
+  window.cpExecDrawerAction = function() {
+    var dr = state.drawer;
+    if (!dr || !dr.actionId) return;
+    state.drawerBusy = true; renderDrawer();
+    callAjax('executeApprovedAction', {
+      sysparm_action_id: dr.actionId,
+      sysparm_target_id: dr.targetId || '',
+      sysparm_extra_json: JSON.stringify({ bed_id: dr.affectedBedId || '', adm_id: dr.admId || '' })
+    }, function(res) {
+      state.drawerBusy = false;
+      dr.execResult = res || { success: false, message: 'Action failed.' };
+      renderDrawer();
+      fetchSnapshot(true);
+    }, 'x_2307780_sentin_0.SentinelsAiAjax');
+  };
+
   window.cpRunPlan = function() {
     var dt = el('cpPlanDate') ? el('cpPlanDate').value : '';
-    state.planDate = dt;
-    state.planBusy = true;
-    render();
+    state.planDate = dt; state.planBusy = true; render();
     callAjax('planForDate', { sysparm_target_date: dt, sysparm_dept_id: state.filters.dept, sysparm_ward_id: state.filters.ward }, function(res) {
       state.planBusy = false;
       if (res && res.success) state.plan = res;
@@ -575,123 +712,44 @@
   };
   window.cpExplainPlan = function() {
     var dt = el('cpPlanDate') ? el('cpPlanDate').value : (state.planDate || new Date().toISOString().slice(0, 10));
-    state.planDate = dt;
-    state.planAiBusy = true;
-    render();
+    state.planDate = dt; state.planAiBusy = true; render();
     callAjax('explainPlan', { sysparm_target_date: dt, sysparm_dept_id: state.filters.dept, sysparm_ward_id: state.filters.ward }, function(res) {
-      state.planAiBusy = false;
-      state.planAi = res;
-      render();
+      state.planAiBusy = false; state.planAi = res; render();
     });
   };
-  window.cpOpenBed = function(id) {
-    callAjax('getBedDrawer', { sysparm_bed_id: id }, function(res) {
-      if (res && res.success && res.bed) { state.drawer = res.bed; renderDrawer(); }
+  window.cpRunPendingChecksSim = function() {
+    callAjax('simulatePendingChecksPass', { sysparm_dept_id: state.filters.dept, sysparm_ward_id: state.filters.ward }, function(res) {
+      if (res && res.success) { state.pendingSim = res; render(); }
     });
   };
-  window.cpCloseBed = function() { state.drawer = null; renderDrawer(); };
-  window.cpSaveBed = function(id) {
-    var svc = el('cpInvSvc') ? el('cpInvSvc').value : 'true';
-    var rsn = el('cpInvReason') ? el('cpInvReason').value : '';
-    state.invBusy = true;
-    renderDrawer();
-    callAjax('updateBedInventory', { sysparm_bed_id: id, sysparm_in_service: svc, sysparm_block_reason: rsn }, function(res) {
-      state.invBusy = false;
-      state.bannerMsg = (res && res.message) || 'Updated.';
-      state.bannerErr = !(res && res.success);
-      if (res && res.success) state.drawer = null;
-      fetchSnapshot(true);
-    });
-  };
-  window.cpInvestigateDelay = function(admId, admNum) {
-    callAjax('investigateWaitingDelay', { sysparm_admission_id: admId }, function(res) {
-      if (res && res.success) {
-        state.delayInv = { adm_number: admNum, trace: res.trace || [], outcome: res.outcome, next_owner: res.next_owner };
-        render();
-      } else {
-        state.bannerMsg = (res && res.message) || 'Investigation failed.';
-        state.bannerErr = true;
-        render();
-      }
-    });
-  };
-  window.cpCloseDelayInv = function() { state.delayInv = null; render(); };
   window.cpSetSim = function(k, v) {
-    if (!state.simParams) state.simParams = { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true };
     state.simParams[k] = (k === 'use_flexible') ? !!v : parseInt(v || '0', 10);
     if (k === 'completed_inspections') state.simParams.completed_cleaning = state.simParams[k];
     window.cpRunSim();
   };
   window.cpResetSim = function() {
     state.simParams = { add_admissions: 0, delayed_departures: 0, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 0, completed_inspections: 0, use_flexible: true };
-    state.simAi = null;
-    window.cpRunSim();
+    state.simAi = null; window.cpRunSim();
   };
   window.cpRunSim = function() {
-    var p = state.simParams || { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true };
-    p.dept_id = state.filters.dept; p.ward_id = state.filters.ward;
-    var ga = new GlideAjax('x_2307780_sentin_0.SentinelsAiAjax');
-    ga.addParam('sysparm_name', 'simulateCapacity');
-    ga.addParam('sysparm_params_json', JSON.stringify(p));
-    ga.getXMLAnswer(function(ans) {
-      try { var r = JSON.parse(ans); if (r && r.success) state.simRes = r; } catch (e) {}
+    var p = Object.assign({}, state.simParams, { dept_id: state.filters.dept, ward_id: state.filters.ward });
+    callAjax('simulateCapacity', { sysparm_params_json: JSON.stringify(p) }, function(res) {
+      if (res && res.success) state.simRes = res;
       render();
-    });
+    }, 'x_2307780_sentin_0.SentinelsAiAjax');
   };
   window.cpExplainSim = function() {
-    var p = state.simParams || { add_admissions: 2, delayed_departures: 1, unavailable_beds: 0, resolved_maint: 0, completed_cleaning: 1, completed_inspections: 1, use_flexible: true };
-    p.dept_id = state.filters.dept; p.ward_id = state.filters.ward;
+    var p = Object.assign({}, state.simParams, { dept_id: state.filters.dept, ward_id: state.filters.ward });
     state.simAiBusy = true; render();
-    var ga = new GlideAjax('x_2307780_sentin_0.SentinelsAiAjax');
-    ga.addParam('sysparm_name', 'explainSimulatedScenario');
-    ga.addParam('sysparm_params_json', JSON.stringify(p));
-    ga.getXMLAnswer(function(ans) {
-      state.simAiBusy = false;
-      try { state.simAi = JSON.parse(ans); } catch (e) {}
-      render();
-    });
-  };
-  window.cpResolveBottleneck = function(actionType) {
-    callAjax('resolveBottleneck', { sysparm_action_type: actionType }, function(res) {
-      state.bannerMsg = (res && res.message) || 'Action completed.';
-      state.bannerErr = !(res && res.success);
-      fetchSnapshot(true);
-    });
-  };
-  window.cpOpenRepForm = function(k, lbl) { state.repDraft = { key: k, label: lbl }; render(); };
-  window.cpCloseRepForm = function() { state.repDraft = null; render(); };
-  window.cpSubmitRep = function(k) {
-    callAjax('requestReplenishment', {
-      sysparm_item_key: k,
-      sysparm_qty: el('cpRepQty') ? el('cpRepQty').value : '10',
-      sysparm_group: el('cpRepGroup') ? el('cpRepGroup').value : '',
-      sysparm_reason: el('cpRepReason') ? el('cpRepReason').value : ''
-    }, function(res) {
-      state.repDraft = null;
-      state.bannerMsg = (res && res.message) || 'Replenishment requested.';
-      state.bannerErr = !(res && res.success);
-      fetchSnapshot(true);
-    });
-  };
-  window.cpConfirmRep = function(id) {
-    callAjax('confirmReplenishmentReceipt', { sysparm_req_id: id }, function(res) {
-      state.bannerMsg = (res && res.message) || 'Receipt confirmed.';
-      state.bannerErr = !(res && res.success);
-      fetchSnapshot(true);
-    });
-  };
-  window.cpReplenishSupply = function(itemKey) { window.cpOpenRepForm(itemKey, itemKey); };
-  window.cpRunTurnoverBrief = function() {
-    callAjax('getTurnoverCoordinatorBrief', {}, function(res) {
-      if (res && res.success) { state.turnoverBrief = res; render(); }
-      else { state.bannerMsg = (res && res.message) || 'Brief unavailable.'; state.bannerErr = true; render(); }
-    });
+    callAjax('explainSimulatedScenario', { sysparm_params_json: JSON.stringify(p) }, function(res) {
+      state.simAiBusy = false; state.simAi = res; render();
+    }, 'x_2307780_sentin_0.SentinelsAiAjax');
   };
 
   document.title = 'Hospital Administration';
   fetchSnapshot(false);
 })();]]></client_script>
-        <description>Hospital Administration overview, capacity, delays, movement, turnaround split, date planning, and inventory management.</description>
+        <description>Horizon-inspired Hospital Administration overview, bed matrix, delays/SLAs, capacity plan, activity, and unified AI evidence drawer.</description>
         <direct>false</direct>
         <endpoint>x_2307780_sentin_0_hsp_capacity.do</endpoint>
         <html><![CDATA[<?xml version="1.0" encoding="utf-8" ?>
@@ -709,133 +767,108 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet" />
 <style>
-  html, body { margin: 0; padding: 0; background: #EDF3F8 !important; color: #0B2D3B; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 14px !important; }
+  html, body { margin: 0; padding: 0; background: #EDF3F8 !important; color: #102B36; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 14px !important; }
   #hspCapRoot { min-height: 100vh; background: #EDF3F8; }
   #hspCapRoot * { box-sizing: border-box; }
-  #hspCapRoot .cp-wrap { max-width: 1360px; margin: 0 auto; padding: 20px 24px 56px; }
-  #hspCapRoot .cp-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #D5E0EA; border-radius: 22px; padding: 14px 20px; margin-bottom: 16px; box-shadow: 0 8px 24px -12px rgba(3,45,66,0.10); }
-  #hspCapRoot .cp-brand { display: flex; align-items: center; gap: 12px; }
-  #hspCapRoot .cp-brand-icon { width: 42px; height: 42px; border-radius: 14px; background: #032D42; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  #hspCapRoot .cp-title { margin: 0; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 21px; font-weight: 700; color: #032D42; }
-  #hspCapRoot .cp-sub { font-size: 12.5px; color: #42474C; margin-top: 2px; }
-  #hspCapRoot .cp-meta-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; font-size: 13px; color: #42474C; }
-  #hspCapRoot .cp-tab-row { display: flex; flex-wrap: wrap; gap: 8px; }
-  #hspCapRoot button.cp-tab { appearance: none; background: #FFFFFF !important; border: 1px solid #CFD9E3 !important; color: #032D42 !important; border-radius: 9999px !important; padding: 8px 15px !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; min-height: 38px; }
-  #hspCapRoot button.cp-tab.active { background: #032D42 !important; border-color: #032D42 !important; color: #FFFFFF !important; }
-  #hspCapRoot button.cp-tab:focus-visible, #hspCapRoot button.cp-btn-primary:focus-visible, #hspCapRoot button.cp-btn-sec:focus-visible { outline: 3px solid #62D84E; outline-offset: 2px; }
-  #hspCapRoot .cp-card { background: #FFFFFF; border: 1px solid #D5E0EA; border-radius: 20px; padding: 18px; box-shadow: 0 8px 22px -12px rgba(3,45,66,0.08); }
-  #hspCapRoot .cp-ai-panel { margin-bottom: 14px; border-color: #032D42; background: linear-gradient(135deg, #032D42 0%, #07425E 100%); color: #FFFFFF; }
-  #hspCapRoot .cp-ai-panel .cp-muted, #hspCapRoot .cp-ai-panel span { color: #CBE6F8 !important; }
-  #hspCapRoot .cp-ai-panel strong, #hspCapRoot .cp-ai-panel h2, #hspCapRoot .cp-ai-panel li { color: #FFFFFF !important; }
-  #hspCapRoot .cp-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-  #hspCapRoot select.cp-select, #hspCapRoot input.cp-input { border: 1.5px solid #C2C7CD !important; border-radius: 14px !important; padding: 8px 12px !important; font-size: 13px !important; color: #032D42 !important; background: #FFFFFF !important; font-family: inherit; min-height: 40px; }
-  #hspCapRoot .cp-lead-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
-  #hspCapRoot button.cp-lead { appearance: none; text-align: left; background: #FFFFFF !important; border: 1.5px solid #DCE5EC !important; border-radius: 18px !important; padding: 14px 16px !important; cursor: pointer; box-shadow: 0 6px 16px -10px rgba(3,45,66,0.08); }
-  #hspCapRoot button.cp-lead.active { border-color: #032D42 !important; box-shadow: 0 0 0 2px rgba(3,45,66,0.16); }
-  #hspCapRoot .cp-lead-val { font-size: 28px; font-weight: 700; color: #032D42; margin: 4px 0 2px; }
-  #hspCapRoot .cp-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
-  #hspCapRoot button.cp-kpi, #hspCapRoot div.cp-kpi { appearance: none; text-align: left; background: #FFFFFF !important; border: 1.5px solid #DCE5EC !important; border-radius: 16px !important; padding: 12px 14px !important; cursor: pointer; }
-  #hspCapRoot button.cp-kpi.active { border-color: #032D42 !important; box-shadow: 0 0 0 2px rgba(3,45,66,0.14); }
-  #hspCapRoot .cp-kpi-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #42474C; }
-  #hspCapRoot .cp-kpi-val { font-size: 24px; font-weight: 700; color: #032D42; margin: 2px 0; }
-  #hspCapRoot .cp-kpi-sub { font-size: 11.5px; color: #5B646B; }
-  #hspCapRoot .cp-k-green .cp-kpi-val, #hspCapRoot .cp-k-green .cp-lead-val { color: #046E00; }
-  #hspCapRoot .cp-k-amber .cp-kpi-val, #hspCapRoot .cp-k-amber .cp-lead-val { color: #92400E; }
-  #hspCapRoot .cp-k-purple .cp-kpi-val, #hspCapRoot .cp-k-purple .cp-lead-val { color: #5B21B6; }
-  #hspCapRoot .cp-k-red .cp-kpi-val, #hspCapRoot .cp-k-red .cp-lead-val { color: #991B1B; }
+  #hspCapRoot .cp-shell { display: flex; min-height: 100vh; }
+  #hspCapRoot .cp-rail { width: 224px; background: #032F3E; color: #FFFFFF; padding: 18px 14px; display: flex; flex-direction: column; flex-shrink: 0; }
+  #hspCapRoot .cp-rail-brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 18px; border-bottom: 1px solid rgba(255,255,255,0.14); margin-bottom: 14px; }
+  #hspCapRoot .cp-brand-icon { width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  #hspCapRoot .cp-rail-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  #hspCapRoot button.cp-rail-btn { appearance: none; text-align: left; background: transparent !important; border: 0 !important; color: #CFE7F5 !important; border-radius: 12px !important; padding: 10px 12px !important; font-size: 13.5px !important; font-weight: 600 !important; cursor: pointer; }
+  #hspCapRoot button.cp-rail-btn:hover { background: rgba(255,255,255,0.10) !important; color: #FFFFFF !important; }
+  #hspCapRoot button.cp-rail-btn.active { background: #FFFFFF !important; color: #032F3E !important; }
+  #hspCapRoot .cp-rail-foot { padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.14); }
+  #hspCapRoot .cp-rail-back { color: #CFE7F5; text-decoration: none; font-size: 13px; font-weight: 600; display: block; padding: 6px; }
+  #hspCapRoot .cp-workspace { flex: 1; min-width: 0; padding: 18px 22px 48px; }
+  #hspCapRoot .cp-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #CBD9E3; border-radius: 18px; padding: 14px 18px; margin-bottom: 14px; box-shadow: 0 4px 12px rgba(10,40,60,0.06); }
+  #hspCapRoot .cp-top-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #hspCapRoot .cp-title { margin: 0; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 20px; font-weight: 700; color: #032F3E; }
+  #hspCapRoot .cp-sub { font-size: 12.5px; color: #4C6270; margin-top: 2px; }
+  #hspCapRoot .cp-h2 { margin: 0; font-size: 16px; font-weight: 700; color: #0B2D3B; }
+  #hspCapRoot .cp-card { background: #FFFFFF; border: 1px solid #CBD9E3; border-radius: 18px; padding: 16px 18px; box-shadow: 0 4px 12px rgba(10,40,60,0.05); }
+  #hspCapRoot .cp-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  #hspCapRoot button.cp-kpi-card, #hspCapRoot div.cp-kpi-card { appearance: none; text-align: left; background: #FFFFFF !important; border: 1px solid #CBD9E3 !important; border-radius: 18px !important; padding: 14px 16px !important; cursor: pointer; box-shadow: 0 4px 12px rgba(10,40,60,0.05); }
+  #hspCapRoot .cp-kpi-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #4C6270; }
+  #hspCapRoot .cp-kpi-val { font-size: 28px; font-weight: 700; color: #032F3E; margin: 4px 0 2px; line-height: 1.1; }
+  #hspCapRoot .cp-kpi-sub { font-size: 12px; color: #4C6270; }
+  #hspCapRoot .cp-k-green .cp-kpi-val { color: #046E00; }
+  #hspCapRoot .cp-k-amber .cp-kpi-val { color: #92400E; }
+  #hspCapRoot .cp-k-red .cp-kpi-val { color: #991B1B; }
+  #hspCapRoot .cp-rec-banner { background: #032F3E; color: #FFFFFF; border-radius: 18px; padding: 14px 18px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+  #hspCapRoot .cp-rec-eyebrow { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #62D84E; }
+  #hspCapRoot .cp-rec-title { font-size: 15.5px; font-weight: 700; margin: 2px 0; }
+  #hspCapRoot .cp-rec-sub { font-size: 12.5px; color: #CFE7F5; }
+  #hspCapRoot .cp-clear-banner { background: #D9F5DF; border: 1px solid #86EFAC; color: #064E3B; border-radius: 16px; padding: 11px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
   #hspCapRoot .cp-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
-  #hspCapRoot .cp-bed-matrix { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
-  #hspCapRoot button.cp-bed-card { appearance: none; text-align: left; border-radius: 18px !important; padding: 14px !important; border: 1.5px solid #E2EBEF !important; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; min-height: 106px; color: #102B36; }
-  #hspCapRoot .cp-bed-chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 9999px; background: rgba(255,255,255,0.75); }
-  #hspCapRoot .cp-bed-cta { font-size: 12px; font-weight: 700; color: #032F3E; }
-  #hspCapRoot .cp-st-available { background: #D5FAD9 !important; border-color: #86EFAC !important; }
-  #hspCapRoot .cp-st-reserved { background: #D5ECFF !important; border-color: #7DD3FC !important; }
-  #hspCapRoot .cp-st-occupied { background: #EDF2F7 !important; border-color: #CBD5E1 !important; }
-  #hspCapRoot .cp-st-awaiting_cleaning, #hspCapRoot .cp-st-cleaning_in_progress { background: #FFE5BD !important; border-color: #FCD34D !important; }
-  #hspCapRoot .cp-st-awaiting_nurse_check { background: #EDE4FF !important; border-color: #C4B5FD !important; }
-  #hspCapRoot .cp-st-out_of_use, #hspCapRoot .cp-st-out_of_service { background: #FFE0E0 !important; border-color: #FCA5A5 !important; }
-  @media (max-width: 1100px) { #hspCapRoot .cp-bed-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 640px) { #hspCapRoot .cp-bed-matrix { grid-template-columns: 1fr; } }
-  #hspCapRoot .cp-sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  #hspCapRoot .cp-mini-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #EEF4F8; }
-  #hspCapRoot .cp-mini-row:last-child { border-bottom: 0; }
-  #hspCapRoot .cp-mv-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-bottom: 10px; border-bottom: 1px solid #EEF4F8; margin-bottom: 10px; }
-  #hspCapRoot .cp-turn-list { display: grid; gap: 4px; font-size: 12.5px; color: #42474C; }
-  #hspCapRoot .cp-table-wrap { overflow-x: auto; }
-  #hspCapRoot .cp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  #hspCapRoot .cp-table th, #hspCapRoot .cp-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #EEF4F8; }
-  #hspCapRoot .cp-table th { font-size: 11px; text-transform: uppercase; color: #42474C; }
-  #hspCapRoot .cp-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #42474C; }
+  #hspCapRoot .cp-sec-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  #hspCapRoot .cp-exc-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #E2EBEF; border-radius: 12px; background: #F8FBFD; margin-bottom: 8px; }
+  #hspCapRoot .cp-empty-inline { padding: 14px; text-align: center; color: #4C6270; background: #F8FBFD; border-radius: 12px; font-size: 13px; }
+  #hspCapRoot .cp-muted { font-size: 12.5px; color: #4C6270; }
+  #hspCapRoot select.cp-select, #hspCapRoot input.cp-input { border: 1px solid #8196A5 !important; border-radius: 12px !important; padding: 7px 11px !important; font-size: 13px !important; color: #032F3E !important; background: #FFFFFF !important; min-height: 38px; }
+  #hspCapRoot button.cp-btn-primary { appearance: none; background: #032F3E !important; color: #FFFFFF !important; border: 1px solid #032F3E !important; border-radius: 9999px !important; padding: 8px 16px !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; min-height: 38px; }
+  #hspCapRoot button.cp-btn-green { appearance: none; background: #62D84E !important; color: #032F3E !important; border: 1px solid #62D84E !important; border-radius: 9999px !important; padding: 8px 16px !important; font-size: 13px !important; font-weight: 700 !important; cursor: pointer; min-height: 38px; }
+  #hspCapRoot button.cp-btn-sec, #hspCapRoot a.cp-btn-sec { appearance: none; background: #FFFFFF !important; color: #032F3E !important; border: 1px solid #8196A5 !important; border-radius: 9999px !important; padding: 7px 14px !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; min-height: 38px; display: inline-flex; align-items: center; text-decoration: none; }
+  #hspCapRoot button.cp-btn-sm { min-height: 32px !important; padding: 4px 11px !important; font-size: 12px !important; }
+  #hspCapRoot button.cp-link { appearance: none; background: none !important; border: 0 !important; color: #074C60 !important; font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: underline; padding: 0; }
+  #hspCapRoot .cp-pill { display: inline-block; padding: 3px 9px; border-radius: 9999px; font-size: 11.5px; font-weight: 700; background: #E5EEF5; color: #032F3E; }
+  #hspCapRoot .cp-p-red { background: #FFE0E0; color: #991B1B; }
+  #hspCapRoot .cp-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #263E4B; }
   #hspCapRoot .cp-leg { display: inline-flex; align-items: center; gap: 5px; }
   #hspCapRoot .cp-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-  #hspCapRoot .cp-d-avail { background: #62D84E; }
-  #hspCapRoot .cp-d-res { background: #38BDF8; }
-  #hspCapRoot .cp-d-occ { background: #64748B; }
-  #hspCapRoot .cp-d-clean { background: #F59E0B; }
-  #hspCapRoot .cp-d-insp { background: #8B5CF6; }
-  #hspCapRoot .cp-d-oos { background: #EF4444; }
-  #hspCapRoot .cp-ward-blk { margin-bottom: 14px; }
-  #hspCapRoot .cp-ward-title { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
-  #hspCapRoot .cp-room-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-  #hspCapRoot .cp-room-box { background: #F8FBFD; border: 1px solid #DCE5EC; border-radius: 16px; padding: 11px 13px; }
-  #hspCapRoot .cp-room-lbl { font-size: 12px; font-weight: 600; color: #42474C; margin-bottom: 8px; }
-  #hspCapRoot .cp-bed-row { display: flex; flex-wrap: wrap; gap: 8px; }
-  #hspCapRoot button.cp-bed-tile { appearance: none; display: inline-flex; flex-direction: column; align-items: flex-start; border-radius: 12px !important; padding: 8px 12px !important; border: 1.5px solid #DCE5EC !important; background: #FFFFFF !important; cursor: pointer; font-size: 12px; min-width: 96px; text-align: left; }
-  #hspCapRoot button.cp-st-available { background: #EAFBE7 !important; border-color: #62D84E !important; color: #046E00 !important; }
-  #hspCapRoot button.cp-st-reserved { background: #E0F2FE !important; border-color: #7DD3FC !important; color: #075985 !important; }
-  #hspCapRoot button.cp-st-occupied { background: #EEF4F8 !important; border-color: #94A3B8 !important; color: #032D42 !important; }
-  #hspCapRoot button.cp-st-awaiting_cleaning, #hspCapRoot button.cp-st-cleaning_in_progress { background: #FEF3C7 !important; border-color: #FCD34D !important; color: #92400E !important; }
-  #hspCapRoot button.cp-st-awaiting_nurse_check { background: #EDE9FE !important; border-color: #C4B5FD !important; color: #5B21B6 !important; }
-  #hspCapRoot button.cp-st-out_of_use, #hspCapRoot button.cp-st-needs_review { background: #FEE2E2 !important; border-color: #FCA5A5 !important; color: #991B1B !important; }
-  #hspCapRoot button.cp-btn-primary { appearance: none; background: #032D42 !important; color: #FFFFFF !important; border: 1.5px solid #032D42 !important; border-radius: 9999px !important; padding: 9px 18px !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; text-decoration: none; min-height: 40px; }
-  #hspCapRoot button.cp-btn-sec, #hspCapRoot a.cp-btn-sec { appearance: none; background: #FFFFFF !important; color: #032D42 !important; border: 1.5px solid #C2C7CD !important; border-radius: 9999px !important; padding: 8px 15px !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; min-height: 38px; }
-  #hspCapRoot button.cp-btn-sm, #hspCapRoot a.cp-btn-sm { padding: 5px 12px !important; font-size: 12px !important; min-height: 30px; }
-  #hspCapRoot button.cp-link { background: none !important; border: 0 !important; color: #032D42 !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
-  #hspCapRoot button.cp-ai-obs { appearance: none; display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; background: #FFFFFF !important; border: 1px solid #DCE5EC !important; border-radius: 12px !important; padding: 10px 14px !important; margin-bottom: 6px; cursor: pointer; font-weight: 600; color: #032D42 !important; }
-  #hspCapRoot .cp-pill { display: inline-flex; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; background: #EEF4F8; color: #032D42; }
-  #hspCapRoot .cp-p-green { background: #EAFBE7; color: #046E00; }
-  #hspCapRoot .cp-p-red { background: #FEE2E2; color: #991B1B; }
-  #hspCapRoot .cp-muted { color: #5B646B; font-size: 12px; }
-  #hspCapRoot .cp-err { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
-  #hspCapRoot .cp-ok { background: #EAFBE7; border: 1px solid #62D84E; color: #046E00; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
-  #hspCapRoot .cp-empty { text-align: center; padding: 30px; }
-  #hspCapRoot .cp-backdrop { position: fixed; inset: 0; background: rgba(3,45,66,0.45); display: none; justify-content: center; align-items: center; padding: 16px; z-index: 9999; }
-  #hspCapRoot .cp-dialog { background: #FFFFFF; border-radius: 20px; width: 100%; max-width: 480px; padding: 20px; }
-  @media (max-width: 900px) { #hspCapRoot .cp-lead-grid { grid-template-columns: repeat(2, 1fr); } #hspCapRoot .cp-two-col { grid-template-columns: 1fr; } #hspCapRoot .cp-mv-grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 520px) { #hspCapRoot .cp-lead-grid { grid-template-columns: 1fr; } #hspCapRoot .cp-wrap { padding: 12px 14px 36px; } }
+  #hspCapRoot .cp-d-avail { background: #16A34A; } #hspCapRoot .cp-d-res { background: #0284C7; } #hspCapRoot .cp-d-occ { background: #032F3E; } #hspCapRoot .cp-d-clean { background: #D97706; } #hspCapRoot .cp-d-insp { background: #7C3AED; } #hspCapRoot .cp-d-oos { background: #DC2626; }
+  #hspCapRoot .cp-ward-blk { background: #E5EEF5; border: 1px solid #CBD9E3; border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  #hspCapRoot .cp-ward-title { font-weight: 700; font-size: 14px; color: #032F3E; margin-bottom: 8px; }
+  #hspCapRoot .cp-bed-matrix { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  #hspCapRoot button.cp-bed-card { appearance: none; text-align: left; border-radius: 14px !important; padding: 12px !important; border: 1.5px solid #CBD9E3 !important; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; min-height: 92px; color: #102B36; }
+  #hspCapRoot .cp-bed-chip { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 9999px; background: rgba(255,255,255,0.82); }
+  #hspCapRoot .cp-bed-cta { font-size: 12px; font-weight: 700; color: #032F3E; }
+  #hspCapRoot .cp-st-available { background: #D9F5DF !important; border-color: #86EFAC !important; }
+  #hspCapRoot .cp-st-reserved { background: #D8EDFF !important; border-color: #7DD3FC !important; }
+  #hspCapRoot .cp-st-occupied { background: #E2E8F0 !important; border-color: #94A3B8 !important; }
+  #hspCapRoot .cp-st-awaiting_cleaning, #hspCapRoot .cp-st-cleaning_in_progress { background: #FFE6BE !important; border-color: #FCD34D !important; }
+  #hspCapRoot .cp-st-awaiting_nurse_check { background: #E9DFFF !important; border-color: #C4B5FD !important; }
+  #hspCapRoot .cp-st-out_of_use, #hspCapRoot .cp-st-out_of_service { background: #FFE0E0 !important; border-color: #FCA5A5 !important; }
+  #hspCapRoot .cp-table-wrap { overflow-x: auto; }
+  #hspCapRoot table.cp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #hspCapRoot table.cp-table th, #hspCapRoot table.cp-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #E2EBEF; }
+  #hspCapRoot table.cp-table th { font-size: 11px; text-transform: uppercase; color: #4C6270; }
+  #hspCapRoot .cp-ok { background: #D9F5DF; border: 1px solid #86EFAC; color: #064E3B; padding: 10px 14px; border-radius: 12px; margin-bottom: 12px; font-weight: 600; }
+  #hspCapRoot .cp-err { background: #FFE0E0; border: 1px solid #FCA5A5; color: #991B1B; padding: 10px 14px; border-radius: 12px; margin-bottom: 12px; font-weight: 600; }
+  #hspCapRoot .cp-empty { text-align: center; padding: 36px 20px; color: #4C6270; }
+  #hspCapRoot .cp-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .cp-backdrop { position: fixed; inset: 0; z-index: 1050; background: rgba(3,47,62,0.42); display: none; justify-content: flex-end; }
+  .cp-drawer { width: 100%; max-width: 470px; height: 100vh; background: #FFFFFF; display: flex; flex-direction: column; box-shadow: -12px 0 36px rgba(3,47,62,0.22); }
+  .cp-drawer-head { padding: 16px 20px; border-bottom: 1px solid #CBD9E3; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; background: #F8FBFD; }
+  .cp-drawer-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+  .cp-drawer-foot { padding: 14px 20px; border-top: 1px solid #CBD9E3; background: #F8FBFD; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  #hspCapRoot .cp-mob-menu { display: none; }
+  @media (max-width: 1100px) {
+    #hspCapRoot .cp-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #hspCapRoot .cp-two-col { grid-template-columns: 1fr; }
+    #hspCapRoot .cp-bed-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 860px) {
+    #hspCapRoot .cp-mob-menu { display: inline-flex; }
+    #hspCapRoot .cp-rail { display: none; position: fixed; left: 0; top: 0; bottom: 0; z-index: 1040; }
+    #hspCapRoot .cp-rail.open { display: flex; }
+  }
+  @media (max-width: 600px) {
+    #hspCapRoot .cp-kpi-row, #hspCapRoot .cp-bed-matrix { grid-template-columns: 1fr; }
+    #hspCapRoot .cp-workspace { padding: 12px 12px 36px; }
+  }
 </style>
+
 <div id="hspCapRoot">
   <j:choose>
     <j:when test="${jvar_cap_allowed}">
       <script>window.__CAP_ALLOWED__ = true;</script>
-      <div class="cp-wrap">
-        <header class="cp-top">
-          <div class="cp-brand">
-            <div class="cp-brand-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="3" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/>
-                <rect x="14" y="3" width="7" height="7" rx="1.5" stroke="#62D84E" stroke-width="2"/>
-                <rect x="3" y="14" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/>
-                <rect x="14" y="14" width="7" height="7" rx="1.5" stroke="#FFFFFF" stroke-width="2"/>
-              </svg>
-            </div>
-            <div>
-              <h1 class="cp-title">Hospital Administration</h1>
-              <div class="cp-sub">Signed in as&#160;<strong>${jvar_staff_name}</strong> &#183; Live capacity, delays, movement, and planning</div>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <a class="cp-btn-sec" style="text-decoration:none;" href="/x_2307780_sentin_0_hsp_home.do">All roles</a>
-            <button id="capRefreshBtn" type="button" class="cp-btn-sec" onclick="window.cpRefresh()">Refresh</button>
-          </div>
-        </header>
-        <main id="capMain"><div class="cp-card cp-empty">Loading hospital capacity...</div></main>
-      </div>
-      <div id="capDrawer" class="cp-backdrop" onclick="window.cpCloseBed()"></div>
+      <main id="capMain"><div class="cp-empty">Loading Hospital Operations &amp; Capacity...</div></main>
+      <div id="capDrawer" class="cp-backdrop" onclick="window.cpCloseDrawer()"></div>
     </j:when>
     <j:otherwise>
       <script>window.__CAP_ALLOWED__ = false;</script>
-      <div class="cp-wrap"><div class="cp-card cp-empty"><h2 style="margin:0 0 8px;color:#991B1B;">Access Restricted</h2><p style="margin:0;">Hospital Administration requires Hospital Admin, Ward Manager, or Bed Admin access.</p></div></div>
+      <div class="cp-workspace"><div class="cp-card cp-empty"><h2 style="margin:0 0 8px;color:#991B1B;">Access Restricted</h2><p style="margin:0;">Hospital Administration requires Hospital Admin, Ward Manager, or Bed Admin access.</p></div></div>
     </j:otherwise>
   </j:choose>
 </div>
@@ -853,6 +886,6 @@
         <sys_scope display_value="Sentinels Bed Operations Pilot">d8fe43811b30db50b87da8a5624bcb6c</sys_scope>
         <sys_update_name>sys_ui_page_d20000301b30db50b87da8a5624bcb30</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-03 14:10:00</sys_updated_on>
+        <sys_updated_on>2026-12-14 09:30:00</sys_updated_on>
     </sys_ui_page>
 </record_update>
