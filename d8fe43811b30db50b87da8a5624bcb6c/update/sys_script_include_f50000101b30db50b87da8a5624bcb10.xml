@@ -85,7 +85,7 @@ SentinelsAiCoordinator.prototype = {
                 department_name: gr.getDisplayValue('department') || '',
                 preferred_ward_id: gr.getValue('preferred_ward') || '',
                 preferred_ward_name: gr.getDisplayValue('preferred_ward') || '',
-                care_level: gr.getValue('requested_care_level') || 'general',
+                care_level: gr.getValue('required_care_level') || gr.getValue('requested_care_level') || '',
                 priority: gr.getValue('authorized_priority') || 'routine',
                 age_min: ageMin
             });
@@ -109,11 +109,11 @@ SentinelsAiCoordinator.prototype = {
             department_name: adm.getDisplayValue('department') || '',
             preferred_ward_id: adm.getValue('preferred_ward') || '',
             preferred_ward_name: adm.getDisplayValue('preferred_ward') || '',
-            care_level: adm.getValue('requested_care_level') || 'general',
+            care_level: adm.getValue('required_care_level') || adm.getValue('requested_care_level') || '',
             accept_alt_care: adm.getValue('accept_alt_care') == '1',
-            requires_oxygen: adm.getValue('requires_oxygen') == '1',
-            requires_ventilator: adm.getValue('requires_ventilator') == '1',
-            requires_isolation: adm.getValue('requires_isolation') == '1',
+            requires_oxygen: adm.getValue('oxygen_required') == '1',
+            requires_ventilator: adm.getValue('ventilator_required') == '1',
+            requires_isolation: adm.getValue('isolation_required') == '1',
             priority: adm.getValue('authorized_priority') || 'routine'
         };
     },
@@ -399,7 +399,7 @@ SentinelsAiCoordinator.prototype = {
             actionId = 'rebalance_cleaner';
             targetId = cb.bed_id;
         } else if ((maint.blocks || []).length > 0) {
-            blocker = maint.blocks.length + ' maintenance restriction(s)';
+            blocker = 'Maintenance Team';
             recActionLabel = 'Escalate overdue maintenance';
             actionId = 'escalate_maint';
         }

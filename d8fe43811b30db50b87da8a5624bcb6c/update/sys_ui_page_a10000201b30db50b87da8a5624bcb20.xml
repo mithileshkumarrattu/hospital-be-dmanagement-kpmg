@@ -1345,7 +1345,7 @@
       sysparm_can_view_location: String(el('attLoc') ? el('attLoc').checked : true)
     }, function(res) {
       if (res && res.success) {
-        var msg = 'Pass ' + (res.masked_ref || 'issued') + ' active for ' + (res.user_name || mob) + (res.activation_code ? (' — 15m Activation Code: ' + res.activation_code) : '');
+        var msg = 'Pass ' + (res.masked_ref || 'issued') + ' active for ' + (res.user_name || 'attendant') + ' (one-time code shown in modal only).';
         showToast('Attendant Access', msg);
         window.srReloadAttendantModal(admId, msg);
       } else if (err) err.textContent = (res && res.message) || 'Failed to issue pass.';

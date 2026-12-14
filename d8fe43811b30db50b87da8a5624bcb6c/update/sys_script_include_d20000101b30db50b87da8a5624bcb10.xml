@@ -1619,11 +1619,11 @@ CapacityService.prototype = {
             var patGr = admGr.patient.getRefRecord();
             var reqObj = {
                 department: admGr.getValue('department') || '',
-                care_level: admGr.getValue('requested_care_level') || 'general',
+                care_level: admGr.getValue('required_care_level') || admGr.getValue('requested_care_level') || '',
                 accept_alt_care: admGr.getValue('accept_alt_care') == '1',
-                requires_oxygen: admGr.getValue('requires_oxygen') == '1',
-                requires_ventilator: admGr.getValue('requires_ventilator') == '1',
-                requires_isolation: admGr.getValue('requires_isolation') == '1',
+                requires_oxygen: admGr.getValue('oxygen_required') == '1',
+                requires_ventilator: admGr.getValue('ventilator_required') == '1',
+                requires_isolation: admGr.getValue('isolation_required') == '1',
                 patient_gender: patGr.isValidRecord() ? (patGr.getValue('gender') || '') : ''
             };
             for (var ci = 0; ci < checkBeds.length; ci++) {

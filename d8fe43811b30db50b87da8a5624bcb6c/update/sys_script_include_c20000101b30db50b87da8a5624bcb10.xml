@@ -120,7 +120,7 @@ HousekeepingAjax.prototype = Object.extendsObject(global.AbstractAjaxProcessor, 
                 var dispMs = dispStr ? new GlideDateTime(dispStr).getNumericValue() : nowMs;
                 var ageMin = dispStr ? Math.max(0, Math.floor((nowMs - dispMs) / 60000)) : 0;
                 var wt = tGr.getValue('work_type');
-                var wtLabels = { turnover_cleaning: 'Turnover cleaning', re_cleaning: 'Re-cleaning required', routine_linen: 'Bed sheet change' };
+                var wtLabels = { turnover_cleaning: 'Turnover cleaning', re_cleaning: 'Re-cleaning required', routine_linen: 'Bedside linen / service' };
 
                 // Compute 30m turnover SLA countdown directly from due_date / planned_at (no cross-scope task_sla read needed)
                 var slaTargetMin = (wt === 'turnover_cleaning' || wt === 're_cleaning') ? 30 : pol.cleaning_target_min;
