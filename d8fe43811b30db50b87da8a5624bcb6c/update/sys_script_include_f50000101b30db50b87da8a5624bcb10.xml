@@ -344,17 +344,41 @@ SentinelsAiCoordinator.prototype = {
         var inspBeds = nearReady.filter(function(b) { return b.state_key === 'awaiting_nurse_check'; });
         var cleanBeds = nearReady.filter(function(b) { return b.state_key === 'awaiting_cleaning' || b.state_key === 'cleaning_in_progress'; });
         var maint = this.getMaintenanceBlocks('');
+        var deptBlocks = (maint.blocks || []).filter(function(b) {
+            return !req.department_name || String(b.department_name || '').toLowerCase() === String(req.department_name || '').toLowerCase();
+        });
+        var careNames = {
+            hdu: 'High-dependency care (HDU)',
+            icu: 'Intensive care (ICU)',
+            surgical: 'Surgical care',
+            general: 'General ward care'
+        };
+        var careLabel = req.care_level ? (careNames[req.care_level] || req.care_level) : 'Care level unconfirmed';
+        var reqList = [careLabel];
+        if (req.requires_oxygen) reqList.push('Oxygen support');
+        if (req.requires_ventilator) reqList.push('Ventilator');
+        if (req.requires_isolation) reqList.push('Isolation');
+
+        var totalReadyHosp = 0;
+        var resolverSnap = new x_2307780_sentin_0.BedStateResolver().reconcileAndGetLiveState();
+        var allW = resolverSnap.wards || [];
+        for (var wi = 0; wi < allW.length; wi++) {
+            var bs = allW[wi].beds || [];
+            for (var bi = 0; bi < bs.length; bi++) {
+                if (bs[bi].state_key === 'available') totalReadyHosp++;
+            }
+        }
 
         var caseCode = 'D';
-        var headline = 'No compatible capacity currently available';
-        var explanation = 'All compatible beds in ' + req.department_name + ' are currently occupied or held.';
+        var headline = 'This request needs ' + reqList.join(', ') + '. No ready bed meets all requirements.';
+        var explanation = 'Keep this request in the queue. Recheck when a suitable bed in ' + req.department_name + ' becomes available.';
         var affectedWard = req.preferred_ward_name || req.department_name;
         var affectedBed = '';
         var affectedBedId = '';
-        var blocker = 'Ward capacity full';
-        var impact = 'Patient remains in waiting queue; monitor upcoming departures and turnover.';
-        var recActionLabel = 'Auto-match waiting queue';
-        var actionId = 'auto_match_waiting';
+        var blocker = 'No compatible bed available';
+        var impact = 'Patient remains in waiting queue until a compatible bed is ready.';
+        var recActionLabel = 'Check again';
+        var actionId = 'recheck_wait';
         var targetId = req.adm_id;
 
         if (ready.length > 0) {
@@ -369,7 +393,7 @@ SentinelsAiCoordinator.prototype = {
             affectedBedId = pick.bed_id;
             blocker = 'Ready — awaiting reservation';
             impact = 'Waiting admission ' + req.adm_number + ' can be reserved immediately.';
-            recActionLabel = 'Reserve ' + pick.bed_code;
+            recActionLabel = 'Review matching bed';
             actionId = 'reserve_bed';
             targetId = req.adm_id;
         } else if (inspBeds.length > 0) {
@@ -380,9 +404,9 @@ SentinelsAiCoordinator.prototype = {
             affectedWard = ib.ward_name;
             affectedBed = ib.bed_code;
             affectedBedId = ib.bed_id;
-            blocker = 'Readiness inspection pending';
-            impact = 'Once verified by Nursing, ' + req.adm_number + ' can be automatically matched.';
-            recActionLabel = 'Request priority inspection';
+            blocker = 'Ward Nursing';
+            impact = 'Once verified by Nursing, ' + req.adm_number + ' can be evaluated for placement.';
+            recActionLabel = 'Review nurse check';
             actionId = 'request_priority_inspection';
             targetId = ib.bed_id;
         } else if (cleanBeds.length > 0) {
@@ -393,25 +417,24 @@ SentinelsAiCoordinator.prototype = {
             affectedWard = cb.ward_name;
             affectedBed = cb.bed_code;
             affectedBedId = cb.bed_id;
-            blocker = 'Cleaning backlog';
+            blocker = 'Housekeeping';
             impact = 'Completing cleaning and nurse check will accommodate ' + req.adm_number + '.';
             recActionLabel = 'Optimize housekeeping workload';
             actionId = 'rebalance_cleaner';
             targetId = cb.bed_id;
-        } else if ((maint.blocks || []).length > 0) {
+        } else if (deptBlocks.length > 0) {
             blocker = 'Maintenance Team';
-            recActionLabel = 'Escalate overdue maintenance';
+            recActionLabel = 'Review maintenance fault';
             actionId = 'escalate_maint';
         }
 
         stages[2].done = true;
 
         var evidence = [
-            'Admission ' + req.adm_number + ' (' + req.department_name + ', ' + req.care_level + ')',
-            'Ready compatible beds: ' + ready.length,
-            'Awaiting nurse verification: ' + inspBeds.length,
-            'In cleaning turnover: ' + cleanBeds.length,
-            'Open maintenance blocks: ' + (maint.blocks || []).length
+            'Department: ' + req.department_name + ' (' + careLabel + ')',
+            'Ready across hospital: ' + totalReadyHosp + ' · Suitable now: ' + ready.length + ' · Suitable after pending check: ' + inspBeds.length,
+            'In cleaning turnover (compatible): ' + cleanBeds.length,
+            'Linked department maintenance blocks: ' + deptBlocks.length
         ];
 
         return {
@@ -419,6 +442,12 @@ SentinelsAiCoordinator.prototype = {
             case_code: caseCode,
             headline: headline,
             explanation: explanation,
+            requirements_list: reqList,
+            counts: {
+                ready_hospital: totalReadyHosp,
+                ready_compatible: ready.length,
+                pending_check_verified: inspBeds.length
+            },
             affected_ward: affectedWard,
             affected_bed: affectedBed,
             affected_bed_id: affectedBedId,
@@ -431,7 +460,7 @@ SentinelsAiCoordinator.prototype = {
             adm_number: req.adm_number,
             stages: stages,
             evidence: evidence,
-            technical_trace: 'Coordinator: SentinelsAiCoordinator.investigatePlacement · Agent: f5ec20b2b10153107f44b208a19ee6c1 · Case ' + caseCode
+            technical_trace: 'Coordinator: SentinelsAiCoordinator.investigatePlacement · Case ' + caseCode
         };
     },
 

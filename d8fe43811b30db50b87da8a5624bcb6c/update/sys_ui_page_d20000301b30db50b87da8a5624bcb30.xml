@@ -516,10 +516,30 @@
           (dr.consequence ? '<div style="font-size:13.5px;color:#263E4B;margin-bottom:6px;">' + esc(dr.consequence) + '</div>' : '') +
           (dr.owner ? '<div class="cp-muted"><strong>Next responsible team:</strong> ' + esc(dr.owner) + '</div>' : '') +
         '</div>';
+        if (dr.requirements_list && dr.requirements_list.length > 0) {
+          body += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">';
+          for (var ri = 0; ri < dr.requirements_list.length; ri++) {
+            body += '<span class="cp-pill">' + esc(dr.requirements_list[ri]) + '</span>';
+          }
+          body += '</div>';
+        }
+        if (dr.counts) {
+          body += '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px;">' +
+            '<div class="cp-card" style="padding:10px;"><div class="cp-kpi-lbl">Ready across hospital</div><div style="font-size:18px;font-weight:700;color:#032F3E;">' + esc(dr.counts.ready_hospital) + '</div></div>' +
+            '<div class="cp-card" style="padding:10px;"><div class="cp-kpi-lbl">Suitable now</div><div style="font-size:18px;font-weight:700;color:#032F3E;">' + esc(dr.counts.ready_compatible) + '</div></div>' +
+            '<div class="cp-card" style="padding:10px;"><div class="cp-kpi-lbl">Suitable after check</div><div style="font-size:18px;font-weight:700;color:#032F3E;">' + esc(dr.counts.pending_check_verified) + '</div></div>' +
+          '</div>';
+        }
         if (dr.checks && dr.checks.length > 0) {
           body += '<details open style="margin-bottom:12px;font-size:13px;"><summary style="cursor:pointer;font-weight:700;color:#032F3E;">What was checked</summary><ul style="margin:8px 0 0 18px;padding:0;">';
           for (var ci = 0; ci < dr.checks.length; ci++) body += '<li style="margin-bottom:4px;">' + esc(dr.checks[ci]) + '</li>';
           body += '</ul></details>';
+        }
+        if (dr.copyBriefText) {
+          body += '<div style="margin-bottom:12px;"><button type="button" class="cp-btn-sec cp-btn-sm" onclick="window.cpCopyBrief()">Copy shift brief</button>' +
+            (state.briefCopied ? ' <span class="cp-pill" style="background:#D9F5DF;color:#046E00;">Copied</span>' : '') +
+            '<textarea id="cpBriefFallback" readonly rows="3" style="display:' + (state.briefFallback ? 'block' : 'none') + ';width:100%;margin-top:8px;font-size:12px;padding:8px;border:1px solid #C6D5DF;border-radius:10px;">' + esc(dr.copyBriefText) + '</textarea>' +
+          '</div>';
         }
         if (dr.execResult) {
           body += '<div class="cp-card" style="background:' + (dr.execResult.success ? '#D9F5DF' : '#FFE0E0') + ';border-color:#86EFAC;margin-bottom:12px;">' +
@@ -613,14 +633,19 @@
       else if ((state.data && state.data.demand || []).length > 0) { actId = 'auto_match_waiting'; actLbl = 'Auto-match waiting queue'; }
       var checks = [];
       for (var i = 0; i < obs.length; i++) checks.push(cleanLayman(obs[i].text));
+      var ownerTeam = fst === 'awaiting_cleaning' ? 'Housekeeping' : (fst === 'out_of_use' ? 'Maintenance' : 'Hospital Operations');
+      var whyLine = obs.length > 1 ? (obs.length + ' key findings prioritized by patient impact and wait time.') : 'Review active delays or turnover items.';
+      var briefText = 'Shift Handover (' + (state.data && state.data.snapshot_at || 'live') + ')\nWhat needs attention: ' + first + '\nWhy it matters: ' + whyLine + '\nWho can act next: ' + ownerTeam;
+      state.briefCopied = false; state.briefFallback = false;
       state.drawer = {
         kind: 'ai',
-        title: 'Operational Bottleneck Analysis',
+        title: 'Shift Handover & Bottleneck Analysis',
         modeLabel: (res && res.mode === 'now_assist') ? 'Now Assist summary' : 'Calculated summary',
-        conclusion: first,
-        consequence: obs.length > 1 ? (obs.length + ' key findings prioritized by patient impact and wait time.') : '',
-        owner: fst === 'awaiting_cleaning' ? 'Housekeeping' : (fst === 'out_of_use' ? 'Maintenance' : 'Hospital Operations'),
+        conclusion: 'What needs attention: ' + first,
+        consequence: 'Why it matters: ' + whyLine,
+        owner: ownerTeam,
         checks: checks,
+        copyBriefText: briefText,
         actionId: actId,
         actionLabel: actLbl
       };
@@ -628,30 +653,49 @@
     });
   };
 
+  window.cpCopyBrief = function() {
+    var txt = (state.drawer && state.drawer.copyBriefText) || '';
+    if (!txt) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function() {
+        state.briefCopied = true; renderDrawer();
+      }, function() {
+        state.briefFallback = true; renderDrawer();
+      });
+    } else {
+      state.briefFallback = true; renderDrawer();
+    }
+  };
+
   window.cpInvestigatePlacement = function(admId, admNum) {
+    state.drawerSeq = (state.drawerSeq || 0) + 1;
+    var mySeq = state.drawerSeq;
     state.drawerBusy = true;
-    state.drawer = { kind: 'placement', title: 'Placement Investigation — ' + (admNum || ''), modeLabel: 'Checking...', conclusion: '', checks: [] };
+    state.drawer = { kind: 'placement', title: 'Why is this patient waiting? — ' + (admNum || ''), modeLabel: 'Checking...', conclusion: '', checks: [] };
     renderDrawer();
     callAjax('investigatePlacement', { sysparm_admission_id: admId }, function(res) {
+      if (mySeq !== state.drawerSeq || !state.drawer) return;
       state.drawerBusy = false;
       if (!res || !res.success) {
-        state.drawer = { kind: 'placement', title: 'Placement Investigation', modeLabel: 'Placement rules', conclusion: (res && res.message) || 'Investigation failed.', checks: [] };
+        state.drawer = { kind: 'placement', title: 'Why is this patient waiting?', modeLabel: 'Placement rules', conclusion: (res && res.message) || 'Investigation failed.', checks: [] };
         renderDrawer();
         return;
       }
       state.drawer = {
         kind: 'placement',
-        title: 'Placement Investigation — ' + (res.adm_number || admNum || ''),
+        title: 'Why is this patient waiting? — ' + (res.adm_number || admNum || ''),
         modeLabel: 'Placement rules',
         conclusion: res.headline,
-        consequence: res.explanation + ' (' + res.impact + ')',
+        consequence: res.explanation,
         owner: res.blocker,
+        requirements_list: res.requirements_list || [],
+        counts: res.counts || null,
         checks: res.evidence || [],
-        actionId: res.action_id || '',
+        actionId: (res.action_id && res.action_id !== 'recheck_wait') ? res.action_id : '',
         targetId: res.target_id || '',
         admId: res.adm_id || admId,
         affectedBedId: res.affected_bed_id || '',
-        actionLabel: res.recommended_action || 'Execute action'
+        actionLabel: res.recommended_action || 'Check again'
       };
       renderDrawer();
     }, 'x_2307780_sentin_0.SentinelsAiAjax');

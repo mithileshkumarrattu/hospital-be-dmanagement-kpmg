@@ -155,10 +155,10 @@
       : '';
     return '<section class="fm-card" aria-label="My Stay">' +
       '<div class="fm-status-hero">' +
-        '<div class="fm-lbl" style="color:#B9E3FF;">Current stay status</div>' +
-        '<div style="font-size:21px;font-weight:700;margin:4px 0 6px;">' + esc(s.status_label) + '</div>' +
-        (s.department_name ? '<div style="font-size:13px;color:#CFE7F5;margin-bottom:6px;">' + esc(s.department_name) + '</div>' : '') +
-        '<div style="font-size:16px;font-weight:700;color:#62D84E;">' + esc(s.location_label) + '</div>' +
+        '<div class="fm-lbl" style="color:#B9E3FF;">Where is my patient?</div>' +
+        '<div style="font-size:22px;font-weight:700;color:#62D84E;margin:4px 0 6px;line-height:1.2;">' + esc(s.location_label) + '</div>' +
+        '<div style="font-size:16px;font-weight:600;margin-bottom:4px;">' + esc(s.status_label) + '</div>' +
+        (s.department_name ? '<div style="font-size:13.5px;color:#CFE7F5;">' + esc(s.department_name) + '</div>' : '') +
       '</div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
         '<div class="fm-fact"><div class="fm-lbl">Care nurse</div><div class="fm-val" style="font-size:13.5px;">' + esc(s.assigned_nurse || 'Ward nursing team') + '</div></div>' +
@@ -215,40 +215,7 @@
       { k: 'nursing_assistance', t: 'Nursing assistance', sub: 'Routine non-urgent help' },
       { k: 'room_issue', t: 'Room or bed issue', sub: 'Fan, light, rail or socket' }
     ];
-    var h = '<div class="fm-desktop-grid"><section class="fm-card" aria-label="Hospital Services">' +
-      '<h2 class="fm-h2" style="margin-bottom:4px;">Services</h2>' +
-      '<p class="fm-meta" style="margin:0 0 12px;">Non-emergency comfort, housekeeping &amp; assistance requests. For urgent clinical needs, press your bedside call bell.</p>';
-
-    if (state.reqFeedback) {
-      h += '<div class="' + (state.reqFeedbackErr ? 'fm-err' : 'fm-ok') + '" role="status">' + esc(state.reqFeedback) + '</div>';
-    }
-
-    if (isInWard) {
-      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">';
-      for (var si = 0; si < svcGrid.length; si++) {
-        var sg = svcGrid[si];
-        var selCls = state.reqSvcKey === sg.k ? 'border:2px solid #032D42;background:#F0F7FC;' : 'border:1px solid #DCE5EC;background:#FFFFFF;';
-        h += '<button type="button" onclick="window.fmSelectSvc(\'' + sg.k + '\')" style="text-align:left;padding:10px 12px;border-radius:14px;cursor:pointer;' + selCls + '">' +
-          '<div style="font-weight:700;font-size:13px;color:#032D42;">' + esc(sg.t) + '</div>' +
-          '<div style="font-size:11.5px;color:#42474C;">' + esc(sg.sub) + '</div>' +
-        '</button>';
-      }
-      h += '</div>';
-      if (state.reqSvcKey) {
-        h += '<div class="fm-fact">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong>Selected: ' + esc(state.reqSvcKey.replace(/_/g, ' ')) + '</strong>' +
-          '<select id="fmSvcQty" class="fm-select" style="width:90px;min-height:34px;padding:4px 8px;" onchange="window.fmSetQty(this.value)"><option value="1">Qty: 1</option><option value="2">Qty: 2</option></select></div>' +
-          '<textarea id="fmSheetNote" maxlength="200" rows="2" class="fm-select" style="min-height:58px;" oninput="window.fmSetNote(this.value)" placeholder="Optional note or preferred timing...">' + esc(state.reqNote) + '</textarea>' +
-          '<div style="display:flex;gap:8px;margin-top:8px;">' +
-            '<button type="button" class="fm-btn-primary" ' + (state.reqBusy ? 'disabled' : '') + ' onclick="window.fmSubmitService()">' + (state.reqBusy ? 'Submitting...' : 'Confirm &amp; Submit') + '</button>' +
-            '<button type="button" class="fm-btn-sec" onclick="window.fmSelectSvc(\'\')">Cancel</button>' +
-          '</div></div>';
-      }
-    } else {
-      h += '<div class="fm-fact"><div class="fm-meta">Bedside comfort and housekeeping requests unlock as soon as the patient is admitted to a ward bed.</div></div>';
-    }
-    h += '</section>';
-
+    var h = '<div class="fm-desktop-grid">';
     h += '<section class="fm-card" aria-label="Service Progress">' +
       '<h2 class="fm-h2" style="margin-bottom:10px;">Active &amp; recent requests</h2>';
     if (reqs.length === 0) {
@@ -261,10 +228,10 @@
         h += '<div class="fm-fact" style="margin-bottom:8px;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
             '<div><strong>' + esc(r.title) + '</strong> <span class="fm-mono">' + esc(r.number) + '</span></div>' +
-            (r.can_cancel ? '<button type="button" class="fm-btn-sec" style="min-height:32px;padding:4px 10px;font-size:12px;" ' + (state.reqBusy ? 'disabled' : '') + ' onclick="window.fmCancelSheet(\'' + esc(r.sys_id) + '\')">Cancel</button>' : '') +
+            (r.can_cancel ? '<button type="button" class="fm-btn-sec" style="min-height:44px;padding:6px 12px;font-size:13px;" ' + (state.reqBusy ? 'disabled' : '') + ' onclick="window.fmCancelSheet(\'' + esc(r.sys_id) + '\')">Cancel</button>' : '') +
           '</div>' +
           '<div class="fm-meta" style="margin:4px 0 6px;">' + esc(r.state_label) + ' · ' + esc(r.created_at) + '</div>' +
-          '<div style="display:flex;gap:4px;font-size:11px;font-weight:600;">' +
+          '<div style="display:flex;flex-wrap:wrap;gap:4px;font-size:12px;font-weight:600;">' +
             '<span style="color:' + (stg >= 1 ? '#046E00' : '#94A3B8') + ';">Submitted</span> → ' +
             '<span style="color:' + (stg >= 2 ? '#046E00' : '#94A3B8') + ';">Assigned</span> → ' +
             '<span style="color:' + (stg >= 3 ? '#046E00' : '#94A3B8') + ';">In progress</span> → ' +
@@ -273,6 +240,40 @@
           (r.note ? '<div class="fm-meta" style="margin-top:4px;">' + esc(r.note) + '</div>' : '') +
         '</div>';
       }
+    }
+    h += '</section>';
+
+    h += '<section class="fm-card" aria-label="Hospital Services">' +
+      '<h2 class="fm-h2" style="margin-bottom:4px;">Services</h2>' +
+      '<p class="fm-meta" style="margin:0 0 12px;">Non-emergency comfort, housekeeping &amp; assistance requests. For urgent clinical needs, press your bedside call bell.</p>';
+
+    if (state.reqFeedback) {
+      h += '<div class="' + (state.reqFeedbackErr ? 'fm-err' : 'fm-ok') + '" role="status">' + esc(state.reqFeedback) + '</div>';
+    }
+
+    if (isInWard) {
+      h += '<div class="fm-svc-grid">';
+      for (var si = 0; si < svcGrid.length; si++) {
+        var sg = svcGrid[si];
+        var selCls = state.reqSvcKey === sg.k ? 'border:2px solid #032D42;background:#F0F7FC;' : 'border:1px solid #DCE5EC;background:#FFFFFF;';
+        h += '<button type="button" onclick="window.fmSelectSvc(\'' + sg.k + '\')" style="text-align:left;padding:12px;border-radius:14px;cursor:pointer;min-height:44px;' + selCls + '">' +
+          '<div style="font-weight:700;font-size:13.5px;color:#032D42;">' + esc(sg.t) + '</div>' +
+          '<div style="font-size:12px;color:#42474C;">' + esc(sg.sub) + '</div>' +
+        '</button>';
+      }
+      h += '</div>';
+      if (state.reqSvcKey) {
+        h += '<div class="fm-fact">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong>Selected: ' + esc(state.reqSvcKey.replace(/_/g, ' ')) + '</strong>' +
+          '<select id="fmSvcQty" class="fm-select" style="width:90px;min-height:44px;padding:4px 8px;" onchange="window.fmSetQty(this.value)"><option value="1">Qty: 1</option><option value="2">Qty: 2</option></select></div>' +
+          '<textarea id="fmSheetNote" maxlength="200" rows="2" class="fm-select" style="min-height:58px;" oninput="window.fmSetNote(this.value)" placeholder="Optional note or preferred timing...">' + esc(state.reqNote) + '</textarea>' +
+          '<div style="display:flex;gap:8px;margin-top:8px;">' +
+            '<button type="button" class="fm-btn-primary" ' + (state.reqBusy ? 'disabled' : '') + ' onclick="window.fmSubmitService()">' + (state.reqBusy ? 'Submitting...' : 'Confirm &amp; Submit') + '</button>' +
+            '<button type="button" class="fm-btn-sec" onclick="window.fmSelectSvc(\'\')">Cancel</button>' +
+          '</div></div>';
+      }
+    } else {
+      h += '<div class="fm-fact"><div class="fm-meta">Bedside comfort and housekeeping requests unlock as soon as the patient is admitted to a ward bed.</div></div>';
     }
     h += '</section></div>';
     return h;
@@ -395,9 +396,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet" />
 <style>
-  html, body { margin: 0; padding: 0; background: #F4FAFE !important; color: #032D42; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 15px !important; }
-  #hspFamilyRoot { min-height: 100vh; width: 100%; background: #F4FAFE; padding-bottom: 84px; }
-  #hspFamilyRoot * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #F4FAFE !important; color: #032D42; font-family: 'Inter', -apple-system, sans-serif !important; font-size: 16px !important; overflow-x: hidden; }
+  #hspFamilyRoot { min-height: 100vh; width: 100%; background: #F4FAFE; padding-bottom: 92px; }
+  #hspFamilyRoot * { box-sizing: border-box; min-width: 0; }
+  .fm-svc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  @media (max-width: 340px) { .fm-svc-grid { grid-template-columns: 1fr; } }
   .fm-wrap { max-width: 1120px; margin: 0 auto; padding: 14px 16px 24px; }
   .fm-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 20px; padding: 14px 18px; margin-bottom: 16px; }
   .fm-title { margin: 0; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: 19px; font-weight: 700; color: #032D42; }
@@ -436,8 +439,8 @@
   #hspFamilyRoot .fm-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DCE5EC; border-radius: 20px; padding: 12px 16px; margin-bottom: 14px; box-shadow: 0 6px 18px -10px rgba(3,45,66,0.08); }
   #hspFamilyRoot .fm-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
   #hspFamilyRoot .fm-brand-icon { width: 38px; height: 38px; border-radius: 12px; background: #032D42; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  #hspFamilyRoot button.fm-btn-primary { appearance: none; background: #032D42 !important; color: #FFFFFF !important; border: 1.5px solid #032D42 !important; border-radius: 9999px !important; padding: 9px 16px !important; font-size: 13.5px !important; font-weight: 600 !important; min-height: 40px; cursor: pointer; }
-  #hspFamilyRoot button.fm-btn-sec { appearance: none; background: #FFFFFF !important; color: #032D42 !important; border: 1.5px solid #C2C7CD !important; border-radius: 9999px !important; padding: 8px 15px !important; font-size: 13.5px !important; font-weight: 600 !important; min-height: 40px; cursor: pointer; }
+  #hspFamilyRoot button.fm-btn-primary { appearance: none; background: #032D42 !important; color: #FFFFFF !important; border: 1.5px solid #032D42 !important; border-radius: 9999px !important; padding: 10px 16px !important; font-size: 14px !important; font-weight: 600 !important; min-height: 44px; cursor: pointer; }
+  #hspFamilyRoot button.fm-btn-sec { appearance: none; background: #FFFFFF !important; color: #032D42 !important; border: 1.5px solid #C2C7CD !important; border-radius: 9999px !important; padding: 9px 15px !important; font-size: 14px !important; font-weight: 600 !important; min-height: 44px; cursor: pointer; }
   #hspFamilyRoot .fm-bottom-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
     background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px);
